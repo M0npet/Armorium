@@ -20,7 +20,7 @@ device can add support for it.
 
 | Device        | USB ID      | Lighting        | EQ  | Gain |
 |---------------|-------------|-----------------|-----|------|
-| ROG Theta 7.1 | `0B05:18A9` | logic done, USB transport pending | — | — |
+| ROG Theta 7.1 | `0B05:18A9` | logic + USB framing done, OS back end pending | — | — |
 
 Your device is not here? See [CONTRIBUTING.md](CONTRIBUTING.md) — adding one
 is a single Rust module.

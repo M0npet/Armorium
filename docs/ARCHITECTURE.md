@@ -27,13 +27,53 @@
 4. **`armorium-core` has no dependencies.** It is the stable contract between
    drivers and front ends.
 
+## Full stack (project decision, 2026-12)
+
+Armorium owns the whole chain: no ASUS software, no vendor drivers, no
+inbox class drivers where we can replace them.
+
+```
+ app            Armorium (CLI / Slint GUI)
+ OS driver      Linux kernel module, macOS DriverKit extension;
+                Windows: inbox winusb.sys + USB Audio (no own driver)
+ USB            our descriptors (audio + a dedicated control interface)
+ firmware       Armorium firmware for the device's MCU (Theta: ALC4020/8051)
+ chips          codec / amplifiers / ENE lighting, driven over I²C
+```
+
+* **Firmware first.** It defines the USB interface every driver talks to,
+  so the control interface (lighting, EQ, gain, settings saved in flash) is
+  designed in firmware, not inherited from Realtek's Extension Unit
+  protocol. The Realtek XU path (`armorium_proto::rtk_xu`) stays as the way
+  to drive devices that still run stock firmware.
+* **Bootloader and the flash update area are never modified**, so a bad
+  image can always be reflashed. A device is only flashed once its recovery
+  path is known.
+
+### Driver signing and Windows
+
+Armorium ships no Windows kernel driver. Microsoft only loads kernel
+drivers it has signed (attestation needs an EV certificate), and unsigned
+ones need test-signing mode with Secure Boot off, which breaks kernel
+anti-cheats (Riot Vanguard, BattlEye, ...). Instead, on Windows:
+
+* the firmware's control interface reports the `WINUSB` compatible ID
+  through Microsoft OS 2.0 descriptors, so Windows binds its own
+  `winusb.sys` with no INF and no signing, and Armorium talks to it from
+  user space;
+* audio streams through the inbox USB Audio class driver. It only moves
+  samples: EQ, gain and lighting run in the device firmware/DSP.
+
+Linux and macOS get Armorium's own drivers (kernel module, DriverKit
+extension).
+
 ## Platforms
 
 | Platform | Planned back end | Notes |
 |----------|------------------|-------|
-| Linux    | libusb (`rusb`)  | Device-recipient vendor control transfers on endpoint 0 are expected to work without detaching `snd-usb-audio` — to be verified on hardware. Needs a udev rule for non-root access. |
-| macOS    | libusb (`rusb`)  | To be verified on hardware. |
-| Windows  | open question    | Audio devices are bound to `usbaudio.sys`, and libusb cannot open a device without a WinUSB/libusbK driver. Options being evaluated: HID interface (if the firmware accepts it), a filter driver, or the device's existing vendor driver when installed. |
+| Linux    | own kernel module; `rusb` for the control interface | Needs a udev rule for non-root access. |
+| macOS    | own DriverKit extension; `rusb` for the control interface | To be verified. |
+| Windows  | WinUSB (user space) + inbox USB Audio | No kernel driver, no signing (see above). |
 
 Platform back ends will be added as separate crates
 (`armorium-usb`, ...) behind the `Transport` trait.
