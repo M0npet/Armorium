@@ -34,8 +34,8 @@ inbox class drivers where we can replace them.
 
 ```
  app            Armorium (CLI / Slint GUI)
- OS driver      Armorium driver per OS (Windows kernel driver, Linux
-                kernel module, macOS DriverKit extension)
+ OS driver      Linux kernel module, macOS DriverKit extension;
+                Windows: inbox winusb.sys + USB Audio (no own driver)
  USB            our descriptors (audio + a dedicated control interface)
  firmware       Armorium firmware for the device's MCU (Theta: ALC4020/8051)
  chips          codec / amplifiers / ENE lighting, driven over I²C
@@ -50,13 +50,22 @@ inbox class drivers where we can replace them.
   image can always be reflashed. A device is only flashed once its recovery
   path is known.
 
-### Driver signing
+### Driver signing and Windows
 
-Armorium drivers are not signed by Microsoft; users install them at their
-own risk. On Windows an unsigned (or self-signed) kernel driver only loads
-with `bcdedit /set testsigning on`, which requires Secure Boot to be off.
-Some kernel anti-cheats (Riot Vanguard, BattlEye, ...) refuse to run in
-test-signing mode. The installer must say this before installing.
+Armorium ships no Windows kernel driver. Microsoft only loads kernel
+drivers it has signed (attestation needs an EV certificate), and unsigned
+ones need test-signing mode with Secure Boot off, which breaks kernel
+anti-cheats (Riot Vanguard, BattlEye, ...). Instead, on Windows:
+
+* the firmware's control interface reports the `WINUSB` compatible ID
+  through Microsoft OS 2.0 descriptors, so Windows binds its own
+  `winusb.sys` with no INF and no signing, and Armorium talks to it from
+  user space;
+* audio streams through the inbox USB Audio class driver. It only moves
+  samples: EQ, gain and lighting run in the device firmware/DSP.
+
+Linux and macOS get Armorium's own drivers (kernel module, DriverKit
+extension).
 
 ## Platforms
 
@@ -64,7 +73,7 @@ test-signing mode. The installer must say this before installing.
 |----------|------------------|-------|
 | Linux    | own kernel module; `rusb` for the control interface | Needs a udev rule for non-root access. |
 | macOS    | own DriverKit extension; `rusb` for the control interface | To be verified. |
-| Windows  | own kernel driver | Unsigned → test-signing mode (see above). |
+| Windows  | WinUSB (user space) + inbox USB Audio | No kernel driver, no signing (see above). |
 
 Platform back ends will be added as separate crates
 (`armorium-usb`, ...) behind the `Transport` trait.
