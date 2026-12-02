@@ -1,0 +1,15 @@
+[package]
+name = "armorium-proto"
+description = "Reusable chip protocols (ENE RGB controller, ...) for Armorium drivers"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+armorium-core.workspace = true
+
+[lints]
+workspace = true

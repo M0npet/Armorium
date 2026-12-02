@@ -1,0 +1,20 @@
+[package]
+name = "armorium-cli"
+description = "Command-line front end for Armorium"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "armorium"
+path = "src/main.rs"
+
+[dependencies]
+armorium-core.workspace = true
+armorium-devices.workspace = true
+
+[lints]
+workspace = true

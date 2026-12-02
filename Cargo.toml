@@ -1,0 +1,40 @@
+# Armorium — open-source control software for ASUS / ROG peripherals.
+#
+# The workspace is split so that each layer can be read, tested and reused on
+# its own:
+#
+#   armorium-core     – device model: traits every device driver implements.
+#                      No dependencies, no I/O.
+#   armorium-proto    – reusable chip protocols (e.g. the ENE RGB controller)
+#                      written against small bus traits, testable with mocks.
+#   armorium-devices  – one module per supported device + the driver registry.
+#   armorium-cli      – command-line front end.
+#
+# See docs/ARCHITECTURE.md for the big picture and CONTRIBUTING.md for how to
+# add a device.
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/armorium-core",
+    "crates/armorium-proto",
+    "crates/armorium-devices",
+    "crates/armorium-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["M0npet"]
+repository = "https://github.com/M0npet/armorium"
+rust-version = "1.80"
+
+[workspace.dependencies]
+armorium-core = { path = "crates/armorium-core" }
+armorium-proto = { path = "crates/armorium-proto" }
+armorium-devices = { path = "crates/armorium-devices" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"

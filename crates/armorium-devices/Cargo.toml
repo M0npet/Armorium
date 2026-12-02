@@ -1,0 +1,16 @@
+[package]
+name = "armorium-devices"
+description = "Device drivers and the driver registry for Armorium"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+armorium-core.workspace = true
+armorium-proto.workspace = true
+
+[lints]
+workspace = true
