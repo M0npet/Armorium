@@ -10,14 +10,15 @@
 //! ## Status
 //!
 //! * Lighting logic: done, see [`ThetaLighting`].
-//! * USB → I²C framing: **not captured yet**. Until it is,
-//!   [`UsbI2cBus`] returns [`Error::NotImplemented`]. See
-//!   `docs/devices/rog-theta-7.1.md` for what is known and how to help.
+//! * USB → I²C writes: done, through Realtek's UAC Extension Unit
+//!   (unit `0x19`, see [`UsbI2cBus`]). I²C reads are not implemented yet.
+//! * Platform back end that actually sends the class requests: pending
+//!   (see `docs/ARCHITECTURE.md`).
 //! * Equaliser / gain: not started.
 
 mod usb_i2c;
 
-pub use usb_i2c::UsbI2cBus;
+pub use usb_i2c::{UsbI2cBus, THETA_EXT_UNIT};
 
 use armorium_core::{
     Capability, Device, DeviceDriver, DeviceInfo, Error, Lighting, LightingMode, Result, Transport,

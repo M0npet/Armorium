@@ -6,8 +6,10 @@
 //! from the PC to the chip looks like.
 //!
 //! Example: the ROG Theta 7.1 reaches its ENE lighting controllers through
-//! USB → Realtek 8051 → I²C. Its driver only has to implement
-//! [`i2c::I2cBus`] over USB; [`ene::EneController`] does the rest.
+//! USB → Realtek 8051 → I²C. Its driver implements [`i2c::I2cBus`] with
+//! [`rtk_xu::ExtUnit`] (Realtek's UAC Extension Unit command channel);
+//! [`ene::EneController`] does the rest.
 
 pub mod ene;
 pub mod i2c;
+pub mod rtk_xu;
