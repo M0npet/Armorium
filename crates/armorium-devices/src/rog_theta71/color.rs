@@ -77,6 +77,10 @@ pub(crate) fn to_u8(v: f32) -> u8 {
     v.round().clamp(0.0, 255.0) as u8
 }
 
+/// Channels below this value are rounded, not dithered: one step there is
+/// a large relative change and flickers visibly (seen on hardware).
+pub const DITHER_MIN: f32 = 16.0;
+
 /// Temporal dithering: carries each channel's rounding error into the next
 /// frame, so a slow fade alternates between neighbouring levels instead of
 /// stepping (the Theta's corrected orange has only ~47 levels of green).
@@ -94,6 +98,12 @@ impl Dither {
             .zip(&mut self.error)
             .map(|(v, err)| {
                 let out = [0, 1, 2].map(|i| {
+                    if v[i] < DITHER_MIN {
+                        // At 1-2 levels a one-step toggle doubles the
+                        // brightness and reads as flicker: just round.
+                        err[i] = 0.0;
+                        return to_u8(v[i]);
+                    }
                     let want = v[i] + err[i];
                     let got = to_u8(want);
                     // Keep the error small so a jump does not smear.
@@ -159,12 +169,20 @@ mod tests {
         let mut d = Dither::default();
         let mut sum = 0u32;
         for _ in 0..8 {
-            let f = d.next(&[[1.5, 0.25, 200.0]]);
+            let f = d.next(&[[20.5, 30.25, 200.0]]);
             assert_eq!(f[0].b, 200);
-            sum += u32::from(f[0].r) + 100 * u32::from(f[0].g);
+            sum += u32::from(f[0].r) + 1000 * u32::from(f[0].g);
         }
-        // R: 8 * 1.5 = 12; G: 8 * 0.25 = 2.
-        assert_eq!(sum, 12 + 100 * 2);
+        // R: 8 * 20.5 = 164; G: 8 * 30.25 = 242.
+        assert_eq!(sum, 164 + 1000 * 242);
+    }
+
+    #[test]
+    fn dim_channels_are_not_dithered() {
+        let mut d = Dither::default();
+        for _ in 0..8 {
+            assert_eq!(d.next(&[[1.5, 3.4, 0.0]])[0], Rgb::new(2, 3, 0));
+        }
     }
 
     #[test]

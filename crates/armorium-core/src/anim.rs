@@ -16,7 +16,7 @@ use crate::Rgb;
 use std::f32::consts::TAU;
 
 /// Lowest brightness of [`Animation::Breathe`] (before device correction).
-const BREATHE_FLOOR: f32 = 0.2;
+const BREATHE_FLOOR: f32 = 0.3;
 
 /// Names accepted by the CLI and config files, in display order.
 pub const NAMES: &[&str] = &["breathe", "rainbow", "wave", "cycle"];
@@ -198,7 +198,7 @@ mod tests {
         };
         assert_eq!(a.frame(2.0, &THETA), vec![RED; 4]);
         let low = a.color_at(0.0, 0.0);
-        assert_eq!(low, Rgb::new(51, 0, 0));
+        assert_eq!(low, Rgb::new(77, 0, 0));
         assert_eq!(a.color_at(4.0, 0.0), low, "periodic");
     }
 
