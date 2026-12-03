@@ -247,27 +247,42 @@ fn theta_anim(cmd: AnimCmd, correction: rog_theta71::ColorCorrection) -> Result<
     );
     let dt = 1.0 / f64::from(cmd.fps);
     let start = Instant::now();
-    let (mut frames, mut late) = (0u32, 0u32);
+    let (mut frames, mut late, mut slowest) = (0u32, 0u32, 0f64);
     loop {
         let t = start.elapsed().as_secs_f64();
         if cmd.seconds > 0.0 && t >= f64::from(cmd.seconds) {
             break;
         }
+        let sent = Instant::now();
         theta.frame(&cmd.anim.frame(t as f32, &rog_theta71::LED_POSITIONS))?;
+        slowest = slowest.max(sent.elapsed().as_secs_f64() * 1000.0);
         frames += 1;
         let next = start + Duration::from_secs_f64(f64::from(frames) * dt);
-        let now = Instant::now();
-        if next > now {
-            std::thread::sleep(next - now);
-        } else {
+        if Instant::now() >= next {
             late += 1;
+        } else {
+            wait_until(next);
         }
     }
     println!(
-        "ROG Theta 7.1: {frames} frames in {:.1} s, {late} late",
+        "ROG Theta 7.1: {frames} frames in {:.1} s, {late} late, slowest {slowest:.1} ms",
         start.elapsed().as_secs_f64()
     );
     Ok(())
+}
+
+/// Waits until `deadline`. `sleep` on Windows wakes on a ~15 ms tick by
+/// default, which makes frames uneven, so it sleeps to 2 ms before the
+/// deadline and yields for the rest.
+fn wait_until(deadline: Instant) {
+    const SPIN: Duration = Duration::from_millis(2);
+    let now = Instant::now();
+    if deadline > now + SPIN {
+        std::thread::sleep(deadline - now - SPIN);
+    }
+    while Instant::now() < deadline {
+        std::thread::yield_now();
+    }
 }
 
 /// The Theta's colour correction, or none for `--raw`.

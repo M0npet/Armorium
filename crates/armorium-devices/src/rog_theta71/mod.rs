@@ -32,7 +32,7 @@
 mod color;
 mod vendor_bus;
 
-pub use color::ColorCorrection;
+pub use color::{ColorCorrection, Dither};
 pub use vendor_bus::VendorBus;
 
 use armorium_core::{
@@ -191,6 +191,7 @@ impl Device for Theta {
 pub struct ThetaLighting {
     bus: VendorBus,
     correction: ColorCorrection,
+    dither: Dither,
 }
 
 impl ThetaLighting {
@@ -199,6 +200,7 @@ impl ThetaLighting {
         Self {
             bus: VendorBus::new(transport),
             correction: ColorCorrection::THETA,
+            dither: Dither::default(),
         }
     }
 
@@ -221,8 +223,16 @@ impl ThetaLighting {
     /// Shows one frame: a colour per LED, with nothing else around it (no
     /// customer-control framing, no user colour, no save). The shortest
     /// sequence for animations; [`Lighting::set_leds`] is the ASUS-exact one.
+    /// Successive frames are dithered over time (see [`Dither`]), so slow
+    /// fades look smooth.
     pub fn frame(&mut self, colors: &[Rgb]) -> Result<()> {
-        let leds = ene_order(colors, &self.correction)?;
+        check_count(colors)?;
+        let exact: Vec<[f32; 3]> = colors
+            .iter()
+            .map(|&c| self.correction.apply_exact(c))
+            .collect();
+        let rounded = self.dither.next(&exact);
+        let leds = ene_order(&rounded, &ColorCorrection::NONE)?;
         self.write_frame(&leds)
     }
 
@@ -417,15 +427,20 @@ impl Lighting for ThetaLighting {
     }
 }
 
-/// Checks the LED count, applies `correction` and converts to the
-/// controllers' `R, B, G`.
-fn ene_order(colors: &[Rgb], correction: &ColorCorrection) -> Result<[[u8; 3]; LED_COUNT]> {
-    let colors: &[Rgb; LED_COUNT] = colors.try_into().map_err(|_| {
+/// `colors` as one per LED, or an error if the count is wrong.
+fn check_count(colors: &[Rgb]) -> Result<&[Rgb; LED_COUNT]> {
+    colors.try_into().map_err(|_| {
         Error::Protocol(format!(
             "the Theta has {LED_COUNT} LEDs, got {} colours",
             colors.len()
         ))
-    })?;
+    })
+}
+
+/// Checks the LED count, applies `correction` and converts to the
+/// controllers' `R, B, G`.
+fn ene_order(colors: &[Rgb], correction: &ColorCorrection) -> Result<[[u8; 3]; LED_COUNT]> {
+    let colors = check_count(colors)?;
     Ok(colors.map(|c| {
         let c = correction.apply(c);
         [c.r, c.b, c.g]

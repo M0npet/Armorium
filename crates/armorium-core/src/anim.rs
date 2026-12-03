@@ -15,6 +15,9 @@
 use crate::Rgb;
 use std::f32::consts::TAU;
 
+/// Lowest brightness of [`Animation::Breathe`] (before device correction).
+const BREATHE_FLOOR: f32 = 0.2;
+
 /// Names accepted by the CLI and config files, in display order.
 pub const NAMES: &[&str] = &["breathe", "rainbow", "wave", "cycle"];
 
@@ -85,8 +88,9 @@ impl Animation {
     pub fn color_at(&self, t: f32, x: f32) -> Rgb {
         match self {
             Self::Breathe { color, period } => {
-                // Never fully dark, so it reads as breathing, not blinking.
-                let k = 0.06 + 0.94 * wave01(t / period.max(0.05));
+                // Never fully dark, so it reads as breathing, not blinking,
+                // and stays clear of the coarse steps of 8-bit LEDs near 0.
+                let k = BREATHE_FLOOR + (1.0 - BREATHE_FLOOR) * wave01(t / period.max(0.05));
                 scale(*color, k)
             }
             Self::Rainbow { period, spread } => {
@@ -194,7 +198,7 @@ mod tests {
         };
         assert_eq!(a.frame(2.0, &THETA), vec![RED; 4]);
         let low = a.color_at(0.0, 0.0);
-        assert!(low.r > 0 && low.r < 30, "{low:?}");
+        assert_eq!(low, Rgb::new(51, 0, 0));
         assert_eq!(a.color_at(4.0, 0.0), low, "periodic");
     }
 
