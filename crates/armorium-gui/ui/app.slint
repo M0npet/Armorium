@@ -342,61 +342,187 @@ component Emblem inherits Rectangle {
     }
 }
 
+// One ear cup, drawn in a 64x76 box: cushion behind, an angular shell,
+// an inner plate edged by a light strip, and the emblem in the middle.
+// side: -1 for the left cup (cushion shows on its right), 1 for the right.
 component Cup inherits Rectangle {
     in property <color> glow;
     in property <bool> lit;
-    Rectangle {
-        border-radius: self.width * 0.46;
-        background: @linear-gradient(160deg, #221f23 0%, #0c0b0d 100%);
-        border-width: 1.5px;
-        border-color: #2d292e;
-        drop-shadow-blur: 18px;
-        drop-shadow-color: #00000099;
+    in property <float> side: -1;
+    property <float> k: self.width / 64px;
+    property <string> shell: "M15 0 L49 0 L64 15 L64 56 L46 76 L18 76 L0 56 L0 15 Z";
+    property <string> plate: "M19 11 L45 11 L53 19 L53 52 L41 65 L23 65 L11 52 L11 19 Z";
+
+    // cushion, peeking out on the inner side
+    Path {
+        x: -root.side * 5 * root.k * 1px;
+        y: 3 * root.k * 1px;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.shell;
+        fill: @linear-gradient(90deg, #141215 0%, #1d1a1e 50%, #141215 100%);
+        stroke: #0a090b;
+        stroke-width: 1px;
+    }
+    // shell with a top-left highlight
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.shell;
+        fill: @linear-gradient(155deg, #353036 0%, #1b181c 38%, #0d0c0e 100%);
+        stroke: #3d373e;
+        stroke-width: 1.2px;
+    }
+    // bevel line just inside the shell edge
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: "M17 4 L47 4 L60 17 L60 54 L44 72 L20 72 L4 54 L4 17 Z";
+        stroke: #ffffff10;
+        stroke-width: 1px;
+        fill: transparent;
+    }
+    // light strip around the plate: bloom layers, then a bright core
+    for g in [{ w: 9, a: 0.12 }, { w: 5, a: 0.26 }, { w: 2.6, a: 0.55 }]: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.plate;
+        stroke: root.glow.with-alpha(root.lit ? g.a : 0);
+        stroke-width: g.w * root.k * 1px;
+        fill: transparent;
+    }
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.plate;
+        fill: @linear-gradient(160deg, #19161a 0%, #08070a 100%);
+        stroke: root.lit ? root.glow.mix(white, 0.6) : #2e2a2e;
+        stroke-width: 1.1 * root.k * 1px;
+    }
+    // vents at the bottom of the plate
+    for i in 3: Rectangle {
+        x: (24 + i * 6) * root.k * 1px;
+        y: 57 * root.k * 1px;
+        width: 4 * root.k * 1px;
+        height: 1.4 * root.k * 1px;
+        border-radius: self.height / 2;
+        background: #ffffff14;
     }
 
     Emblem {
-        width: root.width * 0.56;
+        x: (32 - 14) * root.k * 1px;
+        y: (37 - 14) * root.k * 1px;
+        width: 28 * root.k * 1px;
         height: self.width;
         glow: root.glow;
         lit: root.lit;
     }
 }
 
-// The headset seen from behind: headband and the two lit ear cups.
+// The headset seen from behind, drawn in a 200x200 box: padded headband
+// with sliders and yokes, and the two lit ear cups.
 component HeadsetArt inherits Rectangle {
     in property <color> glow-l;
     in property <color> glow-r;
     in property <bool> lit;
-    property <length> cup-w: self.width * 0.36;
+    property <float> k: self.width / 200px;
+
+    // headband: outer shell, cushion underneath, accent seam on top
     Path {
-        x: root.width * 0.17;
-        y: root.height * 0.10;
-        width: root.width * 0.66;
-        height: root.height * 0.42;
-        viewbox-width: 100;
-        viewbox-height: 60;
-        commands: "M4 60 C4 -16 96 -16 96 60";
-        stroke: #2a262b;
-        stroke-width: root.width * 0.045;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M30 98 C28 10 172 10 170 98 L158 98 C160 28 40 28 42 98 Z";
+        fill: @linear-gradient(180deg, #2b272c 0%, #151316 100%);
+        stroke: #39343a;
+        stroke-width: 1px;
+    }
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M46 92 C45 38 155 38 154 92";
+        stroke: #0c0b0d;
+        stroke-width: 7 * root.k * 1px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M44 70 C50 18 150 18 156 70";
+        stroke: @linear-gradient(90deg, root.glow-l.with-alpha(root.lit ? 0.55 : 0.08) 0%, #ffffff12 50%, root.glow-r.with-alpha(root.lit ? 0.55 : 0.08) 100%);
+        stroke-width: 1.4 * root.k * 1px;
         fill: transparent;
     }
 
-    Cup {
-        x: root.width * 0.07;
-        y: root.height * 0.36;
-        width: root.cup-w;
-        height: root.cup-w * 1.22;
-        glow: root.glow-l;
-        lit: root.lit;
+    // sliders with notches, then yokes over the cups
+    for sx in [33, 155]: Rectangle {
+        x: sx * root.k * 1px;
+        y: 92 * root.k * 1px;
+        width: 12 * root.k * 1px;
+        height: 18 * root.k * 1px;
+        border-radius: 2 * root.k * 1px;
+        background: @linear-gradient(90deg, #4a454c 0%, #8a848c 45%, #3a363b 100%);
+        for n in 3: Rectangle {
+            y: (4 + n * 4.5) * root.k * 1px;
+            width: parent.width;
+            height: 0.8 * root.k * 1px;
+            background: #00000066;
+        }
+    }
+    for cx in [39, 161]: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M" + (cx - 30) + " 128 L" + (cx - 30) + " 118 C" + (cx - 30) + " 108 " + (cx - 18) + " 108 " + cx + " 108 C" + (cx + 18) + " 108 " + (cx + 30) + " 108 " + (cx + 30) + " 118 L" + (cx + 30) + " 128";
+        stroke: @linear-gradient(90deg, #2c282d 0%, #5a555c 50%, #2c282d 100%);
+        stroke-width: 4 * root.k * 1px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+
+    // light spilling around each cup
+    for z in [{ cx: 39, c: root.glow-l }, { cx: 161, c: root.glow-r }]: Rectangle {
+        x: (z.cx - 60) * root.k * 1px;
+        y: (156 - 60) * root.k * 1px;
+        width: 120 * root.k * 1px;
+        height: self.width;
+        background: @radial-gradient(circle, z.c.with-alpha(root.lit ? 0.28 : 0) 0%, z.c.with-alpha(0) 65%);
     }
 
     Cup {
-        x: root.width * 0.93 - root.cup-w;
-        y: root.height * 0.36;
-        width: root.cup-w;
-        height: root.cup-w * 1.22;
+        x: (39 - 34) * root.k * 1px;
+        y: 116 * root.k * 1px;
+        width: 68 * root.k * 1px;
+        height: 80.75 * root.k * 1px;
+        glow: root.glow-l;
+        lit: root.lit;
+        side: -1;
+    }
+    Cup {
+        x: (161 - 34) * root.k * 1px;
+        y: 116 * root.k * 1px;
+        width: 68 * root.k * 1px;
+        height: 80.75 * root.k * 1px;
         glow: root.glow-r;
         lit: root.lit;
+        side: 1;
     }
 }
 
@@ -880,8 +1006,10 @@ export component AppWindow inherits Window {
                                 drop-shadow-blur: 24px;
                                 drop-shadow-color: #00000080;
                                 HeadsetArt {
-                                    width: parent.width;
-                                    height: parent.height;
+                                    width: parent.width * 0.86;
+                                    height: self.width;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2 - parent.height * 0.01;
                                     glow-l: root.zone-l;
                                     glow-r: root.zone-r;
                                     lit: root.lit;
