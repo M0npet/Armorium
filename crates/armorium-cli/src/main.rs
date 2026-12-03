@@ -1,7 +1,7 @@
 //! `armorium` — command-line front end.
 
 use armorium_core::{ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId};
-use armorium_devices::{driver_by_name, rog_theta71, DRIVERS};
+use armorium_devices::{rog_theta71, DRIVERS};
 use std::{process::ExitCode, time::Instant};
 
 const USAGE: &str = "\
@@ -29,6 +29,9 @@ commands:
   theta led modes                       list Theta effects
   help                                  show this message
 
+Colours are corrected for the Theta's LEDs (so FF8000 looks orange, not
+yellow); --raw sends them unchanged, as ASUS does.
+
 --dry-run prints the USB requests instead of sending them (no device and
 no Administrator rights needed). Without it, Windows needs an elevated
 prompt and the RtsUapx service (installed by ASUS Armoury Crate).";
@@ -42,10 +45,14 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["theta", "led", "modes"] => theta_modes(),
-        ["theta", "led", rest @ ..] => match parse_theta_led(rest) {
-            Some((action, dry_run)) => theta_led(action, dry_run),
-            None => return usage_error(),
-        },
+        ["theta", "led", rest @ ..] => {
+            let raw = rest.contains(&"--raw");
+            let rest: Vec<&str> = rest.iter().copied().filter(|a| *a != "--raw").collect();
+            match parse_theta_led(&rest) {
+                Some((action, dry_run)) => theta_led(action, dry_run, correction(raw)),
+                None => return usage_error(),
+            }
+        }
         [] | ["help" | "-h" | "--help"] => {
             println!("{USAGE}");
             Ok(())
@@ -137,23 +144,34 @@ fn parse_theta_led<'a>(args: &[&'a str]) -> Option<(LedAction<'a>, bool)> {
     Some((action, dry_run))
 }
 
+/// The Theta's colour correction, or none for `--raw`.
+fn correction(raw: bool) -> rog_theta71::ColorCorrection {
+    if raw {
+        rog_theta71::ColorCorrection::NONE
+    } else {
+        rog_theta71::ColorCorrection::THETA
+    }
+}
+
 fn theta_modes() -> Result<()> {
-    let mut device = open_theta(true)?;
+    let mut device = open_theta(true, correction(false))?;
     for mode in device.lighting().expect("the Theta has lighting").modes() {
         println!("{:>2}  {}", mode.raw, mode.id);
     }
     Ok(())
 }
 
-fn open_theta(dry_run: bool) -> Result<Box<dyn armorium_core::Device>> {
-    let driver = driver_by_name("rog-theta-7.1").expect("Theta driver is registered");
-    let id = driver.supported_ids()[0];
+fn open_theta(
+    dry_run: bool,
+    correction: rog_theta71::ColorCorrection,
+) -> Result<Box<dyn armorium_core::Device>> {
+    let id = rog_theta71::IDS[0];
     let transport: Box<dyn Transport> = if dry_run {
         Box::new(DryRun::default())
     } else {
         open_usb(id)?
     };
-    driver.open(id, transport)
+    Ok(rog_theta71::open_with(id, transport, correction))
 }
 
 /// Finds a mode by its number or its name.
@@ -168,8 +186,12 @@ fn find_mode(lighting: &dyn Lighting, wanted: &str) -> Result<armorium_core::Lig
         })
 }
 
-fn theta_led(action: LedAction, dry_run: bool) -> Result<()> {
-    let mut device = open_theta(dry_run)?;
+fn theta_led(
+    action: LedAction,
+    dry_run: bool,
+    correction: rog_theta71::ColorCorrection,
+) -> Result<()> {
+    let mut device = open_theta(dry_run, correction)?;
     let name = device.info().name;
     let lighting = device.lighting().expect("the Theta has lighting");
     let done = match action {
@@ -201,7 +223,7 @@ fn theta_led(action: LedAction, dry_run: bool) -> Result<()> {
         }
         LedAction::Bench { frames, lean } => {
             drop(device);
-            return theta_bench(frames, lean, dry_run);
+            return theta_bench(frames, lean, dry_run, correction);
         }
     };
     println!("{name}: {done}");
@@ -231,7 +253,12 @@ enum Target {
 }
 
 /// Sends `frames` frames back to back and reports the timing.
-fn theta_bench(frames: u32, lean: bool, dry_run: bool) -> Result<()> {
+fn theta_bench(
+    frames: u32,
+    lean: bool,
+    dry_run: bool,
+    correction: rog_theta71::ColorCorrection,
+) -> Result<()> {
     let id = rog_theta71::IDS[0];
     let transport: Box<dyn Transport> = if dry_run {
         Box::new(DryRun::default())
@@ -239,10 +266,9 @@ fn theta_bench(frames: u32, lean: bool, dry_run: bool) -> Result<()> {
         open_usb(id)?
     };
     let mut target = if lean {
-        Target::Lean(rog_theta71::ThetaLighting::new(transport))
+        Target::Lean(rog_theta71::ThetaLighting::new(transport).with_correction(correction))
     } else {
-        let driver = driver_by_name("rog-theta-7.1").expect("Theta driver is registered");
-        Target::Asus(driver.open(id, transport)?)
+        Target::Asus(rog_theta71::open_with(id, transport, correction))
     };
     let start = Instant::now();
     let mut slowest = 0f64;

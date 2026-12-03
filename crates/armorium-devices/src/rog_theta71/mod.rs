@@ -17,15 +17,22 @@
 //!   `testdata/effect-*.trace` and `testdata/color-*.trace`). The ENE
 //!   controllers store colours as R, B, G.
 //! * One colour per LED (4 LEDs): the sequence of ASUS's
-//!   `CAH73::SetLEDColors`, read from the disassembly; not yet checked on
-//!   hardware. [`ThetaLighting::frame`] is the bare version for animation.
+//!   `CAH73::SetLEDColors`, read from the disassembly and checked on
+//!   hardware. `0xCC` lights the left ear cup, `0xCE` the right one; both
+//!   LEDs of a controller light the same logo, so two colours on one cup
+//!   blend. [`ThetaLighting::frame`] is the bare version for animation.
+//! * Colour correction: on by default ([`ColorCorrection::THETA`], tuned by
+//!   eye on hardware); [`open_with`] and [`ColorCorrection::NONE`] send raw
+//!   values, as ASUS does.
 //! * USB → I²C writes: Realtek vendor requests, see [`VendorBus`].
 //!   I²C reads are not implemented yet (ASUS reads the current mode before
 //!   every change and does nothing in mode 0; we skip that read).
 //! * Equaliser / gain: not started (the Theta has no hardware EQ).
 
+mod color;
 mod vendor_bus;
 
+pub use color::ColorCorrection;
 pub use vendor_bus::VendorBus;
 
 use armorium_core::{
@@ -134,14 +141,24 @@ impl DeviceDriver for Driver {
     }
 
     fn open(&self, usb_id: UsbId, transport: Box<dyn Transport>) -> Result<Box<dyn Device>> {
-        Ok(Box::new(Theta {
-            info: DeviceInfo {
-                name: "ROG Theta 7.1",
-                usb_id,
-            },
-            lighting: ThetaLighting::new(transport),
-        }))
+        Ok(open_with(usb_id, transport, ColorCorrection::THETA))
     }
+}
+
+/// Opens a Theta whose colours go through `correction`
+/// ([`ColorCorrection::NONE`] sends them as given, like ASUS).
+pub fn open_with(
+    usb_id: UsbId,
+    transport: Box<dyn Transport>,
+    correction: ColorCorrection,
+) -> Box<dyn Device> {
+    Box::new(Theta {
+        info: DeviceInfo {
+            name: "ROG Theta 7.1",
+            usb_id,
+        },
+        lighting: ThetaLighting::new(transport).with_correction(correction),
+    })
 }
 
 /// An opened Theta 7.1.
@@ -169,21 +186,39 @@ impl Device for Theta {
 /// `SetColor` and `SetColorSave`.
 pub struct ThetaLighting {
     bus: VendorBus,
+    correction: ColorCorrection,
 }
 
 impl ThetaLighting {
-    /// Theta lighting over `transport`.
+    /// Theta lighting over `transport`, with [`ColorCorrection::THETA`].
     pub fn new(transport: Box<dyn Transport>) -> Self {
         Self {
             bus: VendorBus::new(transport),
+            correction: ColorCorrection::THETA,
         }
+    }
+
+    /// The same, with `correction` applied to every colour.
+    pub fn with_correction(mut self, correction: ColorCorrection) -> Self {
+        self.correction = correction;
+        self
+    }
+
+    /// The colour correction in use.
+    pub fn correction(&self) -> ColorCorrection {
+        self.correction
+    }
+
+    /// Changes the colour correction for later writes.
+    pub fn set_correction(&mut self, correction: ColorCorrection) {
+        self.correction = correction;
     }
 
     /// Shows one frame: a colour per LED, with nothing else around it (no
     /// customer-control framing, no user colour, no save). The shortest
     /// sequence for animations; [`Lighting::set_leds`] is the ASUS-exact one.
     pub fn frame(&mut self, colors: &[Rgb]) -> Result<()> {
-        let leds = ene_order(colors)?;
+        let leds = ene_order(colors, &self.correction)?;
         self.write_frame(&leds)
     }
 
@@ -355,6 +390,7 @@ impl Lighting for ThetaLighting {
 
     fn set_color(&mut self, color: Rgb, save: bool) -> Result<()> {
         // The ENE controllers take the channels as R, B, G.
+        let color = self.correction.apply(color);
         let rgb = [color.r, color.b, color.g];
         if save {
             self.session(|l| l.color_save_body(rgb))
@@ -368,20 +404,24 @@ impl Lighting for ThetaLighting {
     }
 
     fn set_leds(&mut self, colors: &[Rgb]) -> Result<()> {
-        let leds = ene_order(colors)?;
+        let leds = ene_order(colors, &self.correction)?;
         self.session(|l| l.leds_body(&leds))
     }
 }
 
-/// Checks the LED count and converts to the controllers' `R, B, G`.
-fn ene_order(colors: &[Rgb]) -> Result<[[u8; 3]; LED_COUNT]> {
+/// Checks the LED count, applies `correction` and converts to the
+/// controllers' `R, B, G`.
+fn ene_order(colors: &[Rgb], correction: &ColorCorrection) -> Result<[[u8; 3]; LED_COUNT]> {
     let colors: &[Rgb; LED_COUNT] = colors.try_into().map_err(|_| {
         Error::Protocol(format!(
             "the Theta has {LED_COUNT} LEDs, got {} colours",
             colors.len()
         ))
     })?;
-    Ok(colors.map(|c| [c.r, c.b, c.g]))
+    Ok(colors.map(|c| {
+        let c = correction.apply(c);
+        [c.r, c.b, c.g]
+    }))
 }
 
 #[cfg(test)]
@@ -443,14 +483,58 @@ pub(crate) mod tests {
             .collect()
     }
 
+    /// Runs `op` on a Theta without colour correction: the golden traces
+    /// are what ASUS sends, and ASUS sends the colours as given.
     fn run(op: impl FnOnce(&mut dyn Lighting) -> Result<()>) -> Vec<(u8, u8, u16, u16, Vec<u8>)> {
+        run_with(ColorCorrection::NONE, op)
+    }
+
+    fn run_with(
+        correction: ColorCorrection,
+        op: impl FnOnce(&mut dyn Lighting) -> Result<()>,
+    ) -> Vec<(u8, u8, u16, u16, Vec<u8>)> {
+        let log = Log::default();
+        let mut dev = open_with(IDS[0], Box::new(Recorder(log.clone())), correction);
+        op(dev.lighting().unwrap()).unwrap();
+        let out = log.borrow().clone();
+        out
+    }
+
+    #[test]
+    fn driver_corrects_colours_by_default() {
         let log = Log::default();
         let mut dev = Driver
             .open(IDS[0], Box::new(Recorder(log.clone())))
             .unwrap();
-        op(dev.lighting().unwrap()).unwrap();
-        let out = log.borrow().clone();
-        out
+        let orange = Rgb::new(255, 128, 0);
+        dev.lighting().unwrap().set_color(orange, false).unwrap();
+        let got = log.borrow().clone();
+        let fixed = ColorCorrection::THETA.apply(orange);
+        assert_eq!(got, run(|l| l.set_color(fixed, false)));
+        assert_ne!(got, run(|l| l.set_color(orange, false)));
+    }
+
+    #[test]
+    fn frame_and_set_leds_are_corrected_too() {
+        let white = [Rgb::new(255, 255, 255); LED_COUNT];
+        let fixed = [ColorCorrection::THETA.apply(white[0]); LED_COUNT];
+        assert_eq!(
+            run_with(ColorCorrection::THETA, |l| l.set_leds(&white)),
+            run(|l| l.set_leds(&fixed))
+        );
+
+        let log = Log::default();
+        let mut theta = ThetaLighting::new(Box::new(Recorder(log.clone())));
+        theta.frame(&white).unwrap();
+        let blocks: Vec<Vec<u8>> = log
+            .borrow()
+            .iter()
+            .map(|t| t.4.clone())
+            .filter(|d| d.first() == Some(&3))
+            .collect();
+        // R, B, G after correction: FF 8C 73.
+        assert!(blocks.iter().all(|b| b[2..] == [0xFF, 0x8C, 0x73]));
+        assert_eq!(blocks.len(), LED_COUNT);
     }
 
     #[test]
