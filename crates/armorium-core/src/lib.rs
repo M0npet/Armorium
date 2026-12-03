@@ -15,6 +15,7 @@
 //!
 //! This crate has no dependencies and performs no I/O.
 
+pub mod anim;
 mod error;
 mod transport;
 
@@ -120,6 +121,22 @@ pub trait Lighting {
     /// show one colour at a time).
     fn led_count(&self) -> usize {
         0
+    }
+
+    /// Where each LED sits, from `0.0` (leftmost) to `1.0` (rightmost), in
+    /// the order of [`set_leds`](Self::set_leds). Animations use it to move
+    /// colour across the device; the default spreads the LEDs evenly.
+    fn led_positions(&self) -> Vec<f32> {
+        let n = self.led_count();
+        (0..n)
+            .map(|i| {
+                if n > 1 {
+                    i as f32 / (n - 1) as f32
+                } else {
+                    0.5
+                }
+            })
+            .collect()
     }
 
     /// Shows one colour per LED (`colors.len()` must equal

@@ -59,6 +59,10 @@ const LEDS_PER_CONTROLLER: usize = 2;
 /// LED 1, `0xCE` LED 0, `0xCE` LED 1.
 pub const LED_COUNT: usize = ENE_ADDRESSES.len() * LEDS_PER_CONTROLLER;
 
+/// Positions of the LEDs for animations: `0xCC` lights the left ear cup
+/// and `0xCE` the right one; both LEDs of a cup light the same logo.
+pub const LED_POSITIONS: [f32; LED_COUNT] = [0.0, 0.0, 1.0, 1.0];
+
 /// Mode ASUS writes for "off" (together with zeroed colours).
 const MODE_OFF: u8 = 1;
 
@@ -401,6 +405,10 @@ impl Lighting for ThetaLighting {
 
     fn led_count(&self) -> usize {
         LED_COUNT
+    }
+
+    fn led_positions(&self) -> Vec<f32> {
+        LED_POSITIONS.to_vec()
     }
 
     fn set_leds(&mut self, colors: &[Rgb]) -> Result<()> {

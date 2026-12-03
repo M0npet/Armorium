@@ -1,8 +1,13 @@
 //! `armorium` — command-line front end.
 
-use armorium_core::{ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId};
+use armorium_core::{
+    anim::Animation, ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId,
+};
 use armorium_devices::{rog_theta71, DRIVERS};
-use std::{process::ExitCode, time::Instant};
+use std::{
+    process::ExitCode,
+    time::{Duration, Instant},
+};
 
 const USAGE: &str = "\
 usage: armorium <command>
@@ -26,6 +31,16 @@ commands:
                                         frames (default 200) as fast as
                                         possible and print the frame rate;
                                         --lean sends only the LED writes
+  theta led anim <NAME> [COLOURS] [--period S] [--fps N] [--seconds S]
+                 [--spread T] [--dry-run]
+                                        ROG Theta 7.1: animation driven
+                                        from the PC (default 30 frames/s,
+                                        until Ctrl+C):
+                                          breathe RRGGBB
+                                          rainbow [--spread T]
+                                          wave RRGGBB RRGGBB (left/right)
+                                          cycle RRGGBB RRGGBB ...
+                                        --period: seconds per cycle
   theta led modes                       list Theta effects
   help                                  show this message
 
@@ -45,6 +60,14 @@ fn main() -> ExitCode {
             Ok(())
         }
         ["theta", "led", "modes"] => theta_modes(),
+        ["theta", "led", "anim", rest @ ..] => {
+            let raw = rest.contains(&"--raw");
+            let rest: Vec<&str> = rest.iter().copied().filter(|a| *a != "--raw").collect();
+            match parse_anim(&rest) {
+                Some(cmd) => theta_anim(cmd, correction(raw)),
+                None => return usage_error(),
+            }
+        }
         ["theta", "led", rest @ ..] => {
             let raw = rest.contains(&"--raw");
             let rest: Vec<&str> = rest.iter().copied().filter(|a| *a != "--raw").collect();
@@ -142,6 +165,109 @@ fn parse_theta_led<'a>(args: &[&'a str]) -> Option<(LedAction<'a>, bool)> {
         _ => return None,
     };
     Some((action, dry_run))
+}
+
+/// A parsed `theta led anim ...` command.
+#[derive(Debug, PartialEq)]
+struct AnimCmd {
+    anim: Animation,
+    fps: u32,
+    /// How long to run; 0 means until the process is stopped.
+    seconds: f32,
+    dry_run: bool,
+}
+
+/// Parses the words after `theta led anim`; `None` means a usage error.
+fn parse_anim(args: &[&str]) -> Option<AnimCmd> {
+    let mut words = Vec::new();
+    let (mut period, mut spread) = (None, 0.25f32);
+    let (mut fps, mut seconds, mut dry_run) = (30u32, 0f32, false);
+    let mut it = args.iter().copied();
+    while let Some(a) = it.next() {
+        match a {
+            "--dry-run" => dry_run = true,
+            "--period" => period = Some(it.next()?.parse::<f32>().ok().filter(|p| *p > 0.0)?),
+            "--spread" => spread = it.next()?.parse().ok()?,
+            "--fps" => fps = it.next()?.parse().ok().filter(|f| (1..=60).contains(f))?,
+            "--seconds" => seconds = it.next()?.parse::<f32>().ok().filter(|s| *s >= 0.0)?,
+            _ if a.starts_with("--") => return None,
+            _ => words.push(a),
+        }
+    }
+    let (name, colors) = words.split_first()?;
+    let period = period.unwrap_or_else(|| Animation::default_period(name));
+    let colors: Vec<Rgb> = colors
+        .iter()
+        .map(|c| parse_hex_color(c))
+        .collect::<Option<_>>()?;
+    let anim = match (*name, colors.as_slice()) {
+        ("breathe", [c]) => Animation::Breathe { color: *c, period },
+        ("rainbow", []) => Animation::Rainbow { period, spread },
+        ("wave", [a, b]) => Animation::Wave {
+            a: *a,
+            b: *b,
+            period,
+        },
+        ("cycle", cs) if !cs.is_empty() => Animation::Cycle {
+            colors: cs.to_vec(),
+            period,
+        },
+        _ => return None,
+    };
+    // A dry run prints every request, so it stops after a second.
+    if dry_run && seconds == 0.0 {
+        seconds = 1.0;
+    }
+    Some(AnimCmd {
+        anim,
+        fps,
+        seconds,
+        dry_run,
+    })
+}
+
+/// Plays an animation on the Theta at a steady frame rate.
+fn theta_anim(cmd: AnimCmd, correction: rog_theta71::ColorCorrection) -> Result<()> {
+    let id = rog_theta71::IDS[0];
+    let transport: Box<dyn Transport> = if cmd.dry_run {
+        Box::new(DryRun::default())
+    } else {
+        open_usb(id)?
+    };
+    let mut theta = rog_theta71::ThetaLighting::new(transport).with_correction(correction);
+    let until = if cmd.seconds > 0.0 {
+        format!("for {} s", cmd.seconds)
+    } else {
+        "until Ctrl+C".to_string()
+    };
+    println!(
+        "ROG Theta 7.1: {} at {} frames/s {until}",
+        cmd.anim.name(),
+        cmd.fps
+    );
+    let dt = 1.0 / f64::from(cmd.fps);
+    let start = Instant::now();
+    let (mut frames, mut late) = (0u32, 0u32);
+    loop {
+        let t = start.elapsed().as_secs_f64();
+        if cmd.seconds > 0.0 && t >= f64::from(cmd.seconds) {
+            break;
+        }
+        theta.frame(&cmd.anim.frame(t as f32, &rog_theta71::LED_POSITIONS))?;
+        frames += 1;
+        let next = start + Duration::from_secs_f64(f64::from(frames) * dt);
+        let now = Instant::now();
+        if next > now {
+            std::thread::sleep(next - now);
+        } else {
+            late += 1;
+        }
+    }
+    println!(
+        "ROG Theta 7.1: {frames} frames in {:.1} s, {late} late",
+        start.elapsed().as_secs_f64()
+    );
+    Ok(())
 }
 
 /// The Theta's colour correction, or none for `--raw`.
@@ -411,6 +537,78 @@ mod tests {
     fn bench_frames_chase_round_the_leds() {
         assert_eq!(bench_frame(1)[0], bench_frame(0)[1]);
         assert_eq!(bench_frame(4), bench_frame(0));
+    }
+
+    #[test]
+    fn parses_anim_commands() {
+        let red = Rgb::new(255, 0, 0);
+        let blue = Rgb::new(0, 0, 255);
+        assert_eq!(
+            parse_anim(&["breathe", "FF0000"]),
+            Some(AnimCmd {
+                anim: Animation::Breathe {
+                    color: red,
+                    period: 4.0
+                },
+                fps: 30,
+                seconds: 0.0,
+                dry_run: false
+            })
+        );
+        assert_eq!(
+            parse_anim(&[
+                "wave",
+                "FF0000",
+                "0000FF",
+                "--period",
+                "2",
+                "--seconds",
+                "10"
+            ]),
+            Some(AnimCmd {
+                anim: Animation::Wave {
+                    a: red,
+                    b: blue,
+                    period: 2.0
+                },
+                fps: 30,
+                seconds: 10.0,
+                dry_run: false
+            })
+        );
+        assert_eq!(
+            parse_anim(&["rainbow", "--spread", "0.5", "--fps", "20", "--dry-run"]),
+            Some(AnimCmd {
+                anim: Animation::Rainbow {
+                    period: 8.0,
+                    spread: 0.5
+                },
+                fps: 20,
+                seconds: 1.0,
+                dry_run: true
+            })
+        );
+        assert!(matches!(
+            parse_anim(&["cycle", "FF0000", "0000FF", "00FF00"]),
+            Some(AnimCmd {
+                anim: Animation::Cycle { .. },
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn rejects_bad_anim_commands() {
+        assert_eq!(parse_anim(&[]), None);
+        assert_eq!(parse_anim(&["breathe"]), None);
+        assert_eq!(parse_anim(&["rainbow", "FF0000"]), None);
+        assert_eq!(parse_anim(&["wave", "FF0000"]), None);
+        assert_eq!(parse_anim(&["cycle"]), None);
+        assert_eq!(parse_anim(&["spin"]), None);
+        assert_eq!(parse_anim(&["breathe", "FF0000", "--fps", "0"]), None);
+        assert_eq!(parse_anim(&["breathe", "FF0000", "--period", "-1"]), None);
+        assert_eq!(parse_anim(&["breathe", "FF0000", "--period"]), None);
+        assert_eq!(parse_anim(&["breathe", "FF0000", "--loud"]), None);
     }
 
     #[test]
