@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 armorium-core.workspace = true
 armorium-devices.workspace = true
+armorium-rtsuapx.workspace = true
 
 [lints]
 workspace = true

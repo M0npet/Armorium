@@ -1,0 +1,27 @@
+[package]
+name = "armorium-rtsuapx"
+description = "Windows back end for Armorium: USB control requests through Realtek's RtsUapx driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+armorium-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_Devices_DeviceAndDriverInstallation",
+] }
+
+# The workspace forbids `unsafe`; this crate needs it for Win32 calls, so it
+# denies it instead and allows it only in the `windows` module.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"

@@ -19,9 +19,11 @@
 //!
 //! The layout was taken from a static analysis of Realtek's `R2Clib64.dll`
 //! as shipped with ASUS Armoury Crate (class `CExtUnit`). Only the I²C
-//! "super write" path is implemented here because it is the only one
-//! confirmed end to end (it drives the ROG Theta 7.1 lighting). Reads are
-//! left out on purpose until their data layout is confirmed.
+//! "super write" path is implemented. It is **not** confirmed on hardware:
+//! a USB capture showed that ASUS's software drives the ROG Theta 7.1
+//! lighting with vendor requests instead (see `docs/devices/rog-theta-7.1.md`),
+//! and the Theta's firmware stalls this path. Reads are left out until
+//! their data layout is confirmed.
 
 use armorium_core::{ControlRequest, Direction, Error, Recipient, RequestType, Result, Transport};
 

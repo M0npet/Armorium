@@ -86,6 +86,9 @@ pub trait Lighting {
 
     /// Restores the device's default effect.
     fn reset(&mut self) -> Result<()>;
+
+    /// Turns the lighting off.
+    fn off(&mut self) -> Result<()>;
 }
 
 /// An opened, ready-to-use device.

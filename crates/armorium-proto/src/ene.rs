@@ -7,6 +7,8 @@
 //! |---------------|-------------------------------------------------|
 //! | `0x00`        | write the 16-bit register address (high, low)   |
 //! | `0x01`        | read / write one byte at that register          |
+//! | `0x02`        | write two bytes at that register                |
+//! | `0x03`        | block write: `[len, bytes…]`, auto-incrementing |
 //!
 //! This is the same scheme OpenRGB documents for ASUS Aura motherboard,
 //! GPU and DRAM controllers. The register numbers below are the ones seen
@@ -20,13 +22,27 @@ use armorium_core::Result;
 pub const CMD_ADDRESS: u8 = 0x00;
 /// SMBus command that reads or writes the selected register.
 pub const CMD_DATA: u8 = 0x01;
+/// SMBus command that writes two bytes at the selected register.
+pub const CMD_WORD: u8 = 0x02;
+/// SMBus block write starting at the selected register.
+pub const CMD_BLOCK: u8 = 0x03;
+
+/// Direct-control switch.
+pub const REG_DIRECT: u16 = 0x8020;
 
 /// Current lighting mode / effect.
 pub const REG_MODE: u16 = 0x8021;
+/// Effect speed / direction (written with [`CMD_WORD`] / [`CMD_DATA`]).
+pub const REG_SPEED: u16 = 0x8022;
 /// Writing `1` latches pending changes.
 pub const REG_APPLY: u16 = 0x802F;
-/// Writing `2` restores the default effect.
+/// Writing `2` restores the default effect; `3`, `0x55`, `0xAA` store the
+/// current setting in the controller.
 pub const REG_EFFECT_RESET: u16 = 0x80A0;
+/// Configuration block stored together with the setting.
+pub const REG_SAVE_CONFIG: u16 = 0x80A1;
+/// First colour register; each LED takes three bytes.
+pub const REG_COLORS: u16 = 0x8160;
 
 /// One ENE controller at a fixed address on an [`I2cBus`].
 pub struct EneController<'bus, B: I2cBus + ?Sized> {
@@ -40,10 +56,35 @@ impl<'bus, B: I2cBus + ?Sized> EneController<'bus, B> {
         Self { bus, addr }
     }
 
+    /// Selects the 16-bit register the next data command works on.
+    pub fn select(&mut self, reg: u16) -> Result<()> {
+        self.bus.write(self.addr, CMD_ADDRESS, &reg.to_be_bytes())
+    }
+
+    /// Writes one byte at the selected register.
+    pub fn write_byte(&mut self, value: u8) -> Result<()> {
+        self.bus.write(self.addr, CMD_DATA, &[value])
+    }
+
+    /// Writes two bytes at the selected register.
+    pub fn write_word(&mut self, value: [u8; 2]) -> Result<()> {
+        self.bus.write(self.addr, CMD_WORD, &value)
+    }
+
+    /// Block write of `data` starting at the selected register. The
+    /// controller advances the register itself, so consecutive blocks
+    /// continue where the previous one ended.
+    pub fn write_block(&mut self, data: &[u8]) -> Result<()> {
+        let mut buf = Vec::with_capacity(data.len() + 1);
+        buf.push(data.len() as u8);
+        buf.extend_from_slice(data);
+        self.bus.write(self.addr, CMD_BLOCK, &buf)
+    }
+
     /// Writes one byte to a 16-bit register.
     pub fn write_reg(&mut self, reg: u16, value: u8) -> Result<()> {
-        self.bus.write(self.addr, CMD_ADDRESS, &reg.to_be_bytes())?;
-        self.bus.write(self.addr, CMD_DATA, &[value])
+        self.select(reg)?;
+        self.write_byte(value)
     }
 
     /// Reads one byte from a 16-bit register.
@@ -102,6 +143,15 @@ mod tests {
             .map(|w| u16::from_be_bytes([w.2[0], w.2[1]]))
             .collect();
         assert_eq!(regs, vec![REG_MODE, REG_APPLY]);
+    }
+
+    #[test]
+    fn block_write_is_length_prefixed() {
+        let mut bus = MockBus::default();
+        EneController::new(&mut bus, 0xCC)
+            .write_block(&[1, 2, 0])
+            .unwrap();
+        assert_eq!(bus.writes, vec![(0xCC, CMD_BLOCK, vec![3, 1, 2, 0])]);
     }
 
     #[test]

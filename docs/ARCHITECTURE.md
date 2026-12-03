@@ -74,6 +74,17 @@ extension).
 | Linux    | own kernel module; `rusb` for the control interface | Needs a udev rule for non-root access. |
 | macOS    | own DriverKit extension; `rusb` for the control interface | To be verified. |
 | Windows  | WinUSB (user space) + inbox USB Audio | No kernel driver, no signing (see above). |
+| Windows, stock firmware | `armorium-rtsuapx` (done) | Realtek's RtsUapx driver, signed by Microsoft, already installed by Armoury Crate. Not shipped by Armorium. |
 
-Platform back ends will be added as separate crates
-(`armorium-usb`, ...) behind the `Transport` trait.
+Platform back ends are separate crates behind the `Transport` trait
+(`armorium-rtsuapx` today, `armorium-usb` for Linux/macOS next).
+
+### Windows with stock firmware
+
+Until a device runs Armorium firmware with its own WinUSB interface,
+`usbaudio.sys` owns it and applications cannot send control requests.
+Realtek's own software gets around this with **RtsUapx**, a filter driver
+that accepts URBs from user space. It is signed by Microsoft (loads with
+Secure Boot, no test-signing) and stays installed as the `RtsUapx` service
+once Armoury Crate has been on the machine. `armorium-rtsuapx` uses it as a
+`Transport`; Armorium does not ship or install the driver.

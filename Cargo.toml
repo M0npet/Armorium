@@ -8,6 +8,8 @@
 #   armorium-proto    – reusable chip protocols (e.g. the ENE RGB controller)
 #                      written against small bus traits, testable with mocks.
 #   armorium-devices  – one module per supported device + the driver registry.
+#   armorium-rtsuapx  – Windows back end (USB control requests through
+#                      Realtek's RtsUapx driver).
 #   armorium-cli      – command-line front end.
 #
 # See docs/ARCHITECTURE.md for the big picture and CONTRIBUTING.md for how to
@@ -19,6 +21,7 @@ members = [
     "crates/armorium-core",
     "crates/armorium-proto",
     "crates/armorium-devices",
+    "crates/armorium-rtsuapx",
     "crates/armorium-cli",
 ]
 
@@ -34,6 +37,7 @@ rust-version = "1.80"
 armorium-core = { path = "crates/armorium-core" }
 armorium-proto = { path = "crates/armorium-proto" }
 armorium-devices = { path = "crates/armorium-devices" }
+armorium-rtsuapx = { path = "crates/armorium-rtsuapx" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
