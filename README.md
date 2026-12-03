@@ -44,6 +44,19 @@ Microsoft), which ASUS Armoury Crate installs as the `RtsUapx` service;
 Armoury Crate itself does not need to run. See
 [`crates/armorium-rtsuapx`](crates/armorium-rtsuapx/src/lib.rs).
 
+### Desktop app
+
+```sh
+cargo run --release -p armorium-gui            # elevated prompt on Windows
+cargo run --release -p armorium-gui -- --demo  # no headset needed
+```
+
+The app (Slint, needs Rust 1.95+) has a Synapse-style sidebar and a
+Lighting page with a live preview of both ear cups, the PC-driven
+animations, the headset's own effects, a colour picker, speed and
+brightness. On Linux it builds with `libfontconfig-dev` and
+`libxkbcommon-dev` installed.
+
 ## Project layout
 
 ```
@@ -53,6 +66,7 @@ crates/
   armorium-devices  one module per device + the driver registry
   armorium-rtsuapx  Windows back end (Realtek RtsUapx driver)
   armorium-cli      the `armorium` command
+  armorium-gui      the desktop app (Slint)
 docs/
   ARCHITECTURE.md  how the pieces fit together
   devices/         what is known about each device's protocol
@@ -63,7 +77,7 @@ docs/
 1. USB back end for Linux/macOS (see
    [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#platforms)).
 2. ROG Theta 7.1: name the effects and their speeds, then gain.
-3. GUI with [Slint](https://slint.dev) and a tray icon.
+3. Desktop app: equaliser (Equalizer APO), tray icon.
 4. Background service: turn lighting off when the screen sleeps.
 
 ## License

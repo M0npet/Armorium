@@ -1,0 +1,961 @@
+// Armorium main window: a sidebar (devices + sections, Settings at the
+// bottom) and the selected page on the right. Dark ROG look: black and
+// red, with the accent following the colour the lighting currently shows.
+
+import { AboutSlint } from "std-widgets.slint";
+
+export global Palette {
+    out property <color> bg: #0a0a0c;
+    out property <color> sidebar: #0e0e11;
+    out property <color> card: #141418;
+    out property <color> card-hi: #1c1c22;
+    out property <color> line: #25252d;
+    out property <color> text: #eeeef2;
+    out property <color> dim: #8a8a96;
+    out property <color> faint: #4c4c56;
+    out property <color> rog: #ff1a2b;
+    out property <color> ok: #2bd46a;
+}
+
+export struct ModeChip {
+    label: string,
+    index: int,
+}
+
+component Caption inherits Text {
+    color: Palette.dim;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+}
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> accent;
+    callback clicked;
+    height: 40px;
+    border-radius: 6px;
+    background: selected ? Palette.card-hi : ta.has-hover ? Palette.card : transparent;
+    Rectangle {
+        x: 0;
+        width: 3px;
+        height: root.selected ? 20px : 0px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 1.5px;
+        background: root.accent;
+        animate height { duration: 150ms; }
+    }
+
+    Text {
+        x: 18px;
+        text: root.label;
+        color: root.selected ? Palette.text : Palette.dim;
+        font-size: 14px;
+        font-weight: root.selected ? 600 : 400;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Card inherits Rectangle {
+    in property <string> title;
+    vertical-stretch: 0;
+    background: Palette.card;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Palette.line;
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+        if root.title != "": Caption {
+            text: root.title;
+        }
+        @children
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> accent;
+    callback clicked;
+    height: 34px;
+    border-radius: 17px;
+    background: selected ? accent.with-alpha(0.16) : ta.has-hover ? Palette.card-hi : Palette.bg;
+    border-width: 1px;
+    border-color: selected ? accent : Palette.line;
+    animate background, border-color { duration: 120ms; }
+    Text {
+        text: root.label;
+        color: root.selected ? Palette.text : Palette.dim;
+        font-size: 13px;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Swatch inherits Rectangle {
+    in property <color> c;
+    in property <bool> selected;
+    callback clicked;
+    width: 26px;
+    height: 26px;
+    border-radius: 13px;
+    background: c;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Palette.text : Palette.line;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A 0..1 slider in the app's own style.
+component ValueSlider inherits Rectangle {
+    in property <color> accent;
+    in property <bool> enabled: true;
+    in-out property <float> value;
+    callback changed(float);
+    height: 22px;
+    Rectangle {
+        y: (parent.height - 4px) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Palette.line;
+    }
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - 4px) / 2;
+        width: root.value * root.width;
+        height: 4px;
+        border-radius: 2px;
+        background: root.enabled ? root.accent : Palette.faint;
+    }
+
+    Rectangle {
+        x: root.value * (root.width - 16px);
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: root.enabled ? Palette.text : Palette.faint;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.set-from(self.mouse-x);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-from(self.mouse-x);
+            }
+        }
+    }
+
+    function set-from(x: length) {
+        root.value = max(0, min(1, x / root.width));
+        root.changed(root.value);
+    }
+}
+
+// Hue picker: a rainbow bar with a ring at the current hue.
+component HueBar inherits Rectangle {
+    in property <float> hue;
+    callback picked(float);
+    height: 18px;
+    border-radius: 9px;
+    background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+    Rectangle {
+        x: root.hue * (root.width - 18px);
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        border-width: 3px;
+        border-color: white;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #000000aa;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.picked(max(0, min(1, self.mouse-x / root.width)));
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.picked(max(0, min(1, self.mouse-x / root.width)));
+            }
+        }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in-out property <bool> on;
+    in property <color> accent;
+    callback toggled(bool);
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: on ? accent : Palette.line;
+    animate background { duration: 120ms; }
+    Rectangle {
+        x: root.on ? parent.width - 21px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: white;
+        animate x { duration: 120ms; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.on = !root.on;
+            root.toggled(root.on);
+        }
+    }
+}
+
+component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <color> accent;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 38px;
+    border-radius: 8px;
+    background: !enabled ? Palette.card-hi : ta.pressed ? accent.darker(0.3) : ta.has-hover ? accent.brighter(0.1) : accent;
+    Text {
+        text: root.label;
+        color: root.enabled ? white : Palette.faint;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// One ear cup of the headset preview: a shell with a glowing ring.
+component Cup inherits Rectangle {
+    in property <color> glow;
+    in property <string> side;
+    width: 132px;
+    height: 176px;
+    Rectangle {
+        y: 0;
+        width: 132px;
+        height: 150px;
+        border-radius: 60px;
+        background: @linear-gradient(160deg, #1b1b21 0%, #0d0d10 100%);
+        border-width: 2px;
+        border-color: #2a2a32;
+        Rectangle {
+            width: 78px;
+            height: 78px;
+            border-radius: 39px;
+            background: root.glow;
+            drop-shadow-color: root.glow;
+            drop-shadow-blur: 38px;
+        }
+
+        Rectangle {
+            width: 50px;
+            height: 50px;
+            border-radius: 25px;
+            background: #0d0d10;
+            border-width: 1px;
+            border-color: root.glow.with-alpha(0.5);
+        }
+    }
+
+    Text {
+        y: 156px;
+        text: root.side;
+        color: Palette.dim;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        horizontal-alignment: center;
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Armorium";
+    preferred-width: 1200px;
+    preferred-height: 780px;
+    min-width: 1000px;
+    min-height: 660px;
+    background: Palette.bg;
+    default-font-size: 14px;
+
+    // Device
+    in property <string> device-name: "ROG Theta 7.1";
+    in property <string> device-status: "Opening...";
+    in property <int> device-state: 0; // 0 opening/absent, 1 connected, 2 failed
+    in property <string> usb-id;
+    in property <string> backend;
+    in property <int> led-count;
+    in property <string> version;
+
+    // Lighting page data from Rust
+    in property <[ModeChip]> pc-modes;
+    in property <[ModeChip]> hw-modes;
+    in property <[color]> swatches;
+    in property <color> left: #ff0000;
+    in property <color> right: #ff0000;
+    in property <color> accent: Palette.rog;
+    in property <float> hue;
+    in property <string> mode-hint;
+    in property <string> toast;
+
+    // State edited here, read by Rust on state-changed()
+    in-out property <int> page: 0;
+    in-out property <int> mode: 0;
+    in-out property <color> primary: #ff0000;
+    in-out property <color> secondary: #0040ff;
+    in-out property <int> slot: 0; // 0 primary, 1 secondary
+    in-out property <float> speed: 0.5;
+    in-out property <float> brightness: 1.0;
+    in-out property <bool> power: true;
+    in-out property <bool> correction: true;
+    in-out property <string> hex-text: "FF0000";
+
+    callback state-changed();
+    callback color-picked(color);
+    callback hue-picked(float);
+    callback hex-entered(string);
+    callback save-default();
+    callback correction-changed(bool);
+
+    property <bool> two-colors: root.mode == 3 || root.mode == 4;
+    property <bool> pc-driven: root.mode <= 4;
+    property <bool> animated: root.mode >= 1 && root.mode <= 4;
+    property <color> current: root.slot == 0 ? root.primary : root.secondary;
+
+    HorizontalLayout {
+        // ---------------------------------------------------------- sidebar
+        Rectangle {
+            width: 244px;
+            background: Palette.sidebar;
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Palette.line;
+            }
+
+            VerticalLayout {
+                padding: 16px;
+                padding-top: 20px;
+                spacing: 6px;
+                HorizontalLayout {
+                    height: 44px;
+                    padding-left: 6px;
+                    spacing: 12px;
+                    Path {
+                        width: 18px;
+                        height: 26px;
+                        y: 9px;
+                        viewbox-width: 18;
+                        viewbox-height: 26;
+                        commands: "M 7 0 L 18 0 L 11 26 L 0 26 Z";
+                        fill: root.accent;
+                    }
+
+                    Text {
+                        text: "ARMORIUM";
+                        color: Palette.text;
+                        font-size: 18px;
+                        font-weight: 800;
+                        letter-spacing: 3px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 14px;
+                }
+
+                Caption {
+                    text: "DEVICES";
+                }
+
+                Rectangle {
+                    height: 62px;
+                    border-radius: 8px;
+                    background: Palette.card-hi;
+                    border-width: 1px;
+                    border-color: root.accent.with-alpha(0.45);
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 4px;
+                        Text {
+                            text: root.device-name;
+                            color: Palette.text;
+                            font-weight: 600;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                width: 8px;
+                                height: 8px;
+                                y: (parent.height - 8px) / 2;
+                                border-radius: 4px;
+                                background: root.device-state == 1 ? Palette.ok : root.device-state == 2 ? Palette.rog : Palette.faint;
+                            }
+
+                            Text {
+                                text: root.device-status;
+                                color: Palette.dim;
+                                font-size: 12px;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 14px;
+                }
+
+                Caption {
+                    text: "CONTROL";
+                }
+
+                NavItem {
+                    label: "Lighting";
+                    accent: root.accent;
+                    selected: root.page == 0;
+                    clicked => {
+                        root.page = 0;
+                    }
+                }
+
+                NavItem {
+                    label: "Equalizer";
+                    accent: root.accent;
+                    selected: root.page == 1;
+                    clicked => {
+                        root.page = 1;
+                    }
+                }
+
+                NavItem {
+                    label: "Device";
+                    accent: root.accent;
+                    selected: root.page == 2;
+                    clicked => {
+                        root.page = 2;
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                NavItem {
+                    label: "Settings";
+                    accent: root.accent;
+                    selected: root.page == 3;
+                    clicked => {
+                        root.page = 3;
+                    }
+                }
+
+                Text {
+                    text: "v" + root.version;
+                    color: Palette.faint;
+                    font-size: 11px;
+                }
+            }
+        }
+
+        // ---------------------------------------------------------- content
+        VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 28px;
+            padding-top: 24px;
+            spacing: 20px;
+
+            HorizontalLayout {
+                spacing: 16px;
+                VerticalLayout {
+                    spacing: 2px;
+                    Text {
+                        text: root.page == 0 ? "Lighting" : root.page == 1 ? "Equalizer" : root.page == 2 ? "Device" : "Settings";
+                        color: Palette.text;
+                        font-size: 26px;
+                        font-weight: 700;
+                    }
+
+                    Text {
+                        text: root.page == 3 ? "Armorium" : root.device-name;
+                        color: Palette.dim;
+                        font-size: 13px;
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                }
+
+                if root.page == 0: HorizontalLayout {
+                    spacing: 10px;
+                    alignment: end;
+                    Text {
+                        text: root.power ? "ON" : "OFF";
+                        color: root.power ? Palette.text : Palette.dim;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            on <=> root.power;
+                            accent: root.accent;
+                            toggled => {
+                                root.state-changed();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------- Lighting page
+            if root.page == 0: HorizontalLayout {
+                spacing: 20px;
+                vertical-stretch: 1;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 20px;
+
+                    // Live preview of the two zones.
+                    Rectangle {
+                        height: 300px;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: Palette.line;
+                        background: @radial-gradient(circle, root.accent.with-alpha(0.10) 0%, Palette.card 65%);
+                        clip: true;
+
+                        Path {
+                            x: (parent.width - 300px) / 2;
+                            y: 26px;
+                            width: 300px;
+                            height: 110px;
+                            viewbox-width: 300;
+                            viewbox-height: 110;
+                            commands: "M 22 110 C 22 -20 278 -20 278 110";
+                            stroke: #2a2a32;
+                            stroke-width: 12px;
+                            fill: transparent;
+                        }
+
+                        Cup {
+                            x: parent.width / 2 - 150px - self.width / 2;
+                            y: 96px;
+                            glow: root.power ? root.left : #000000;
+                            side: "L";
+                        }
+
+                        Cup {
+                            x: parent.width / 2 + 150px - self.width / 2;
+                            y: 96px;
+                            glow: root.power ? root.right : #000000;
+                            side: "R";
+                        }
+
+                        Caption {
+                            x: 18px;
+                            y: 16px;
+                            text: "LIVE PREVIEW";
+                        }
+                    }
+
+                    Card {
+                        title: "EFFECT";
+                        vertical-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            for m in root.pc-modes: Chip {
+                                label: m.label;
+                                accent: root.accent;
+                                selected: root.mode == m.index;
+                                clicked => {
+                                    root.mode = m.index;
+                                    root.state-changed();
+                                }
+                            }
+                        }
+
+                        Caption {
+                            text: "HEADSET EFFECTS";
+                        }
+
+                        hw := Rectangle {
+                            property <int> cols: self.width > 560px ? 7 : 5;
+                            property <length> gap: 8px;
+                            property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                            height: Math.ceil(root.hw-modes.length / self.cols) * (34px + self.gap) - self.gap;
+                            for m[i] in root.hw-modes: Chip {
+                                x: Math.mod(i, hw.cols) * (hw.chip-w + hw.gap);
+                                y: Math.floor(i / hw.cols) * (34px + hw.gap);
+                                width: hw.chip-w;
+                                label: m.label;
+                                accent: root.accent;
+                                selected: root.mode == m.index;
+                                clicked => {
+                                    root.mode = m.index;
+                                    root.state-changed();
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.mode-hint;
+                            color: Palette.dim;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+
+                        Rectangle {
+                            vertical-stretch: 1;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    width: 340px;
+                    spacing: 20px;
+
+                    Card {
+                        title: "COLOUR";
+                        opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
+
+                        if root.two-colors: HorizontalLayout {
+                            spacing: 8px;
+                            for c[i] in [root.primary, root.secondary]: Rectangle {
+                                height: 40px;
+                                border-radius: 8px;
+                                background: root.slot == i ? Palette.card-hi : Palette.bg;
+                                border-width: 1px;
+                                border-color: root.slot == i ? root.accent : Palette.line;
+                                HorizontalLayout {
+                                    padding: 8px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        width: 24px;
+                                        border-radius: 6px;
+                                        background: c;
+                                    }
+
+                                    Text {
+                                        text: i == 0 ? "Colour 1" : "Colour 2";
+                                        color: root.slot == i ? Palette.text : Palette.dim;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.slot = i;
+                                        root.state-changed();
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: space-between;
+                            for c in root.swatches: Swatch {
+                                c: c;
+                                selected: c == root.current;
+                                clicked => {
+                                    root.color-picked(c);
+                                }
+                            }
+                        }
+
+                        HueBar {
+                            hue: root.hue;
+                            picked(h) => {
+                                root.hue-picked(h);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                width: 38px;
+                                height: 34px;
+                                border-radius: 6px;
+                                background: root.current;
+                                border-width: 1px;
+                                border-color: Palette.line;
+                            }
+
+                            Rectangle {
+                                height: 34px;
+                                horizontal-stretch: 1;
+                                border-radius: 6px;
+                                background: Palette.bg;
+                                border-width: 1px;
+                                border-color: hex-input.has-focus ? root.accent : Palette.line;
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    padding-right: 10px;
+                                    spacing: 4px;
+                                    Text {
+                                        text: "#";
+                                        color: Palette.dim;
+                                        vertical-alignment: center;
+                                    }
+
+                                    hex-input := TextInput {
+                                        text <=> root.hex-text;
+                                        color: Palette.text;
+                                        font-size: 14px;
+                                        single-line: true;
+                                        horizontal-alignment: TextHorizontalAlignment.left;
+                                        vertical-alignment: center;
+                                        accepted => {
+                                            root.hex-entered(self.text);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Card {
+                        title: "MOTION";
+                        HorizontalLayout {
+                            Text {
+                                text: "Speed";
+                                color: root.animated ? Palette.text : Palette.faint;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+
+                            Text {
+                                text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
+                                color: Palette.dim;
+                            }
+                        }
+
+                        ValueSlider {
+                            accent: root.accent;
+                            enabled: root.animated;
+                            value <=> root.speed;
+                            changed => {
+                                root.state-changed();
+                            }
+                        }
+
+                        HorizontalLayout {
+                            Text {
+                                text: "Brightness";
+                                color: root.pc-driven ? Palette.text : Palette.faint;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+
+                            Text {
+                                text: Math.round(root.brightness * 100) + "%";
+                                color: Palette.dim;
+                            }
+                        }
+
+                        ValueSlider {
+                            accent: root.accent;
+                            enabled: root.pc-driven;
+                            value <=> root.brightness;
+                            changed => {
+                                root.state-changed();
+                            }
+                        }
+                    }
+
+                    ActionButton {
+                        label: "Save as startup colour";
+                        accent: root.accent.darker(0.15);
+                        enabled: root.mode == 0 && root.power;
+                        clicked => {
+                            root.save-default();
+                        }
+                    }
+
+                    Text {
+                        text: root.toast;
+                        color: Palette.dim;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle {
+                        vertical-stretch: 1;
+                    }
+                }
+            }
+
+            // ------------------------------------------------ Equalizer page
+            if root.page == 1: Card {
+                title: "EQUALIZER";
+                vertical-stretch: 1;
+                Text {
+                    text: "Coming next. The Theta has no equaliser of its own, so Armorium will drive Equalizer APO on Windows (the audio is processed by the system, not the headset).";
+                    color: Palette.dim;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    height: 180px;
+                    spacing: 14px;
+                    alignment: start;
+                    for level in [0.55, 0.62, 0.58, 0.5, 0.45, 0.5, 0.56, 0.64, 0.6, 0.52]: VerticalLayout {
+                        width: 28px;
+                        alignment: end;
+                        Rectangle {
+                            height: level * 180px;
+                            border-radius: 4px;
+                            background: @linear-gradient(180deg, root.accent.with-alpha(0.5) 0%, root.accent.with-alpha(0.08) 100%);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+            }
+
+            // --------------------------------------------------- Device page
+            if root.page == 2: Card {
+                title: "DEVICE";
+                vertical-stretch: 1;
+                for row in [
+                    { k: "Model", v: root.device-name },
+                    { k: "USB ID", v: root.usb-id },
+                    { k: "Status", v: root.device-status },
+                    { k: "Back end", v: root.backend },
+                    { k: "Lighting", v: root.led-count + " LEDs in 2 zones (left and right ear cup)" },
+                ]: HorizontalLayout {
+                    spacing: 16px;
+                    Text {
+                        width: 120px;
+                        text: row.k;
+                        color: Palette.dim;
+                    }
+
+                    Text {
+                        text: row.v;
+                        color: Palette.text;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+            }
+
+            // ------------------------------------------------- Settings page
+            if root.page == 3: VerticalLayout {
+                spacing: 20px;
+                vertical-stretch: 1;
+                Card {
+                    title: "LIGHTING";
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "Colour correction";
+                                color: Palette.text;
+                            }
+
+                            Text {
+                                text: "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS.";
+                                color: Palette.dim;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                on <=> root.correction;
+                                accent: root.accent;
+                                toggled(on) => {
+                                    root.correction-changed(on);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    title: "ABOUT";
+                    Text {
+                        text: "Armorium " + root.version + " - open-source control software for ASUS / ROG peripherals. MIT licence.";
+                        color: Palette.text;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        AboutSlint {
+                            preferred-width: 220px;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+            }
+        }
+    }
+}

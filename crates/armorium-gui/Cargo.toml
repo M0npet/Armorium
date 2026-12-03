@@ -1,0 +1,32 @@
+[package]
+name = "armorium-gui"
+description = "Desktop app for Armorium (Slint)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+# Slint 1.19 needs a newer compiler than the rest of the workspace.
+rust-version = "1.95"
+
+[[bin]]
+name = "armorium-gui"
+path = "src/main.rs"
+
+[dependencies]
+armorium-core.workspace = true
+armorium-devices.workspace = true
+slint = "1.19"
+
+[target.'cfg(windows)'.dependencies]
+armorium-rtsuapx.workspace = true
+
+[build-dependencies]
+slint-build = "1.19"
+
+# Like the workspace lints, but `deny` instead of `forbid` for unsafe code:
+# the Rust code Slint generates for the UI uses it, and only that module
+# allows it (see main.rs).
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"

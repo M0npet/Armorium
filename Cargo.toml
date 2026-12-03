@@ -11,6 +11,7 @@
 #   armorium-rtsuapx  – Windows back end (USB control requests through
 #                      Realtek's RtsUapx driver).
 #   armorium-cli      – command-line front end.
+#   armorium-gui      – desktop app (Slint).
 #
 # See docs/ARCHITECTURE.md for the big picture and CONTRIBUTING.md for how to
 # add a device.
@@ -23,6 +24,7 @@ members = [
     "crates/armorium-devices",
     "crates/armorium-rtsuapx",
     "crates/armorium-cli",
+    "crates/armorium-gui",
 ]
 
 [workspace.package]
