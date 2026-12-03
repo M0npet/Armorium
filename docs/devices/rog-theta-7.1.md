@@ -54,8 +54,9 @@ effect (static shows it as is).
 read from the disassembly, not yet captured): as *Colour*, but the user
 colour is LED 0's and each LED gets its own block: `0xCC` LED 0, `0xCC`
 LED 1, `0xCE` LED 0, `0xCE` LED 1 (the controller moves to the next LED
-after each block). Which physical LED is which: to be checked on the
-headset. Armorium's `frame` (for PC-driven animation) sends only the two
+after each block). On the headset (2026-12-03): `0xCC` lights the
+left ear cup and `0xCE` the right one; the two LEDs of a controller sit in
+the same lit zone (one at a time looks the same; two colours mix). Armorium's `frame` (for PC-driven animation) sends only the two
 selects, four blocks and the two applies (10 requests).
 
 Not for the Theta in ASUS's library: `SetCustomEffect` (devices 6, 7, 9

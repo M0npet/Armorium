@@ -17,8 +17,10 @@
 //!   `testdata/effect-*.trace` and `testdata/color-*.trace`). The ENE
 //!   controllers store colours as R, B, G.
 //! * One colour per LED (4 LEDs): the sequence of ASUS's
-//!   `CAH73::SetLEDColors`, read from the disassembly; not yet checked on
-//!   hardware. [`ThetaLighting::frame`] is the bare version for animation.
+//!   `CAH73::SetLEDColors`, read from the disassembly; checked on hardware:
+//!   `0xCC` = left ear cup, `0xCE` = right, two LEDs per cup in one lit
+//!   zone. [`ThetaLighting::frame`] is the bare version for animation
+//!   (about 76 frames/s; ASUS-exact frames about 56/s).
 //! * USB → I²C writes: Realtek vendor requests, see [`VendorBus`].
 //!   I²C reads are not implemented yet (ASUS reads the current mode before
 //!   every change and does nothing in mode 0; we skip that read).
@@ -49,7 +51,8 @@ const LEDS_PER_CONTROLLER: usize = 2;
 
 /// Number of LEDs on the headset (two per controller). ASUS's
 /// `CAH73::SetLEDColors` takes them in this order: `0xCC` LED 0, `0xCC`
-/// LED 1, `0xCE` LED 0, `0xCE` LED 1.
+/// LED 1, `0xCE` LED 0, `0xCE` LED 1 (left cup, left cup, right cup,
+/// right cup).
 pub const LED_COUNT: usize = ENE_ADDRESSES.len() * LEDS_PER_CONTROLLER;
 
 /// Mode ASUS writes for "off" (together with zeroed colours).
