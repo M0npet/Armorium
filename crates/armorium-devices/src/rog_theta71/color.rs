@@ -78,8 +78,9 @@ pub(crate) fn to_u8(v: f32) -> u8 {
 }
 
 /// Channels below this value are rounded, not dithered: one step there is
-/// a large relative change and flickers visibly (seen on hardware).
-pub const DITHER_MIN: f32 = 16.0;
+/// a large relative change, and toggling it every frame flickers visibly
+/// (seen on hardware at 16-20; at 64 a step is ~1.5 % and invisible).
+pub const DITHER_MIN: f32 = 64.0;
 
 /// Temporal dithering: carries each channel's rounding error into the next
 /// frame, so a slow fade alternates between neighbouring levels instead of
@@ -169,19 +170,19 @@ mod tests {
         let mut d = Dither::default();
         let mut sum = 0u32;
         for _ in 0..8 {
-            let f = d.next(&[[20.5, 30.25, 200.0]]);
+            let f = d.next(&[[80.5, 130.25, 200.0]]);
             assert_eq!(f[0].b, 200);
             sum += u32::from(f[0].r) + 1000 * u32::from(f[0].g);
         }
-        // R: 8 * 20.5 = 164; G: 8 * 30.25 = 242.
-        assert_eq!(sum, 164 + 1000 * 242);
+        // R: 8 * 80.5 = 644; G: 8 * 130.25 = 1042.
+        assert_eq!(sum, 644 + 1000 * 1042);
     }
 
     #[test]
     fn dim_channels_are_not_dithered() {
         let mut d = Dither::default();
         for _ in 0..8 {
-            assert_eq!(d.next(&[[1.5, 3.4, 0.0]])[0], Rgb::new(2, 3, 0));
+            assert_eq!(d.next(&[[1.5, 3.4, 20.5]])[0], Rgb::new(2, 3, 21));
         }
     }
 
