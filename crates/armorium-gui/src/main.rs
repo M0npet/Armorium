@@ -36,16 +36,29 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     ui.set_usb_id(rog_theta71::IDS[0].to_string().into());
     ui.set_backend(backend(demo).into());
     ui.set_led_count(worker::LEDS as i32);
-    ui.set_pc_modes(chips(
-        model::PC_MODES
-            .iter()
-            .enumerate()
-            .map(|(i, l)| (l.to_string(), i as i32)),
-    ));
-    ui.set_hw_modes(chips(
-        (model::HW_FIRST..=model::HW_LAST)
-            .map(|raw| (format!("Effect {raw}"), Mode::Hardware(raw).index())),
-    ));
+    ui.set_pc_modes(chips(model::PC_MODES.iter().enumerate().map(|(i, l)| {
+        let black = Rgb::new(0, 0, 0);
+        (
+            l.to_string(),
+            PC_SUBS[i].to_string(),
+            i as i32,
+            black,
+            black,
+        )
+    })));
+    let hw_count = f32::from(model::HW_LAST - model::HW_FIRST + 1);
+    ui.set_hw_modes(chips((model::HW_FIRST..=model::HW_LAST).map(|raw| {
+        // Covers for the headset effects: a gradient per effect, until we
+        // know what each one looks like.
+        let h = f32::from(raw - model::HW_FIRST) / hw_count;
+        (
+            model::label(Mode::Hardware(raw)),
+            "In the headset".to_string(),
+            Mode::Hardware(raw).index(),
+            anim::hsv(h, 0.85, 0.8),
+            anim::hsv((h + 0.14).fract(), 0.9, 0.22),
+        )
+    })));
     ui.set_swatches(ModelRc::new(VecModel::from(
         model::SWATCHES
             .iter()
@@ -73,6 +86,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             let s = read_state(&ui);
             sync_color_widgets(&ui, &s);
             ui.set_mode_hint(model::hint(&s).into());
+            ui.set_mode_name(model::label(s.mode).into());
             let _ = tx.send(Command::Apply(s.clone()));
             *state.borrow_mut() = s;
         }
@@ -139,9 +153,11 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let s = state.borrow();
-            let c = s.colors_at(epoch.elapsed().as_secs_f32(), &[0.0, 1.0]);
-            ui.set_left(color(c[0]));
-            ui.set_right(color(c[1]));
+            let t = epoch.elapsed().as_secs_f32();
+            let c = s.colors_at(t, &[0.0, 1.0]);
+            ui.set_zone_l(color(c[0]));
+            ui.set_zone_r(color(c[1]));
+            ui.set_phase(s.phase(t).unwrap_or(-1.0));
             ui.set_accent(color(model::accent(if s.power {
                 c[0]
             } else {
@@ -150,8 +166,72 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         }
     });
 
+    window_chrome(&ui);
     ui.run()
 }
+
+/// The window has no system frame: our title bar moves it, the edges
+/// resize it and the three buttons do the usual.
+fn window_chrome(ui: &AppWindow) {
+    use slint::winit_030::{winit::window::ResizeDirection, WinitWindowAccessor};
+
+    ui.on_drag_window({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().with_winit_window(|w| w.drag_window());
+            }
+        }
+    });
+    ui.on_resize_window({
+        let weak = ui.as_weak();
+        move |edge| {
+            let dir = match edge {
+                0 => ResizeDirection::North,
+                1 => ResizeDirection::South,
+                2 => ResizeDirection::East,
+                3 => ResizeDirection::West,
+                4 => ResizeDirection::NorthEast,
+                5 => ResizeDirection::NorthWest,
+                6 => ResizeDirection::SouthEast,
+                _ => ResizeDirection::SouthWest,
+            };
+            if let Some(ui) = weak.upgrade() {
+                ui.window().with_winit_window(|w| w.drag_resize_window(dir));
+            }
+        }
+    });
+    ui.on_minimize({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.window().set_minimized(true);
+            }
+        }
+    });
+    ui.on_toggle_maximize({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                let max = !ui.window().is_maximized();
+                ui.window().set_maximized(max);
+                ui.set_win_maximized(max);
+            }
+        }
+    });
+    ui.on_close_window(|| {
+        let _ = slint::quit_event_loop();
+    });
+}
+
+/// Second line under each PC effect tile.
+const PC_SUBS: [&str; 5] = [
+    "PC • colour 1",
+    "PC • colour 1",
+    "PC • all colours",
+    "PC • colours 1 and 2",
+    "PC • colours 1 and 2",
+];
 
 #[cfg(windows)]
 fn open(demo: bool) -> Result<ThetaLighting> {
@@ -186,7 +266,9 @@ fn show_status(ui: &AppWindow, status: Status) {
     let (state, text, toast) = match status {
         Status::Connected => (1, "Connected".to_string(), None),
         Status::Unavailable(e) => {
-            let hint = if e.contains("denied") || e.contains("os error 5") {
+            // The back end's message may already say what to do.
+            let needs_admin = e.contains("denied") || e.contains("os error 5");
+            let hint = if needs_admin && !e.contains("Administrator") {
                 " Start Armorium as Administrator."
             } else {
                 ""
@@ -225,6 +307,7 @@ fn show_state(ui: &AppWindow, s: &LightState) {
     ui.set_brightness(s.brightness);
     ui.set_power(s.power);
     ui.set_mode_hint(model::hint(s).into());
+    ui.set_mode_name(model::label(s.mode).into());
     sync_color_widgets(ui, s);
 }
 
@@ -249,11 +332,14 @@ fn set_slot_color(ui: &AppWindow, c: Color) {
     }
 }
 
-fn chips(items: impl Iterator<Item = (String, i32)>) -> ModelRc<ModeChip> {
+fn chips(items: impl Iterator<Item = (String, String, i32, Rgb, Rgb)>) -> ModelRc<ModeChip> {
     let v: Vec<ModeChip> = items
-        .map(|(label, index)| ModeChip {
+        .map(|(label, sub, index, a, b)| ModeChip {
             label: label.into(),
+            sub: sub.into(),
             index,
+            a: color(a),
+            b: color(b),
         })
         .collect();
     ModelRc::new(VecModel::from(v))

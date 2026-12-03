@@ -131,6 +131,19 @@ impl LightState {
         })
     }
 
+    /// How far the running PC animation is through its cycle after `t`
+    /// seconds (0.0-1.0), or `None` when nothing is animated.
+    pub fn phase(&self, t: f32) -> Option<f32> {
+        let Mode::Anim(name) = self.mode else {
+            return None;
+        };
+        if !self.power {
+            return None;
+        }
+        let period = Animation::default_period(name) / speed_multiplier(self.speed);
+        Some((t / period).rem_euclid(1.0))
+    }
+
     /// Whether the PC has to keep sending frames.
     pub fn is_animated(&self) -> bool {
         self.power && matches!(self.mode, Mode::Anim(_))
@@ -211,6 +224,14 @@ pub fn accent(c: Rgb) -> Rgb {
     Rgb::new(up(c.r), up(c.g), up(c.b))
 }
 
+/// Name of `mode` as the window shows it.
+pub fn label(mode: Mode) -> String {
+    match mode {
+        Mode::Hardware(raw) => format!("Effect {raw}"),
+        m => PC_MODES[m.index() as usize].to_string(),
+    }
+}
+
 /// A line under the mode buttons saying what the selected mode does.
 pub fn hint(state: &LightState) -> &'static str {
     match state.mode {
@@ -285,6 +306,22 @@ mod tests {
             Some(Animation::Breathe { period, .. }) => assert!((period - 1.0).abs() < 1e-6),
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn labels_and_phase() {
+        assert_eq!(label(Mode::Static), "Static");
+        assert_eq!(label(Mode::Anim("wave")), "Wave");
+        assert_eq!(label(Mode::Hardware(7)), "Effect 7");
+        let mut s = LightState {
+            mode: Mode::Anim("breathe"),
+            ..LightState::default()
+        };
+        // Breathe lasts 4 s at the default speed.
+        assert!((s.phase(5.0).unwrap() - 0.25).abs() < 1e-6);
+        s.power = false;
+        assert_eq!(s.phase(5.0), None);
+        assert_eq!(LightState::default().phase(1.0), None);
     }
 
     #[test]
