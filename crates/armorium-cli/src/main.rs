@@ -1,8 +1,8 @@
 //! `armorium` — command-line front end.
 
 use armorium_core::{ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId};
-use armorium_devices::{driver_by_name, DRIVERS};
-use std::process::ExitCode;
+use armorium_devices::{driver_by_name, rog_theta71, DRIVERS};
+use std::{process::ExitCode, time::Instant};
 
 const USAGE: &str = "\
 usage: armorium <command>
@@ -18,6 +18,14 @@ commands:
                                         ROG Theta 7.1: one colour for all
                                         LEDs (0-255 each); --save keeps it
                                         after power-off
+  theta led leds <C1> <C2> <C3> <C4> [--dry-run]
+                                        ROG Theta 7.1: one colour per LED,
+                                        each RRGGBB in hex (not saved)
+  theta led bench [--frames N] [--lean] [--dry-run]
+                                        ROG Theta 7.1: send N animation
+                                        frames (default 200) as fast as
+                                        possible and print the frame rate;
+                                        --lean sends only the LED writes
   theta led modes                       list Theta effects
   help                                  show this message
 
@@ -76,17 +84,33 @@ enum LedAction<'a> {
     Reset,
     Effect(&'a str),
     Color(Rgb, bool),
+    Leds(Vec<Rgb>),
+    Bench { frames: u32, lean: bool },
+}
+
+/// Parses `RRGGBB` (an optional leading `#` is allowed).
+fn parse_hex_color(s: &str) -> Option<Rgb> {
+    let s = s.strip_prefix('#').unwrap_or(s);
+    if s.len() != 6 || !s.is_ascii() {
+        return None;
+    }
+    let byte = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).ok();
+    Some(Rgb::new(byte(0)?, byte(2)?, byte(4)?))
 }
 
 /// Parses the words after `theta led`; `None` means a usage error.
 fn parse_theta_led<'a>(args: &[&'a str]) -> Option<(LedAction<'a>, bool)> {
     let dry_run = args.contains(&"--dry-run");
     let save = args.contains(&"--save");
+    let lean = args.contains(&"--lean");
     let words: Vec<&str> = args
         .iter()
         .copied()
-        .filter(|a| !matches!(*a, "--dry-run" | "--save"))
+        .filter(|a| !matches!(*a, "--dry-run" | "--save" | "--lean"))
         .collect();
+    if lean && words.first() != Some(&"bench") {
+        return None;
+    }
     let action = match words.as_slice() {
         ["off"] if !save => LedAction::Off,
         ["reset"] if !save => LedAction::Reset,
@@ -95,6 +119,19 @@ fn parse_theta_led<'a>(args: &[&'a str]) -> Option<(LedAction<'a>, bool)> {
             Rgb::new(r.parse().ok()?, g.parse().ok()?, b.parse().ok()?),
             save,
         ),
+        ["leds", colors @ ..] if !save && colors.len() == rog_theta71::LED_COUNT => {
+            LedAction::Leds(
+                colors
+                    .iter()
+                    .map(|c| parse_hex_color(c))
+                    .collect::<Option<_>>()?,
+            )
+        }
+        ["bench"] if !save => LedAction::Bench { frames: 200, lean },
+        ["bench", "--frames", n] if !save => LedAction::Bench {
+            frames: n.parse().ok().filter(|&n| n > 0)?,
+            lean,
+        },
         _ => return None,
     };
     Some((action, dry_run))
@@ -154,8 +191,82 @@ fn theta_led(action: LedAction, dry_run: bool) -> Result<()> {
             let saved = if save { ", saved" } else { "" };
             format!("colour {} {} {} set{saved}", c.r, c.g, c.b)
         }
+        LedAction::Leds(colors) => {
+            lighting.set_leds(&colors)?;
+            let list: Vec<String> = colors
+                .iter()
+                .map(|c| format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b))
+                .collect();
+            format!("LED colours {} set", list.join(" "))
+        }
+        LedAction::Bench { frames, lean } => {
+            drop(device);
+            return theta_bench(frames, lean, dry_run);
+        }
     };
     println!("{name}: {done}");
+    Ok(())
+}
+
+/// Frame `i` of the bench animation: red, green, blue and white chasing
+/// round the four LEDs, one step per frame.
+fn bench_frame(i: u32) -> Vec<Rgb> {
+    const BASE: [Rgb; 4] = [
+        Rgb::new(255, 0, 0),
+        Rgb::new(0, 255, 0),
+        Rgb::new(0, 0, 255),
+        Rgb::new(255, 255, 255),
+    ];
+    (0..BASE.len())
+        .map(|led| BASE[(led + i as usize) % BASE.len()])
+        .collect()
+}
+
+/// What `theta led bench` drives.
+enum Target {
+    /// [`rog_theta71::ThetaLighting::frame`]: LED writes only.
+    Lean(rog_theta71::ThetaLighting),
+    /// [`Lighting::set_leds`]: the full ASUS `SetLEDColors` sequence.
+    Asus(Box<dyn armorium_core::Device>),
+}
+
+/// Sends `frames` frames back to back and reports the timing.
+fn theta_bench(frames: u32, lean: bool, dry_run: bool) -> Result<()> {
+    let id = rog_theta71::IDS[0];
+    let transport: Box<dyn Transport> = if dry_run {
+        Box::new(DryRun::default())
+    } else {
+        open_usb(id)?
+    };
+    let mut target = if lean {
+        Target::Lean(rog_theta71::ThetaLighting::new(transport))
+    } else {
+        let driver = driver_by_name("rog-theta-7.1").expect("Theta driver is registered");
+        Target::Asus(driver.open(id, transport)?)
+    };
+    let start = Instant::now();
+    let mut slowest = 0f64;
+    for i in 0..frames {
+        let t = Instant::now();
+        let colors = bench_frame(i);
+        match &mut target {
+            Target::Lean(l) => l.frame(&colors)?,
+            Target::Asus(d) => d
+                .lighting()
+                .expect("the Theta has lighting")
+                .set_leds(&colors)?,
+        }
+        slowest = slowest.max(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let total = start.elapsed().as_secs_f64();
+    let style = if lean { "lean" } else { "ASUS-exact" };
+    println!(
+        "ROG Theta 7.1: {frames} {style} frames in {:.0} ms: {:.2} ms/frame average, \
+         {slowest:.2} ms slowest, {:.1} frames/s",
+        total * 1000.0,
+        total * 1000.0 / f64::from(frames),
+        f64::from(frames) / total
+    );
     Ok(())
 }
 
@@ -222,6 +333,58 @@ mod tests {
             parse_theta_led(&["color", "0", "128", "255", "--save", "--dry-run"]),
             Some((LedAction::Color(Rgb::new(0, 128, 255), true), true))
         );
+    }
+
+    #[test]
+    fn parses_per_led_and_bench_commands() {
+        assert_eq!(
+            parse_theta_led(&["leds", "FF0000", "#00ff00", "0000FF", "ffffff"]),
+            Some((
+                LedAction::Leds(vec![
+                    Rgb::new(255, 0, 0),
+                    Rgb::new(0, 255, 0),
+                    Rgb::new(0, 0, 255),
+                    Rgb::new(255, 255, 255),
+                ]),
+                false
+            ))
+        );
+        assert_eq!(
+            parse_theta_led(&["bench", "--dry-run"]),
+            Some((
+                LedAction::Bench {
+                    frames: 200,
+                    lean: false
+                },
+                true
+            ))
+        );
+        assert_eq!(
+            parse_theta_led(&["bench", "--frames", "50", "--lean"]),
+            Some((
+                LedAction::Bench {
+                    frames: 50,
+                    lean: true
+                },
+                false
+            ))
+        );
+        assert_eq!(
+            parse_theta_led(&["leds", "FF0000", "00FF00", "0000FF"]),
+            None
+        );
+        assert_eq!(
+            parse_theta_led(&["leds", "FF0000", "00FF00", "0000FF", "GG0000"]),
+            None
+        );
+        assert_eq!(parse_theta_led(&["bench", "--frames", "0"]), None);
+        assert_eq!(parse_theta_led(&["off", "--lean"]), None);
+    }
+
+    #[test]
+    fn bench_frames_chase_round_the_leds() {
+        assert_eq!(bench_frame(1)[0], bench_frame(0)[1]);
+        assert_eq!(bench_frame(4), bench_frame(0));
     }
 
     #[test]

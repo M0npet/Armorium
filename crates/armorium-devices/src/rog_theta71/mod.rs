@@ -16,6 +16,9 @@
 //!   done; byte-for-byte what ASUS sends (captured on hardware, see
 //!   `testdata/effect-*.trace` and `testdata/color-*.trace`). The ENE
 //!   controllers store colours as R, B, G.
+//! * One colour per LED (4 LEDs): the sequence of ASUS's
+//!   `CAH73::SetLEDColors`, read from the disassembly; not yet checked on
+//!   hardware. [`ThetaLighting::frame`] is the bare version for animation.
 //! * USB → I²C writes: Realtek vendor requests, see [`VendorBus`].
 //!   I²C reads are not implemented yet (ASUS reads the current mode before
 //!   every change and does nothing in mode 0; we skip that read).
@@ -43,6 +46,11 @@ pub const ENE_ADDRESSES: [u8; 2] = [0xCC, 0xCE];
 
 /// Number of LEDs per ENE controller.
 const LEDS_PER_CONTROLLER: usize = 2;
+
+/// Number of LEDs on the headset (two per controller). ASUS's
+/// `CAH73::SetLEDColors` takes them in this order: `0xCC` LED 0, `0xCC`
+/// LED 1, `0xCE` LED 0, `0xCE` LED 1.
+pub const LED_COUNT: usize = ENE_ADDRESSES.len() * LEDS_PER_CONTROLLER;
 
 /// Mode ASUS writes for "off" (together with zeroed colours).
 const MODE_OFF: u8 = 1;
@@ -131,9 +139,7 @@ impl DeviceDriver for Driver {
                 name: "ROG Theta 7.1",
                 usb_id,
             },
-            lighting: ThetaLighting {
-                bus: VendorBus::new(transport),
-            },
+            lighting: ThetaLighting::new(transport),
         }))
     }
 }
@@ -166,6 +172,21 @@ pub struct ThetaLighting {
 }
 
 impl ThetaLighting {
+    /// Theta lighting over `transport`.
+    pub fn new(transport: Box<dyn Transport>) -> Self {
+        Self {
+            bus: VendorBus::new(transport),
+        }
+    }
+
+    /// Shows one frame: a colour per LED, with nothing else around it (no
+    /// customer-control framing, no user colour, no save). The shortest
+    /// sequence for animations; [`Lighting::set_leds`] is the ASUS-exact one.
+    pub fn frame(&mut self, colors: &[Rgb]) -> Result<()> {
+        let leds = ene_order(colors)?;
+        self.write_frame(&leds)
+    }
+
     fn ene(&mut self, addr: u8) -> EneController<'_, VendorBus> {
         EneController::new(&mut self.bus, addr)
     }
@@ -199,12 +220,26 @@ impl ThetaLighting {
     /// Writes `rgb` (already in the controller's `R, B, G` order) to every
     /// LED of the controller at `addr`.
     fn write_leds(&mut self, addr: u8, rgb: [u8; 3]) -> Result<()> {
+        self.write_controller(addr, &[rgb; LEDS_PER_CONTROLLER])
+    }
+
+    /// Writes one colour per LED (`R, B, G`) of the controller at `addr`;
+    /// the controller advances to the next LED after each block.
+    fn write_controller(&mut self, addr: u8, leds: &[[u8; 3]]) -> Result<()> {
         let mut ene = self.ene(addr);
         ene.select(REG_COLORS)?;
-        for _ in 0..LEDS_PER_CONTROLLER {
-            ene.write_block(&rgb)?;
+        for rgb in leds {
+            ene.write_block(rgb)?;
         }
         Ok(())
+    }
+
+    /// Colours of all LEDs, then apply on both controllers.
+    fn write_frame(&mut self, leds: &[[u8; 3]; LED_COUNT]) -> Result<()> {
+        for (addr, chunk) in ENE_ADDRESSES.iter().zip(leds.chunks(LEDS_PER_CONTROLLER)) {
+            self.write_controller(*addr, chunk)?;
+        }
+        self.write_both(REG_APPLY, 1)
     }
 
     /// Zeroes the speed / direction registers of the controller at `addr`.
@@ -256,12 +291,11 @@ impl ThetaLighting {
         Ok(())
     }
 
-    fn color_body(&mut self, rgb: [u8; 3]) -> Result<()> {
-        self.write_user_color(rgb)?;
-        for addr in ENE_ADDRESSES {
-            self.write_leds(addr, rgb)?;
-        }
-        self.write_both(REG_APPLY, 1)
+    /// ASUS `SetLEDColor` and `SetLEDColors`: the first LED's colour as
+    /// the user colour, then every LED.
+    fn leds_body(&mut self, leds: &[[u8; 3]; LED_COUNT]) -> Result<()> {
+        self.write_user_color(leds[0])?;
+        self.write_frame(leds)
     }
 
     fn color_save_body(&mut self, rgb: [u8; 3]) -> Result<()> {
@@ -325,9 +359,29 @@ impl Lighting for ThetaLighting {
         if save {
             self.session(|l| l.color_save_body(rgb))
         } else {
-            self.session(|l| l.color_body(rgb))
+            self.session(|l| l.leds_body(&[rgb; LED_COUNT]))
         }
     }
+
+    fn led_count(&self) -> usize {
+        LED_COUNT
+    }
+
+    fn set_leds(&mut self, colors: &[Rgb]) -> Result<()> {
+        let leds = ene_order(colors)?;
+        self.session(|l| l.leds_body(&leds))
+    }
+}
+
+/// Checks the LED count and converts to the controllers' `R, B, G`.
+fn ene_order(colors: &[Rgb]) -> Result<[[u8; 3]; LED_COUNT]> {
+    let colors: &[Rgb; LED_COUNT] = colors.try_into().map_err(|_| {
+        Error::Protocol(format!(
+            "the Theta has {LED_COUNT} LEDs, got {} colours",
+            colors.len()
+        ))
+    })?;
+    Ok(colors.map(|c| [c.r, c.b, c.g]))
 }
 
 #[cfg(test)]
@@ -461,6 +515,67 @@ pub(crate) mod tests {
         let got = run(|l| l.set_color(Rgb::new(0, 128, 255), true));
         assert_eq!(got.len(), 47);
         assert_eq!(got, parse_trace(include_str!("testdata/color-save.trace")));
+    }
+
+    #[test]
+    fn per_led_colours_follow_asus_set_led_colors() {
+        let colors = [
+            Rgb::new(255, 0, 0),
+            Rgb::new(0, 255, 0),
+            Rgb::new(0, 0, 255),
+            Rgb::new(10, 20, 30),
+        ];
+        let got = run(|l| l.set_leds(&colors));
+        // Same shape as SetLEDColor (golden trace), only the colours differ.
+        let one = run(|l| l.set_color(Rgb::new(0, 0, 255), false));
+        assert_eq!(got.len(), one.len());
+        let blocks: Vec<&Vec<u8>> = got
+            .iter()
+            .map(|t| &t.4)
+            .filter(|d| d.first() == Some(&3))
+            .collect();
+        let expected = [
+            [255, 0, 0], // user colour = first LED (R, B, G)
+            [255, 0, 0],
+            [0, 0, 255],
+            [0, 255, 0],
+            [10, 30, 20],
+        ];
+        assert_eq!(blocks.len(), expected.len());
+        for (b, e) in blocks.iter().zip(expected) {
+            // [command 3, length 3, R, B, G]
+            assert_eq!(b[1..], [3, e[0], e[1], e[2]]);
+        }
+    }
+
+    #[test]
+    fn same_colour_on_every_led_equals_set_color() {
+        let blue = Rgb::new(0, 0, 255);
+        assert_eq!(
+            run(|l| l.set_leds(&[blue; LED_COUNT])),
+            run(|l| l.set_color(blue, false))
+        );
+    }
+
+    #[test]
+    fn frame_is_the_bare_led_writes() {
+        let log = Log::default();
+        let mut theta = ThetaLighting::new(Box::new(Recorder(log.clone())));
+        theta.frame(&[Rgb::new(1, 2, 3); LED_COUNT]).unwrap();
+        let got = log.borrow().clone();
+        // Per controller: select 0x8160, two blocks; then 0x802F <- 1 twice.
+        assert_eq!(got.len(), 2 * 3 + 2 * 2);
+        assert!(got.iter().all(|t| t.1 == 0x3E), "only I2C writes");
+    }
+
+    #[test]
+    fn wrong_led_count_is_rejected() {
+        let mut dev = Driver
+            .open(IDS[0], Box::new(Recorder(Log::default())))
+            .unwrap();
+        let l = dev.lighting().unwrap();
+        assert_eq!(l.led_count(), 4);
+        assert!(l.set_leds(&[Rgb::new(1, 2, 3); 3]).is_err());
     }
 
     #[test]

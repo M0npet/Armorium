@@ -50,6 +50,18 @@ byte; `0x802F←1` on both; *store*; customer control `5`.
 block `R B G` twice (both LEDs); `0x802F←1` on both. Shown in the current
 effect (static shows it as is).
 
+**Per-LED colours** (not stored; `CAH73::SetLEDColors` with 4 colours,
+read from the disassembly, not yet captured): as *Colour*, but the user
+colour is LED 0's and each LED gets its own block: `0xCC` LED 0, `0xCC`
+LED 1, `0xCE` LED 0, `0xCE` LED 1 (the controller moves to the next LED
+after each block). Which physical LED is which: to be checked on the
+headset. Armorium's `frame` (for PC-driven animation) sends only the two
+selects, four blocks and the two applies (10 requests).
+
+Not for the Theta in ASUS's library: `SetCustomEffect` (devices 6, 7, 9
+only). `SetLEDFrame` writes one byte to `0x80F2` on both controllers
+(meaning unknown).
+
 **Colour, stored**: for each controller `0x8160` ← `R B G` twice,
 `0x8022` ← three zero words and a zero byte; `0xCC`: `0x8166` ← `R B G`,
 byte `1`; `0x802F←1` on both; customer control `4`; *store*; customer

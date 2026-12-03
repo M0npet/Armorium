@@ -115,6 +115,21 @@ pub trait Lighting {
         let _ = (color, save);
         Err(Error::NotImplemented("colour control on this device"))
     }
+
+    /// Number of individually addressable LEDs (0 if the device can only
+    /// show one colour at a time).
+    fn led_count(&self) -> usize {
+        0
+    }
+
+    /// Shows one colour per LED (`colors.len()` must equal
+    /// [`led_count`](Self::led_count)), without saving. Meant for frames of
+    /// animations driven from the PC, so it should be as short as the
+    /// device allows.
+    fn set_leds(&mut self, colors: &[Rgb]) -> Result<()> {
+        let _ = colors;
+        Err(Error::NotImplemented("per-LED colours on this device"))
+    }
 }
 
 /// An opened, ready-to-use device.
