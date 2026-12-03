@@ -76,6 +76,24 @@ pub struct LightingMode {
     pub raw: u8,
 }
 
+/// An RGB colour, 8 bits per channel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rgb {
+    /// Red.
+    pub r: u8,
+    /// Green.
+    pub g: u8,
+    /// Blue.
+    pub b: u8,
+}
+
+impl Rgb {
+    /// Builds a colour from its three channels.
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b }
+    }
+}
+
 /// RGB lighting control.
 pub trait Lighting {
     /// Modes this device accepts.
@@ -89,6 +107,14 @@ pub trait Lighting {
 
     /// Turns the lighting off.
     fn off(&mut self) -> Result<()>;
+
+    /// Sets one colour for every LED. With `save`, the device keeps it
+    /// after a power cycle. Devices without colour control return
+    /// [`Error::NotImplemented`].
+    fn set_color(&mut self, color: Rgb, save: bool) -> Result<()> {
+        let _ = (color, save);
+        Err(Error::NotImplemented("colour control on this device"))
+    }
 }
 
 /// An opened, ready-to-use device.

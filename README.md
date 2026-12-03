@@ -4,9 +4,9 @@ Open-source control software for ASUS / ROG peripherals — lighting, audio
 and device settings without Armoury Crate. Runs on **Windows, Linux and
 macOS**.
 
-> Status: early. The first driver (ROG Theta 7.1) turns the headset's
-> lighting off and resets it on real hardware under Windows. See the roadmap
-> below.
+> Status: early. The first driver (ROG Theta 7.1) controls the headset's
+> lighting (off, reset, effects, colour) on Windows without Armoury Crate.
+> See the roadmap below.
 
 ## Why
 
@@ -20,7 +20,7 @@ device can add support for it.
 
 | Device        | USB ID      | Lighting        | EQ  | Gain |
 |---------------|-------------|-----------------|-----|------|
-| ROG Theta 7.1 | `0B05:18A9` | off / reset on Windows; colours and effects pending | — | — |
+| ROG Theta 7.1 | `0B05:18A9` | off / reset / effects / colour on Windows | — | — |
 
 Your device is not here? See [CONTRIBUTING.md](CONTRIBUTING.md) — adding one
 is a single Rust module.
@@ -33,9 +33,12 @@ Requires Rust 1.80 or newer (<https://rustup.rs>).
 cargo build --release
 ./target/release/armorium drivers
 ./target/release/armorium theta led off --dry-run   # print the USB requests only
+./target/release/armorium theta led modes
+./target/release/armorium theta led effect static --dry-run
+./target/release/armorium theta led color 255 0 64 --save --dry-run
 ```
 
-On Windows, run `armorium theta led off|reset` from an elevated prompt. It
+On Windows, run `armorium theta led ...` from an elevated prompt. It
 talks to the headset through Realtek's RtsUapx driver (signed by
 Microsoft), which ASUS Armoury Crate installs as the `RtsUapx` service;
 Armoury Crate itself does not need to run. See
@@ -59,7 +62,7 @@ docs/
 
 1. USB back end for Linux/macOS (see
    [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#platforms)).
-2. ROG Theta 7.1: map colours and effects, then gain.
+2. ROG Theta 7.1: name the effects and their speeds, then gain.
 3. GUI with [Slint](https://slint.dev) and a tray icon.
 4. Background service: turn lighting off when the screen sleeps.
 

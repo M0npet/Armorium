@@ -21,12 +21,14 @@ against a capture of its traffic.
 | SMBus command `0x02`| 2 bytes at the selected register |
 | SMBus command `0x03`| block write `[len, bytes…]` (ASUS uses `len` 3) |
 | `0x8020`            | direct control |
-| `0x8021`            | mode / effect (`1` for "off") |
+| `0x8021`            | mode / effect: `1` static (also used for "off"), `2`–`14` other effects |
 | `0x8022`…           | speed / direction |
 | `0x802F`            | write `1` to apply |
 | `0x80A0`            | `2` resets the effect; `3`, `0x55`, `0xAA` store the setting |
 | `0x80A1`            | configuration stored with the setting (`01 02 00`, then zeros) |
-| `0x8160 + 3·i`      | colour of LED `i` (2 LEDs per controller) |
+| `0x8160 + 3·i`      | colour of LED `i` (2 LEDs per controller), bytes **R, B, G** |
+| `0x8166`…`0x8168`   | `0xCC` only: ASUS's stored user colour (R, B, G) |
+| `0x8169`            | `0xCC` only: `1` = user colour above is set |
 
 **Off**, for each controller: `0x8020←0`, `0x802F←1`, `0x8021←1`, colours
 of both LEDs ← 0, `0x8022` ← three zero words and a zero byte; then
@@ -39,13 +41,27 @@ of both LEDs ← 0, `0x8022` ← three zero words and a zero byte; then
 controller; `0x80A0←3` on both, `0x80A0←0x55` on both, 30 ms,
 `0x80A0←0xAA` on both, 30 ms.
 
+**Effect `n`** (1–14): customer control `4`; for each controller
+`0x8020←0`, `0x802F←1`, `0x8021←n`, `0x8022` ← three zero words and a zero
+byte; `0x802F←1` on both; *store*; customer control `5`.
+
+**Colour** (R, G, B; not stored): on `0xCC` select `0x8166`, block
+`R B G`, then byte `1`; on each controller select `0x8160` and write the
+block `R B G` twice (both LEDs); `0x802F←1` on both. Shown in the current
+effect (static shows it as is).
+
+**Colour, stored**: for each controller `0x8160` ← `R B G` twice,
+`0x8022` ← three zero words and a zero byte; `0xCC`: `0x8166` ← `R B G`,
+byte `1`; `0x802F←1` on both; customer control `4`; *store*; customer
+control `5`.
+
 Every session is framed by customer control `3` before and `2` after.
 ASUS ignores the results of the customer-control calls.
 
-Before off/reset ASUS reads the current mode (`0x8021`) and does nothing
-if it is `0`; Armorium skips that read for now.
+Before every change ASUS reads the current mode (`0x8021`) and does
+nothing if it is `0`; Armorium skips that read for now.
 
-Hardware logs of both sequences:
+Hardware logs of all sequences (the mode read left out):
 `crates/armorium-devices/src/rog_theta71/testdata/`.
 
 ## USB → I²C
@@ -56,7 +72,7 @@ the RtsUapx driver). All are vendor requests to the device on endpoint 0:
 | What                   | Setup                                  | Data |
 |------------------------|----------------------------------------|------|
 | I²C write              | `40 3E <slave7> 00 00 <N> ..` (`wIndex = N << 8`) | `[command, N bytes]` |
-| I²C read (not used yet)| OUT `40 3D` with `[82 00 00]`, then IN `C0 3D`, 2 bytes | |
+| I²C read (not used yet)| select the register with an I²C write (command `0x00`), then OUT `40 3D <slave7> 00 00 02 ..` with `[82 00 00]`, then IN `C0 3D <slave7> 00 00 02 ..`, 2 bytes; the first is the register value | |
 | Customer control `n`   | `40 6A <n> 00 00 00 ..`                 | none |
 
 Example, ENE `0xCC`, select register `0x8020`:
@@ -68,8 +84,9 @@ bridge; firmware 0034 stalls I²C writes sent through it.
 
 ## Unknown — help wanted
 
-* Layout of I²C reads (`0x3D`).
-* Colour registers in use and the list of effects.
+* What each effect `2`–`14` looks like, and the speed / direction
+  registers (`0x8022`…) for them.
+* Per-LED colours (ASUS writes the same colour to both LEDs).
 * Access to the codec (I²C slave `0x1C`) for output gain. The Theta has no
   hardware EQ.
 * Linux: whether `snd-usb-audio` lets vendor requests through usbfs
