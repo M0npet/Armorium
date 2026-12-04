@@ -1,8 +1,8 @@
-// Armorium main window, laid out like a music player: our own title bar,
-// a sidebar (sections with icons, devices like playlists, Settings at the
-// bottom), the page, and a "now playing" bar at the bottom that shows the
-// lighting mode and holds power, previous/next mode, speed and brightness.
-// The background is tinted with the colour the lighting currently shows.
+// Armorium main window, laid out like Razer Synapse: our own title bar, a
+// sidebar (sections, devices, Settings at the bottom) and the page. On the
+// Lighting page the live preview and effects sit on the left, colour and
+// motion on the right. The look follows ytm-rs: dark glass panels over a
+// window backdrop that Windows can blur (Acrylic / Mica, see Theme).
 
 import { ScrollView, AboutSlint } from "std-widgets.slint";
 
@@ -18,6 +18,16 @@ export global Palette {
     out property <color> faint: #5e585c;
     out property <color> rog: #ff1a2b;
     out property <color> ok: #2bd46a;
+}
+
+// Window backdrop chosen in Settings: 0 solid, 1 Acrylic, 2 Mica. With a
+// backdrop the window itself is transparent and Windows draws the blurred
+// desktop behind the panels.
+export global Theme {
+    in-out property <int> backdrop: 0;
+    out property <bool> glass: self.backdrop != 0;
+    out property <color> panel: self.glass ? #17141866 : #1a171b;
+    out property <color> panel-line: self.glass ? #ffffff1c : #ffffff12;
 }
 
 // Simple 24x24 line icons (our own drawings).
@@ -526,123 +536,49 @@ component HeadsetArt inherits Rectangle {
     }
 }
 
-// An effect shown like an album: a square cover and two lines of text.
-// kind: 0-7 PC modes (cover drawn from the colours), 100 headset effect.
-component EffectTile inherits Rectangle {
-    in property <string> label;
-    in property <string> sub;
-    in property <int> kind;
-    in property <color> c1;
-    in property <color> c2;
-    in property <bool> selected;
-    in property <length> size: 156px;
-    callback clicked;
-    width: self.size;
-    height: self.size + 50px;
-
+// A dark glass panel with an optional small caption on top.
+component GlassCard inherits Rectangle {
+    in property <string> title;
+    vertical-stretch: 0;
+    border-radius: 14px;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.panel-line;
     VerticalLayout {
-    spacing: 4px;
-    cover := Rectangle {
-        height: root.size;
-        border-radius: 8px;
-        clip: true;
-        background: root.kind == 0 ? @radial-gradient(circle, root.c1 0%, root.c1.mix(#000000, 0.45) 100%)
-            : root.kind == 1 ? @radial-gradient(circle, root.c1 0%, root.c1.mix(#000000, 0.25) 35%, #050405 75%)
-            : root.kind == 2 ? @linear-gradient(135deg, #ff004c 0%, #ffb000 20%, #3cff00 40%, #00d5ff 60%, #3a00ff 80%, #ff00c8 100%)
-            : root.kind == 3 ? @linear-gradient(90deg, root.c1 0%, root.c2 50%, root.c1 100%)
-            : root.kind == 4 ? @linear-gradient(90deg, root.c1 0%, root.c1 50%, root.c2 50%, root.c2 100%)
-            : root.kind == 5 ? @linear-gradient(90deg, #050405 0%, #050405 22%, root.c1 22%, root.c1 34%, #050405 34%, #050405 58%, root.c1 58%, root.c1 66%, #050405 66%, #050405 100%)
-            : root.kind == 6 ? @linear-gradient(0deg, root.c1 0%, root.c1.mix(#000000, 0.45) 22%, root.c1.mix(#000000, 0.15) 38%, root.c1.mix(#000000, 0.6) 60%, #070507 100%)
-            : root.kind == 7 ? @linear-gradient(160deg, root.c2.mix(#000000, 0.32) 0%, root.c2.mix(#000000, 0.08) 100%)
-            : @linear-gradient(145deg, root.c1 0%, root.c2 100%);
-
-        // Starry: a few sparkles of the main colour.
-        for p in [{ x: 0.2, y: 0.25, r: 0.05 }, { x: 0.68, y: 0.18, r: 0.035 }, { x: 0.45, y: 0.52, r: 0.07 }, { x: 0.8, y: 0.66, r: 0.045 }, { x: 0.25, y: 0.78, r: 0.035 }]: Rectangle {
-            visible: root.kind == 7;
-            x: root.size * (p.x - p.r * 2);
-            y: root.size * (p.y - p.r * 2);
-            width: root.size * p.r * 4;
-            height: self.width;
-            background: @radial-gradient(circle, white 0%, root.c1 22%, root.c1.with-alpha(0) 70%);
+        padding: 18px;
+        spacing: 12px;
+        if root.title != "": Caption {
+            text: root.title;
         }
-
-        if root.kind == 100: Icon {
-            width: root.size * 0.34;
-            height: self.width;
-            weight: 1.6px;
-            commands: Icons.chip;
-            tint: #ffffffb0;
-        }
-
-        // Darken on hover and show a round play button, like an album.
-        Rectangle {
-            background: ta.has-hover && !root.selected ? #00000059 : transparent;
-        }
-
-        if ta.has-hover || root.selected: Rectangle {
-            x: parent.width - self.width - 10px;
-            y: parent.height - self.height - 10px;
-            width: 36px;
-            height: 36px;
-            border-radius: 18px;
-            background: root.selected ? white : #000000b0;
-            if !root.selected: Icon {
-                width: 18px;
-                height: 18px;
-                commands: Icons.play;
-                fill: white;
-                tint: white;
-            }
-            // "Now playing" bars on the selected tile.
-            if root.selected: HorizontalLayout {
-                alignment: center;
-                spacing: 3px;
-                padding-top: 11px;
-                padding-bottom: 11px;
-                for h in [0.55, 1.0, 0.7]: VerticalLayout {
-                    alignment: end;
-                    Rectangle {
-                        width: 3px;
-                        height: h * 14px;
-                        border-radius: 1.5px;
-                        background: #0d0c0e;
-                    }
-                }
-            }
-        }
-
-        Rectangle {
-            border-radius: 8px;
-            border-width: root.selected ? 2px : 0;
-            border-color: white;
-        }
-
-        ta := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.clicked();
-            }
-        }
+        @children
     }
+}
 
-    Rectangle {
-        height: 6px;
-    }
-
+// A rounded choice button; the selected one is tinted with the accent.
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> accent: Palette.rog;
+    callback clicked;
+    height: 34px;
+    border-radius: 17px;
+    background: root.selected ? root.accent.with-alpha(0.24) : ta.has-hover ? #ffffff1a : #ffffff0d;
+    border-width: 1px;
+    border-color: root.selected ? root.accent.with-alpha(0.85) : transparent;
     Text {
         text: root.label;
-        color: Palette.text;
-        font-size: 14px;
-        font-weight: 600;
+        color: root.selected ? Palette.text : Palette.dim;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
         overflow: elide;
     }
 
-    Text {
-        text: root.sub;
-        color: Palette.dim;
-        font-size: 12px;
-        overflow: elide;
-    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
     }
 }
 
@@ -671,7 +607,7 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 1000px;
     min-height: 660px;
-    background: Palette.base;
+    background: Theme.glass ? transparent : Palette.base;
     default-font-size: 14px;
 
     // Device
@@ -716,6 +652,7 @@ export component AppWindow inherits Window {
     callback hex-entered(string);
     callback save-default();
     callback correction-changed(bool);
+    callback backdrop-changed(int);
 
     // Window chrome (we draw our own title bar).
     callback drag-window();
@@ -731,17 +668,12 @@ export component AppWindow inherits Window {
     property <color> current: root.slot == 0 ? root.primary : root.secondary;
     property <bool> lit: root.power;
 
-    // Previous / next only walk the PC modes: they never write the
-    // headset's flash.
-    function step-mode(d: int) {
-        root.mode = root.mode >= root.pc-count ? 0 : Math.mod(root.mode + d + root.pc-count, root.pc-count);
-        root.state-changed();
-    }
-
     // Background tinted with the lighting colour, like a player tinted
     // with the album cover.
     Rectangle {
-        background: @linear-gradient(180deg, root.accent.mix(Palette.base, 0.24) 0%, root.accent.mix(Palette.base, 0.07) 34%, Palette.base 62%);
+        background: Theme.glass
+            ? @linear-gradient(180deg, root.accent.with-alpha(0.16) 0%, root.accent.with-alpha(0.04) 40%, transparent 70%)
+            : @linear-gradient(180deg, root.accent.mix(Palette.base, 0.24) 0%, root.accent.mix(Palette.base, 0.07) 34%, Palette.base 62%);
     }
 
     VerticalLayout {
@@ -751,7 +683,7 @@ export component AppWindow inherits Window {
             // ------------------------------------------------------ sidebar
             Rectangle {
                 width: root.sidebar-open ? 236px : 70px;
-                background: Palette.side.with-alpha(0.72);
+                background: Theme.glass ? #0a090b8c : Palette.side.with-alpha(0.72);
                 animate width { duration: 140ms; }
 
                 VerticalLayout {
@@ -1002,273 +934,326 @@ export component AppWindow inherits Window {
 
                     lighting := VerticalLayout {
                         width: sv.visible-width;
-                        padding-left: 36px;
-                        padding-right: 36px;
-                        padding-top: 4px;
-                        padding-bottom: 36px;
-                        spacing: 34px;
+                        padding-left: 28px;
+                        padding-right: 28px;
+                        padding-top: 0px;
+                        padding-bottom: 28px;
+                        spacing: 20px;
 
-                        // Header like an album page.
+                        // Page title and the power switch.
                         HorizontalLayout {
-                            spacing: 32px;
-                            Rectangle {
-                                width: 248px;
-                                height: 248px;
-                                border-radius: 12px;
-                                clip: true;
-                                background: @radial-gradient(circle, root.accent.mix(#151216, root.lit ? 0.16 : 0.0) 0%, #0d0c0e 80%);
-                                drop-shadow-blur: 24px;
-                                drop-shadow-color: #00000080;
-                                HeadsetArt {
-                                    width: parent.width * 0.86;
-                                    height: self.width;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2 - parent.height * 0.01;
-                                    glow-l: root.zone-l;
-                                    glow-r: root.zone-r;
-                                    lit: root.lit;
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text {
+                                    text: "Lighting";
+                                    color: Palette.text;
+                                    font-size: 34px;
+                                    font-weight: 800;
+                                    letter-spacing: -0.6px;
+                                }
+
+                                Text {
+                                    text: root.device-name;
+                                    color: Palette.dim;
+                                    font-size: 13px;
                                 }
                             }
 
-                            VerticalLayout {
-                                alignment: end;
-                                spacing: 8px;
-                                Caption {
-                                    text: (root.pc-driven ? "PC EFFECT" : "HEADSET EFFECT") + "  •  " + root.device-name;
-                                }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
 
+                            HorizontalLayout {
+                                spacing: 12px;
+                                alignment: center;
                                 Text {
-                                    text: root.lit ? root.mode-name : "Lighting off";
-                                    color: Palette.text;
-                                    font-size: 52px;
-                                    font-weight: 800;
-                                    letter-spacing: -1px;
+                                    text: root.power ? "ON" : "OFF";
+                                    color: root.power ? Palette.text : Palette.dim;
+                                    font-weight: 700;
+                                    letter-spacing: 1.5px;
+                                    vertical-alignment: center;
                                 }
 
-                                Text {
-                                    text: root.mode-hint;
-                                    color: Palette.dim;
-                                    font-size: 13px;
-                                    wrap: word-wrap;
-                                }
-
-                                Rectangle {
-                                    height: 6px;
-                                }
-
-                                HorizontalLayout {
-                                    alignment: start;
-                                    spacing: 12px;
-                                    PillButton {
-                                        label: "Save as startup colour";
-                                        enabled: root.mode == 0 && root.power;
-                                        clicked => {
-                                            root.save-default();
-                                        }
-                                    }
-
-                                    PillButton {
-                                        light: false;
-                                        label: root.power ? "Turn off" : "Turn on";
-                                        clicked => {
-                                            root.power = !root.power;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Toggle {
+                                        on <=> root.power;
+                                        accent: root.accent;
+                                        toggled(on) => {
                                             root.state-changed();
                                         }
                                     }
                                 }
-
-                                Text {
-                                    height: 18px;
-                                    text: root.toast;
-                                    color: Palette.dim;
-                                    font-size: 12px;
-                                    overflow: elide;
-                                }
                             }
                         }
 
-                        // PC effects, shown like albums.
-                        VerticalLayout {
-                            spacing: 14px;
-                            SectionTitle {
-                                text: "Effects";
-                            }
+                        HorizontalLayout {
+                            spacing: 20px;
 
-                            pc := Rectangle {
-                                property <length> tile: 156px;
-                                property <length> gap: 18px;
-                                property <length> row-h: self.tile + 50px;
-                                property <int> cols: max(1, Math.floor((self.width + self.gap) / (self.tile + self.gap)));
-                                height: Math.ceil(root.pc-modes.length / self.cols) * (self.row-h + self.gap) - self.gap;
-                                for m[i] in root.pc-modes: EffectTile {
-                                    x: Math.mod(i, pc.cols) * (pc.tile + pc.gap);
-                                    y: Math.floor(i / pc.cols) * (pc.row-h + pc.gap);
-                                    size: pc.tile;
-                                    label: m.label;
-                                    sub: m.sub;
-                                    kind: m.index;
-                                    c1: root.primary;
-                                    c2: root.secondary;
-                                    selected: root.mode == m.index;
-                                    clicked => {
-                                        root.mode = m.index;
-                                        root.state-changed();
-                                    }
-                                }
-                            }
-                        }
-
-                        // Colour
-                        VerticalLayout {
-                            spacing: 16px;
-                            opacity: root.mode == 2 || !root.pc-driven ? 0.4 : 1.0;
-                            SectionTitle {
-                                text: "Colour";
-                            }
-
-                            HorizontalLayout {
+                            // Left column: live preview and effects.
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 20px;
                                 alignment: start;
-                                spacing: 10px;
-                                if root.two-colors: HorizontalLayout {
-                                    spacing: 8px;
-                                    padding-right: 10px;
-                                    for c[i] in [root.primary, root.secondary]: Rectangle {
-                                        height: 36px;
-                                        width: 118px;
-                                        border-radius: 18px;
-                                        background: root.slot == i ? Palette.pill : Palette.hover;
-                                        border-width: root.slot == i ? 1px : 0;
-                                        border-color: #ffffff40;
-                                        HorizontalLayout {
-                                            padding: 6px;
-                                            padding-right: 14px;
-                                            spacing: 9px;
-                                            Rectangle {
-                                                width: 24px;
-                                                border-radius: 12px;
-                                                background: c;
-                                            }
 
-                                            Text {
-                                                text: i == 0 ? "Colour 1" : "Colour 2";
-                                                color: root.slot == i ? Palette.text : Palette.dim;
+                                GlassCard {
+                                    title: "LIVE PREVIEW";
+                                    preview := Rectangle {
+                                        height: 270px;
+                                        border-radius: 10px;
+                                        background: @radial-gradient(circle, root.accent.with-alpha(root.lit ? 0.14 : 0.0) 0%, transparent 70%);
+                                        property <length> art: 262px;
+                                        HeadsetArt {
+                                            width: preview.art;
+                                            height: preview.art;
+                                            x: (parent.width - self.width) / 2;
+                                            y: 0;
+                                            glow-l: root.zone-l;
+                                            glow-r: root.zone-r;
+                                            lit: root.lit;
+                                        }
+
+                                        // The mode now showing, top right.
+                                        Rectangle {
+                                            x: parent.width - self.width;
+                                            y: 0;
+                                            width: mode-label.preferred-width + 24px;
+                                            height: 28px;
+                                            border-radius: 14px;
+                                            background: #00000059;
+                                            mode-label := Text {
+                                                text: root.lit ? root.mode-name : "Off";
+                                                color: Palette.text;
+                                                font-size: 12px;
                                                 font-weight: 600;
+                                                horizontal-alignment: center;
                                                 vertical-alignment: center;
                                             }
                                         }
+                                    }
+                                }
 
-                                        TouchArea {
-                                            mouse-cursor: pointer;
+                                GlassCard {
+                                    title: "EFFECT";
+                                    pc := Rectangle {
+                                        property <int> cols: self.width > 700px ? 8 : 4;
+                                        property <length> gap: 8px;
+                                        property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                                        height: Math.ceil(root.pc-modes.length / self.cols) * (34px + self.gap) - self.gap;
+                                        for m[i] in root.pc-modes: Chip {
+                                            x: Math.mod(i, pc.cols) * (pc.chip-w + pc.gap);
+                                            y: Math.floor(i / pc.cols) * (34px + pc.gap);
+                                            width: pc.chip-w;
+                                            label: m.label;
+                                            accent: root.accent;
+                                            selected: root.mode == m.index;
                                             clicked => {
-                                                root.slot = i;
+                                                root.mode = m.index;
                                                 root.state-changed();
                                             }
                                         }
                                     }
-                                }
-                                for c in root.swatches: Swatch {
-                                    y: (parent.height - self.height) / 2;
-                                    c: c;
-                                    selected: c == root.current;
-                                    clicked => {
-                                        root.color-picked(c);
+
+                                    Caption {
+                                        text: "HEADSET EFFECTS";
+                                    }
+
+                                    hw := Rectangle {
+                                        property <int> cols: self.width > 560px ? 7 : 5;
+                                        property <length> gap: 8px;
+                                        property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                                        height: Math.ceil(root.hw-modes.length / self.cols) * (34px + self.gap) - self.gap;
+                                        for m[i] in root.hw-modes: Chip {
+                                            x: Math.mod(i, hw.cols) * (hw.chip-w + hw.gap);
+                                            y: Math.floor(i / hw.cols) * (34px + hw.gap);
+                                            width: hw.chip-w;
+                                            label: m.label;
+                                            accent: root.accent;
+                                            selected: root.mode == m.index;
+                                            clicked => {
+                                                root.mode = m.index;
+                                                root.state-changed();
+                                            }
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.mode-hint;
+                                        color: Palette.dim;
+                                        font-size: 12px;
+                                        wrap: word-wrap;
                                     }
                                 }
                             }
 
-                            HorizontalLayout {
+                            // Right column: colour and motion.
+                            VerticalLayout {
+                                width: 364px;
+                                spacing: 20px;
                                 alignment: start;
-                                spacing: 14px;
-                                VerticalLayout {
-                                    alignment: center;
+
+                                GlassCard {
+                                    title: "COLOUR";
+                                    opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
+
+                                    if root.two-colors: HorizontalLayout {
+                                        spacing: 8px;
+                                        for c[i] in [root.primary, root.secondary]: Rectangle {
+                                            height: 40px;
+                                            border-radius: 20px;
+                                            background: root.slot == i ? #ffffff1f : #ffffff0a;
+                                            border-width: 1px;
+                                            border-color: root.slot == i ? root.accent.with-alpha(0.85) : transparent;
+                                            HorizontalLayout {
+                                                padding: 7px;
+                                                padding-right: 14px;
+                                                spacing: 10px;
+                                                Rectangle {
+                                                    width: 26px;
+                                                    border-radius: 13px;
+                                                    background: c;
+                                                }
+
+                                                Text {
+                                                    text: i == 0 ? "Colour 1" : "Colour 2";
+                                                    color: root.slot == i ? Palette.text : Palette.dim;
+                                                    font-weight: 600;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+
+                                            TouchArea {
+                                                mouse-cursor: pointer;
+                                                clicked => {
+                                                    root.slot = i;
+                                                    root.state-changed();
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        alignment: space-between;
+                                        for c in root.swatches: Swatch {
+                                            c: c;
+                                            selected: c == root.current;
+                                            clicked => {
+                                                root.color-picked(c);
+                                            }
+                                        }
+                                    }
+
                                     HueBar {
-                                        width: 380px;
                                         hue: root.hue;
                                         picked(h) => {
                                             root.hue-picked(h);
                                         }
                                     }
-                                }
 
-                                Rectangle {
-                                    width: 150px;
-                                    height: 36px;
-                                    border-radius: 18px;
-                                    background: Palette.hover;
-                                    border-width: 1px;
-                                    border-color: hex-input.has-focus ? #ffffff60 : Palette.line;
-                                    HorizontalLayout {
-                                        padding-left: 6px;
-                                        padding-right: 14px;
-                                        spacing: 8px;
-                                        Rectangle {
-                                            y: 6px;
-                                            width: 24px;
-                                            height: 24px;
-                                            border-radius: 12px;
-                                            background: root.current;
-                                        }
+                                    Rectangle {
+                                        height: 38px;
+                                        border-radius: 19px;
+                                        background: #ffffff0d;
+                                        border-width: 1px;
+                                        border-color: hex-input.has-focus ? root.accent.with-alpha(0.85) : Palette.line;
+                                        HorizontalLayout {
+                                            padding-left: 7px;
+                                            padding-right: 14px;
+                                            spacing: 8px;
+                                            Rectangle {
+                                                y: 6px;
+                                                width: 26px;
+                                                height: 26px;
+                                                border-radius: 13px;
+                                                background: root.current;
+                                            }
 
-                                        Text {
-                                            text: "#";
-                                            color: Palette.dim;
-                                            vertical-alignment: center;
-                                        }
+                                            Text {
+                                                text: "#";
+                                                color: Palette.dim;
+                                                vertical-alignment: center;
+                                            }
 
-                                        hex-input := TextInput {
-                                            text <=> root.hex-text;
-                                            color: Palette.text;
-                                            font-size: 14px;
-                                            single-line: true;
-                                            horizontal-alignment: TextHorizontalAlignment.left;
-                                            vertical-alignment: center;
-                                            accepted => {
-                                                root.hex-entered(self.text);
+                                            hex-input := TextInput {
+                                                text <=> root.hex-text;
+                                                color: Palette.text;
+                                                font-size: 14px;
+                                                single-line: true;
+                                                horizontal-alignment: TextHorizontalAlignment.left;
+                                                vertical-alignment: center;
+                                                accepted => {
+                                                    root.hex-entered(self.text);
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                        }
 
-                        // The headset's own effects.
-                        VerticalLayout {
-                            spacing: 6px;
-                            SectionTitle {
-                                text: "Headset effects";
-                            }
+                                GlassCard {
+                                    title: "MOTION";
+                                    HorizontalLayout {
+                                        Text {
+                                            text: "Speed";
+                                            color: root.animated ? Palette.text : Palette.faint;
+                                        }
 
-                            Text {
-                                text: "Built into the ROG Theta and stored in it. Names come later, once we have matched them with Armoury Crate.";
-                                color: Palette.dim;
-                                font-size: 13px;
-                                wrap: word-wrap;
-                            }
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
 
-                            Rectangle {
-                                height: 8px;
-                            }
-
-                            hw := Rectangle {
-                                property <length> tile: 128px;
-                                property <length> gap: 18px;
-                                property <length> row-h: self.tile + 50px;
-                                property <int> cols: max(1, Math.floor((self.width + self.gap) / (self.tile + self.gap)));
-                                height: Math.ceil(root.hw-modes.length / self.cols) * (self.row-h + self.gap) - self.gap;
-                                for m[i] in root.hw-modes: EffectTile {
-                                    x: Math.mod(i, hw.cols) * (hw.tile + hw.gap);
-                                    y: Math.floor(i / hw.cols) * (hw.row-h + hw.gap);
-                                    size: hw.tile;
-                                    label: m.label;
-                                    sub: m.sub;
-                                    kind: 100;
-                                    c1: m.a;
-                                    c2: m.b;
-                                    selected: root.mode == m.index;
-                                    clicked => {
-                                        root.mode = m.index;
-                                        root.state-changed();
+                                        Text {
+                                            text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
+                                            color: Palette.dim;
+                                        }
                                     }
+
+                                    ValueSlider {
+                                        enabled: root.animated;
+                                        value <=> root.speed;
+                                        changed => {
+                                            root.state-changed();
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        Text {
+                                            text: "Brightness";
+                                            color: root.pc-driven ? Palette.text : Palette.faint;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                        }
+
+                                        Text {
+                                            text: Math.round(root.brightness * 100) + "%";
+                                            color: Palette.dim;
+                                        }
+                                    }
+
+                                    ValueSlider {
+                                        enabled: root.pc-driven;
+                                        value <=> root.brightness;
+                                        changed => {
+                                            root.state-changed();
+                                        }
+                                    }
+                                }
+
+                                PillButton {
+                                    label: "Save as startup colour";
+                                    enabled: root.mode == 0 && root.power;
+                                    clicked => {
+                                        root.save-default();
+                                    }
+                                }
+
+                                Text {
+                                    text: root.toast;
+                                    color: Palette.dim;
+                                    font-size: 12px;
+                                    wrap: word-wrap;
                                 }
                             }
                         }
@@ -1409,6 +1394,47 @@ export component AppWindow inherits Window {
                     }
 
                     SectionTitle {
+                        text: "Appearance";
+                        font-size: 20px;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 16px;
+                        VerticalLayout {
+                            spacing: 4px;
+                            horizontal-stretch: 1;
+                            Text {
+                                text: "Window background";
+                                color: Palette.text;
+                                font-weight: 600;
+                            }
+
+                            Text {
+                                text: "Acrylic blurs the desktop behind the window (can lag while dragging on some Windows builds). Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop.";
+                                color: Palette.dim;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: end;
+                            for b in [{ v: 1, l: "Acrylic" }, { v: 2, l: "Mica" }, { v: 0, l: "Solid" }]: Chip {
+                                y: (parent.height - self.height) / 2;
+                                width: 92px;
+                                label: b.l;
+                                accent: root.accent;
+                                selected: Theme.backdrop == b.v;
+                                clicked => {
+                                    Theme.backdrop = b.v;
+                                    root.backdrop-changed(b.v);
+                                }
+                            }
+                        }
+                    }
+
+                    SectionTitle {
                         text: "About";
                         font-size: 20px;
                     }
@@ -1433,202 +1459,6 @@ export component AppWindow inherits Window {
             }
         }
 
-        // -------------------------------------------- "now playing" bar
-        Rectangle {
-            height: 78px;
-            background: Palette.bar;
-
-            // Thin line on top: the phase of the running animation.
-            Rectangle {
-                y: 0;
-                height: 2px;
-                background: Palette.line;
-                Rectangle {
-                    x: 0;
-                    width: root.phase < 0 ? 0 : parent.width * root.phase;
-                    background: root.accent;
-                }
-            }
-
-            HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 22px;
-                spacing: 14px;
-
-                // Left: what is playing.
-                HorizontalLayout {
-                    width: 340px;
-                    spacing: 12px;
-                    Rectangle {
-                        y: (parent.height - self.height) / 2;
-                        width: 50px;
-                        height: 50px;
-                        border-radius: 6px;
-                        clip: true;
-                        background: #0d0c0e;
-                        HorizontalLayout {
-                            Rectangle {
-                                background: root.lit ? root.zone-l : #000000;
-                            }
-
-                            Rectangle {
-                                background: root.lit ? root.zone-r : #000000;
-                            }
-                        }
-
-                        Path {
-                            width: 30px;
-                            height: 30px;
-                            viewbox-width: 100;
-                            viewbox-height: 100;
-                            commands: Icons.emblem;
-                            stroke: #ffffffd0;
-                            stroke-width: 2px;
-                            stroke-line-cap: round;
-                            fill: transparent;
-                        }
-                    }
-
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 3px;
-                        Text {
-                            text: root.lit ? root.mode-name : "Lighting off";
-                            color: Palette.text;
-                            font-size: 15px;
-                            font-weight: 600;
-                            overflow: elide;
-                        }
-
-                        HorizontalLayout {
-                            spacing: 6px;
-                            Rectangle {
-                                y: (parent.height - self.height) / 2;
-                                width: 7px;
-                                height: 7px;
-                                border-radius: 3.5px;
-                                background: root.device-state == 1 ? Palette.ok : root.device-state == 2 ? Palette.rog : Palette.faint;
-                            }
-
-                            Text {
-                                text: root.device-name + "  •  " + root.device-status;
-                                color: Palette.dim;
-                                font-size: 12px;
-                                overflow: elide;
-                                horizontal-stretch: 1;
-                            }
-                        }
-                    }
-                }
-
-                // Centre: previous, power, next.
-                HorizontalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    spacing: 18px;
-                    IconButton {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.prev;
-                        size: 40px;
-                        icon-size: 22px;
-                        enabled: root.power;
-                        clicked => {
-                            root.step-mode(-1);
-                        }
-                    }
-
-                    Rectangle {
-                        y: (parent.height - self.height) / 2;
-                        width: 46px;
-                        height: 46px;
-                        border-radius: 23px;
-                        background: root.power ? (pw.has-hover ? #e6e3e4 : white) : (pw.has-hover ? Palette.pill : transparent);
-                        border-width: root.power ? 0 : 1.5px;
-                        border-color: Palette.dim;
-                        Icon {
-                            width: 22px;
-                            height: 22px;
-                            weight: 2.2px;
-                            commands: Icons.power;
-                            tint: root.power ? #0d0c0e : Palette.text;
-                        }
-
-                        pw := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.power = !root.power;
-                                root.state-changed();
-                            }
-                        }
-                    }
-
-                    IconButton {
-                        y: (parent.height - self.height) / 2;
-                        icon: Icons.next;
-                        size: 40px;
-                        icon-size: 22px;
-                        enabled: root.power;
-                        clicked => {
-                            root.step-mode(1);
-                        }
-                    }
-                }
-
-                // Right: speed and brightness, like a volume slider.
-                HorizontalLayout {
-                    width: 340px;
-                    alignment: end;
-                    spacing: 10px;
-                    Icon {
-                        y: (parent.height - self.height) / 2;
-                        commands: Icons.speed;
-                        tint: root.animated ? Palette.dim : Palette.faint;
-                    }
-
-                    ValueSlider {
-                        y: (parent.height - self.height) / 2;
-                        width: 92px;
-                        enabled: root.animated;
-                        value <=> root.speed;
-                        changed => {
-                            root.state-changed();
-                        }
-                    }
-
-                    Text {
-                        width: 40px;
-                        text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
-                        color: root.animated ? Palette.dim : Palette.faint;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-
-                    Icon {
-                        y: (parent.height - self.height) / 2;
-                        commands: Icons.sun;
-                        tint: root.pc-driven ? Palette.dim : Palette.faint;
-                    }
-
-                    ValueSlider {
-                        y: (parent.height - self.height) / 2;
-                        width: 92px;
-                        enabled: root.pc-driven;
-                        value <=> root.brightness;
-                        changed => {
-                            root.state-changed();
-                        }
-                    }
-
-                    Text {
-                        width: 38px;
-                        text: Math.round(root.brightness * 100) + "%";
-                        color: root.pc-driven ? Palette.dim : Palette.faint;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                    }
-                }
-            }
-        }
     }
 
     // Resize handles along the edges (the window has no system frame).

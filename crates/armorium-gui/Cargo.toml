@@ -22,6 +22,8 @@ slint = { version = "1.19", features = ["unstable-winit-030"] }
 
 [target.'cfg(windows)'.dependencies]
 armorium-rtsuapx.workspace = true
+# Acrylic / Mica window backdrop (Settings > Appearance).
+window-vibrancy = "0.7"
 
 [build-dependencies]
 slint-build = "1.19"
