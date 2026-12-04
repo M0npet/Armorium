@@ -4,12 +4,20 @@
 //! state; a separate thread ([`worker`]) owns the headset, so slow USB
 //! writes and animations never block the UI.
 //!
+//! Navigation starts from the device: the sidebar lists devices and each
+//! one shows only its own tabs (Lighting, Equalizer, Device). Every device
+//! keeps its own equaliser ([`eq`]).
+//!
+//! All text in the window is translated in `ui/app.slint` (English,
+//! Ukrainian, German; see `lang/`). Rust only passes codes and values.
+//!
 //! Run with `--demo` to try the app without a headset (or without
 //! Administrator rights): everything works except that nothing is sent.
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod eq;
 mod model;
 mod settings;
 mod worker;
@@ -22,51 +30,101 @@ mod ui {
 
 use armorium_core::{anim, Result, Rgb};
 use armorium_devices::rog_theta71::{self, ThetaLighting};
+use eq::EqState;
 use model::{LightState, Mode};
-use settings::{Backdrop, Settings};
-use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use settings::{Backdrop, Language, Settings};
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::{cell::RefCell, rc::Rc, time::Duration, time::Instant};
-use ui::{AppWindow, ModeChip, Theme};
+use ui::{AppWindow, DeviceEntry, Theme};
 use worker::{Command, Status};
+
+/// Tabs a device can have (the `tabs` of [`DeviceEntry`]).
+const TAB_LIGHTING: i32 = 0;
+const TAB_EQUALIZER: i32 = 1;
+const TAB_DEVICE: i32 = 2;
+
+/// Messages at the bottom right (`toast-kind` in the window).
+#[derive(Clone, Copy)]
+enum Toast {
+    BadHex = 1,
+    Saving = 2,
+    Saved = 3,
+    SettingsNotSaved = 4,
+    // Only Windows has backdrops that can fail.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    BackdropUnavailable = 5,
+    NotConnected = 6,
+    NeedsAdmin = 7,
+    ConnectionLost = 8,
+}
+
+/// A device the window knows about. Only the ROG Theta 7.1 for now; more
+/// devices add an entry here and their tabs.
+struct Device {
+    /// Stable id, used as the settings key (`eq.<id>`).
+    id: &'static str,
+    name: &'static str,
+    tabs: &'static [i32],
+}
+
+const DEVICES: [Device; 1] = [Device {
+    id: "rog-theta-71",
+    name: "ROG Theta 7.1",
+    tabs: &[TAB_LIGHTING, TAB_EQUALIZER, TAB_DEVICE],
+}];
+
+/// What the window shares between its callbacks.
+struct App {
+    settings: RefCell<Settings>,
+    devices: Rc<VecModel<DeviceEntry>>,
+    eq_gains: Rc<VecModel<f32>>,
+    toast_timer: Timer,
+}
 
 fn main() -> std::result::Result<(), slint::PlatformError> {
     let demo = std::env::args().any(|a| a == "--demo");
     let ui = AppWindow::new()?;
     let epoch = Instant::now();
 
+    let app = Rc::new(App {
+        settings: RefCell::new(Settings::load()),
+        devices: Rc::new(VecModel::from(
+            DEVICES
+                .iter()
+                .map(|d| DeviceEntry {
+                    name: d.name.into(),
+                    state: 0,
+                    tabs: ModelRc::new(VecModel::from(d.tabs.to_vec())),
+                })
+                .collect::<Vec<_>>(),
+        )),
+        eq_gains: Rc::new(VecModel::from(vec![0.0; eq::BANDS])),
+        toast_timer: Timer::default(),
+    });
+
+    language(&ui, &app);
+
+    ui.set_devices(app.devices.clone().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_usb_id(rog_theta71::IDS[0].to_string().into());
-    ui.set_backend(backend(demo).into());
+    ui.set_backend(backend(demo));
     ui.set_led_count(worker::LEDS as i32);
-    ui.set_pc_modes(chips(model::PC_MODES.iter().enumerate().map(|(i, l)| {
-        let black = Rgb::new(0, 0, 0);
-        (
-            l.to_string(),
-            PC_SUBS[i].to_string(),
-            i as i32,
-            black,
-            black,
-        )
-    })));
-    let hw_count = f32::from(model::HW_LAST - model::HW_FIRST + 1);
-    ui.set_hw_modes(chips((model::HW_FIRST..=model::HW_LAST).map(|raw| {
-        // Covers for the headset effects: a gradient per effect, until we
-        // know what each one looks like.
-        let h = f32::from(raw - model::HW_FIRST) / hw_count;
-        (
-            model::label(Mode::Hardware(raw)),
-            "In the headset".to_string(),
-            Mode::Hardware(raw).index(),
-            anim::hsv(h, 0.85, 0.8),
-            anim::hsv((h + 0.14).fract(), 0.9, 0.22),
-        )
-    })));
+    ui.set_pc_count(model::PC_MODES.len() as i32);
+    ui.set_hw_count(i32::from(model::HW_LAST - model::HW_FIRST) + 1);
     ui.set_swatches(ModelRc::new(VecModel::from(
         model::SWATCHES
             .iter()
             .map(|&c| color(c))
             .collect::<Vec<_>>(),
     )));
+    ui.set_eq_freqs(ModelRc::new(VecModel::from(
+        eq::FREQS
+            .iter()
+            .map(|&f| SharedString::from(eq::freq_label(f)))
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_eq_gains(app.eq_gains.clone().into());
+    show_eq(&ui, &app);
 
     let state = Rc::new(RefCell::new(LightState::default()));
     show_state(&ui, &state.borrow());
@@ -80,15 +138,28 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         epoch,
     );
 
-    // Every edit in the window ends in state-changed().
+    ui.on_device_picked({
+        let (weak, app) = (ui.as_weak(), app.clone());
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(dev) = DEVICES.get(i as usize) else {
+                return;
+            };
+            ui.set_device(i);
+            if !dev.tabs.contains(&ui.get_tab()) {
+                ui.set_tab(dev.tabs[0]);
+            }
+            show_eq(&ui, &app);
+        }
+    });
+
+    // Every edit on the Lighting tab ends in state-changed().
     let update = {
         let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let s = read_state(&ui);
             sync_color_widgets(&ui, &s);
-            ui.set_mode_hint(model::hint(&s).into());
-            ui.set_mode_name(model::label(s.mode).into());
             let _ = tx.send(Command::Apply(s.clone()));
             *state.borrow_mut() = s;
         }
@@ -117,27 +188,27 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         }
     });
     ui.on_hex_entered({
-        let (weak, update) = (ui.as_weak(), update.clone());
+        let (weak, app, update) = (ui.as_weak(), app.clone(), update.clone());
         move |text| {
             let Some(ui) = weak.upgrade() else { return };
             match model::parse_hex(&text) {
                 Some(c) => {
                     set_slot_color(&ui, color(c));
-                    ui.set_toast(SharedString::new());
+                    ui.set_toast_kind(0);
                     update();
                 }
-                None => ui.set_toast(format!("\"{text}\" is not a colour; use RRGGBB.").into()),
+                None => toast(&ui, &app, Toast::BadHex, &text),
             }
         }
     });
     ui.on_save_default({
-        let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
+        let (weak, app, state, tx) = (ui.as_weak(), app.clone(), state.clone(), tx.clone());
         move || {
             let s = state.borrow();
             let c = anim::scale(s.primary, s.brightness);
             let _ = tx.send(Command::SaveDefault(c));
             if let Some(ui) = weak.upgrade() {
-                ui.set_toast(format!("Saving #{} in the headset...", model::to_hex(c)).into());
+                toast(&ui, &app, Toast::Saving, &model::to_hex(c));
             }
         }
     });
@@ -148,7 +219,10 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         }
     });
 
-    // The live preview follows the same animation as the headset.
+    equalizer(&ui, &app);
+
+    // The live preview (and the window glow) follow the same animation as
+    // the headset.
     let preview = Timer::default();
     preview.start(TimerMode::Repeated, Duration::from_millis(33), {
         let (weak, state) = (ui.as_weak(), state.clone());
@@ -159,7 +233,6 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             let c = s.colors_at(t, &[0.0, 1.0]);
             ui.set_zone_l(color(c[0]));
             ui.set_zone_r(color(c[1]));
-            ui.set_phase(s.phase(t).unwrap_or(-1.0));
             ui.set_accent(color(model::accent(if s.power {
                 c[0]
             } else {
@@ -168,16 +241,143 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         }
     });
 
+    // Status updates from the worker need the toasts too.
+    STATUS_APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+
     window_chrome(&ui);
-    backdrop(&ui);
+    backdrop(&ui, &app);
     ui.run()
+}
+
+thread_local! {
+    /// The app state for [`show_status`], which runs on the UI thread.
+    static STATUS_APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
+}
+
+/// Shows message `kind` with `arg` and hides it after a while (errors stay
+/// longer).
+fn toast(ui: &AppWindow, app: &App, kind: Toast, arg: &str) {
+    ui.set_toast_kind(kind as i32);
+    ui.set_toast_arg(arg.into());
+    let secs = match kind {
+        Toast::Saving => 30,
+        Toast::Saved | Toast::BadHex => 5,
+        _ => 12,
+    };
+    let weak = ui.as_weak();
+    app.toast_timer.start(
+        TimerMode::SingleShot,
+        Duration::from_secs(secs),
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_toast_kind(0);
+            }
+        },
+    );
+}
+
+/// Saves the settings, or says why it couldn't.
+fn save_settings(ui: &AppWindow, app: &App) {
+    if let Err(e) = app.settings.borrow().save() {
+        toast(ui, app, Toast::SettingsNotSaved, &e.to_string());
+    }
+}
+
+/// The language from Settings, and switching it from the window.
+fn language(ui: &AppWindow, app: &Rc<App>) {
+    let lang = app.settings.borrow().language;
+    ui.set_language(lang.index());
+    // With "System" Slint has already picked the system language at start.
+    if lang != Language::System {
+        select_language(lang);
+    }
+    ui.on_language_changed({
+        let (weak, app) = (ui.as_weak(), app.clone());
+        move |index| {
+            let Some(ui) = weak.upgrade() else { return };
+            let lang = Language::from_index(index);
+            select_language(lang);
+            app.settings.borrow_mut().language = lang;
+            save_settings(&ui, &app);
+        }
+    });
+}
+
+/// Switches the bundled translation; the window updates at once.
+fn select_language(lang: Language) {
+    let code = match lang {
+        Language::System => sys_locale::get_locale()
+            .map(|l| {
+                l.split(['-', '_', '.', '@'])
+                    .next()
+                    .unwrap_or("")
+                    .to_string()
+            })
+            .unwrap_or_default(),
+        l => l.code().to_string(),
+    };
+    // A language we don't have falls back to English.
+    if slint::select_bundled_translation(&code).is_err() {
+        let _ = slint::select_bundled_translation("en");
+    }
+}
+
+/// The equaliser of the selected device.
+fn selected_eq(ui: &AppWindow, app: &App) -> EqState {
+    let id = DEVICES[ui.get_device() as usize].id;
+    app.settings
+        .borrow()
+        .eq
+        .get(id)
+        .cloned()
+        .unwrap_or_default()
+}
+
+fn show_eq(ui: &AppWindow, app: &App) {
+    let e = selected_eq(ui, app);
+    for (i, g) in e.gains.iter().enumerate() {
+        app.eq_gains.set_row_data(i, *g);
+    }
+    ui.set_eq_on(e.on);
+    ui.set_eq_preamp(e.preamp);
+    ui.set_eq_preset(e.preset());
+    ui.set_eq_curve(eq::curve(&e.gains).into());
+}
+
+/// Edits on the Equalizer tab: change the selected device's equaliser,
+/// show it and save it.
+fn equalizer(ui: &AppWindow, app: &Rc<App>) {
+    let edit = {
+        let (weak, app) = (ui.as_weak(), app.clone());
+        Rc::new(move |f: &dyn Fn(&mut EqState)| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut e = selected_eq(&ui, &app);
+            f(&mut e);
+            let id = DEVICES[ui.get_device() as usize].id;
+            app.settings.borrow_mut().eq.insert(id.to_string(), e);
+            show_eq(&ui, &app);
+            save_settings(&ui, &app);
+        })
+    };
+    ui.on_eq_band_changed({
+        let edit = edit.clone();
+        move |i, db| edit(&|e| e.set_band(i as usize, db))
+    });
+    ui.on_eq_preset_picked({
+        let edit = edit.clone();
+        move |i| edit(&|e| e.apply_preset(i as usize))
+    });
+    ui.on_eq_toggled({
+        let edit = edit.clone();
+        move |on| edit(&|e| e.on = on)
+    });
+    ui.on_eq_preamp_changed(move |db| edit(&|e| e.set_preamp(db)));
 }
 
 /// The window backdrop from Settings: shown once the window exists, and
 /// changed (and saved) when the user picks another one.
-fn backdrop(ui: &AppWindow) {
-    let settings = Rc::new(RefCell::new(Settings::load()));
-    let wanted = settings.borrow().backdrop;
+fn backdrop(ui: &AppWindow, app: &Rc<App>) {
+    let wanted = app.settings.borrow().backdrop;
     // Glass panels only where a backdrop can be drawn.
     let shown = if cfg!(windows) {
         wanted
@@ -188,25 +388,22 @@ fn backdrop(ui: &AppWindow) {
 
     // The native window only exists once the event loop runs.
     Timer::single_shot(Duration::from_millis(50), {
-        let weak = ui.as_weak();
+        let (weak, app) = (ui.as_weak(), app.clone());
         move || {
             if let Some(ui) = weak.upgrade() {
-                apply_backdrop(&ui, shown);
+                apply_backdrop(&ui, &app, shown);
             }
         }
     });
 
     ui.on_backdrop_changed({
-        let weak = ui.as_weak();
+        let (weak, app) = (ui.as_weak(), app.clone());
         move |index| {
             let Some(ui) = weak.upgrade() else { return };
             let b = Backdrop::from_index(index);
-            apply_backdrop(&ui, b);
-            let mut s = settings.borrow_mut();
-            s.backdrop = b;
-            if let Err(e) = s.save() {
-                ui.set_toast(format!("Could not save settings: {e}").into());
-            }
+            apply_backdrop(&ui, &app, b);
+            app.settings.borrow_mut().backdrop = b;
+            save_settings(&ui, &app);
         }
     });
 }
@@ -214,7 +411,7 @@ fn backdrop(ui: &AppWindow) {
 /// Puts `b` behind the window. If Windows refuses (Mica before Windows 11,
 /// Acrylic before 10 v1809) the window falls back to solid and says why.
 #[cfg(windows)]
-fn apply_backdrop(ui: &AppWindow, b: Backdrop) {
+fn apply_backdrop(ui: &AppWindow, app: &App, b: Backdrop) {
     use slint::winit_030::WinitWindowAccessor;
     use window_vibrancy::{apply_acrylic, apply_mica, clear_acrylic, clear_mica};
 
@@ -224,20 +421,20 @@ fn apply_backdrop(ui: &AppWindow, b: Backdrop) {
         let _ = clear_mica(w);
         match b {
             Backdrop::Solid => Ok(()),
-            // Dark tint over the blur, like the panels of ytm-rs.
-            Backdrop::Acrylic => apply_acrylic(w, Some((18, 16, 20, 150))),
+            // Graphite tint over the blur, matching the plates.
+            Backdrop::Acrylic => apply_acrylic(w, Some((27, 29, 34, 150))),
             Backdrop::Mica => apply_mica(w, Some(true)),
         }
     });
     if let Some(Err(e)) = result {
         ui.global::<Theme>().set_backdrop(Backdrop::Solid.index());
-        ui.set_toast(format!("Window background not available here: {e}").into());
+        toast(ui, app, Toast::BackdropUnavailable, &e.to_string());
     }
 }
 
 /// Elsewhere the window system decides about blur: always solid.
 #[cfg(not(windows))]
-fn apply_backdrop(ui: &AppWindow, _b: Backdrop) {
+fn apply_backdrop(ui: &AppWindow, _app: &App, _b: Backdrop) {
     ui.global::<Theme>().set_backdrop(Backdrop::Solid.index());
 }
 
@@ -295,18 +492,6 @@ fn window_chrome(ui: &AppWindow) {
     });
 }
 
-/// Second line under each PC effect tile.
-const PC_SUBS: [&str; model::PC_MODES.len()] = [
-    "PC • colour 1",
-    "PC • colour 1",
-    "PC • all colours",
-    "PC • colours 1 and 2",
-    "PC • colours 1 and 2",
-    "PC • colour 1",
-    "PC • colour 1",
-    "PC • colours 1 and 2",
-];
-
 #[cfg(windows)]
 fn open(demo: bool) -> Result<ThetaLighting> {
     if demo {
@@ -326,39 +511,48 @@ fn open(demo: bool) -> Result<ThetaLighting> {
     ))
 }
 
-fn backend(demo: bool) -> &'static str {
+/// `backend` in the window: 0 demo, 1 RtsUapx, 2 none on this OS.
+fn backend(demo: bool) -> i32 {
     if demo {
-        "Demo (nothing is sent)"
+        0
     } else if cfg!(windows) {
-        "RtsUapx (Realtek driver installed by Armoury Crate), needs Administrator"
+        1
     } else {
-        "None yet on this OS"
+        2
     }
 }
 
 fn show_status(ui: &AppWindow, status: Status) {
-    let (state, text, toast) = match status {
-        Status::Connected => (1, "Connected".to_string(), None),
+    let Some(app) = STATUS_APP.with(|a| a.borrow().clone()) else {
+        return;
+    };
+    // Device states: 1 connected, 2 connection lost, 3 not connected.
+    let state = match status {
+        Status::Connected => 1,
         Status::Unavailable(e) => {
             // The back end's message may already say what to do.
             let needs_admin = e.contains("denied") || e.contains("os error 5");
-            let hint = if needs_admin && !e.contains("Administrator") {
-                " Start Armorium as Administrator."
+            let kind = if needs_admin && !e.contains("Administrator") {
+                Toast::NeedsAdmin
             } else {
-                ""
+                Toast::NotConnected
             };
-            (0, "Not connected".to_string(), Some(format!("{e}.{hint}")))
+            toast(ui, &app, kind, &e);
+            3
         }
-        Status::Failed(e) => (2, "Connection lost".to_string(), Some(e)),
+        Status::Failed(e) => {
+            toast(ui, &app, Toast::ConnectionLost, &e);
+            2
+        }
         Status::Saved => {
-            ui.set_toast("Saved: the headset starts with this colour.".into());
+            toast(ui, &app, Toast::Saved, "");
             return;
         }
     };
-    ui.set_device_state(state);
-    ui.set_device_status(text.into());
-    if let Some(t) = toast {
-        ui.set_toast(t.into());
+    // The worker drives the Theta, the first device.
+    if let Some(mut d) = app.devices.row_data(0) {
+        d.state = state;
+        app.devices.set_row_data(0, d);
     }
 }
 
@@ -380,12 +574,10 @@ fn show_state(ui: &AppWindow, s: &LightState) {
     ui.set_speed(s.speed);
     ui.set_brightness(s.brightness);
     ui.set_power(s.power);
-    ui.set_mode_hint(model::hint(s).into());
-    ui.set_mode_name(model::label(s.mode).into());
     sync_color_widgets(ui, s);
 }
 
-/// Hex field and hue ring show the colour being edited.
+/// Hex field and hue bar show the colour being edited.
 fn sync_color_widgets(ui: &AppWindow, s: &LightState) {
     let c = if ui.get_slot() == 0 {
         s.primary
@@ -404,19 +596,6 @@ fn set_slot_color(ui: &AppWindow, c: Color) {
     } else {
         ui.set_secondary(c);
     }
-}
-
-fn chips(items: impl Iterator<Item = (String, String, i32, Rgb, Rgb)>) -> ModelRc<ModeChip> {
-    let v: Vec<ModeChip> = items
-        .map(|(label, sub, index, a, b)| ModeChip {
-            label: label.into(),
-            sub: sub.into(),
-            index,
-            a: color(a),
-            b: color(b),
-        })
-        .collect();
-    ModelRc::new(VecModel::from(v))
 }
 
 fn color(c: Rgb) -> Color {

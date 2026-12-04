@@ -1,69 +1,120 @@
-// Armorium main window, laid out like Razer Synapse: our own title bar, a
-// sidebar (sections, devices, Settings at the bottom) and the page. On the
-// Lighting page the live preview and effects sit on the left, colour and
-// motion on the right. The look follows ytm-rs: dark glass panels over a
-// window backdrop that Windows can blur (Acrylic / Mica, see Theme).
+// Armorium main window.
+//
+// Navigation starts from the device: the sidebar lists the connected
+// devices, and each device shows only the tabs it supports (Lighting,
+// Equalizer, Device). Settings at the bottom of the sidebar are global.
+//
+// Look: graphite "armour plates" with one cut corner, our own title bar,
+// and a window that glows with the headset (left half in the left cup's
+// colour, right half in the right cup's). Text: Tektur for headings and
+// numbers, Onest for everything else (both SIL OFL 1.1, see ui/fonts).
+// Every visible string goes through @tr() so the app can be translated
+// (translations in lang/<code>/LC_MESSAGES/armorium-gui.po).
 
 import { ScrollView, AboutSlint } from "std-widgets.slint";
+import "fonts/Tektur.ttf";
+import "fonts/Onest.ttf";
 
 export global Palette {
-    out property <color> base: #121013;
-    out property <color> side: #0c0b0d;
-    out property <color> bar: #0a090b;
-    out property <color> hover: #ffffff0f;
-    out property <color> pill: #ffffff21;
-    out property <color> line: #ffffff17;
-    out property <color> text: #f4f1f2;
-    out property <color> dim: #aaa4a7;
-    out property <color> faint: #5e585c;
+    out property <color> bg: #1B1D22;
+    out property <color> side: #16181C;
+    out property <color> plate: #23262D;
+    out property <color> edge: #3A3F49;
+    out property <color> text: #E8EAED;
+    out property <color> dim: #8A909C;
+    out property <color> faint: #565C67;
+    out property <color> ok: #4ADE80;
+    out property <color> warn: #F5A524;
+    out property <color> bad: #F2545B;
+    out property <color> hover: #ffffff0c;
+    out property <color> well: #15171B;
     out property <color> rog: #ff1a2b;
-    out property <color> ok: #2bd46a;
 }
 
 // Window backdrop chosen in Settings: 0 solid, 1 Acrylic, 2 Mica. With a
-// backdrop the window itself is transparent and Windows draws the blurred
-// desktop behind the panels.
+// backdrop, Windows draws the blurred desktop behind translucent plates.
 export global Theme {
     in-out property <int> backdrop: 0;
     out property <bool> glass: self.backdrop != 0;
-    out property <color> panel: self.glass ? #17141866 : #1a171b;
-    out property <color> panel-line: self.glass ? #ffffff1c : #ffffff12;
+    out property <color> plate: self.glass ? #23262Dc4 : Palette.plate;
+    out property <color> side: self.glass ? #14161Aa6 : Palette.side;
+    out property <color> well: self.glass ? #15171B99 : Palette.well;
 }
 
 // Simple 24x24 line icons (our own drawings).
 export global Icons {
     out property <string> menu: "M4 7 H20 M4 12 H20 M4 17 H20";
-    out property <string> lighting: "M9.5 18 H14.5 M10.5 21 H13.5 M12 3 C8.4 3 6 5.6 6 8.8 C6 11 7.2 12.4 8.3 13.6 C9 14.4 9.3 15.2 9.3 16 H14.7 C14.7 15.2 15 14.4 15.7 13.6 C16.8 12.4 18 11 18 8.8 C18 5.6 15.6 3 12 3 Z";
-    out property <string> equalizer: "M5 21 V13 M5 9 V3 M12 21 V15 M12 11 V3 M19 21 V11 M19 7 V3 M2.5 13 H7.5 M9.5 11 H14.5 M16.5 11 H21.5";
-    out property <string> device: "M4 17 V12 C4 7.6 7.6 4 12 4 C16.4 4 20 7.6 20 12 V17 M4 14 H7 V20 H5.5 C4.7 20 4 19.3 4 18.5 Z M20 14 H17 V20 H18.5 C19.3 20 20 19.3 20 18.5 Z";
     out property <string> settings: "M 19.0 10.4 L 21.7 10.7 L 21.7 13.3 L 19.0 13.6 L 18.1 15.9 L 19.8 18.0 L 18.0 19.8 L 15.9 18.1 L 13.6 19.0 L 13.3 21.7 L 10.7 21.7 L 10.4 19.0 L 8.1 18.1 L 6.0 19.8 L 4.2 18.0 L 5.9 15.9 L 5.0 13.6 L 2.3 13.3 L 2.3 10.7 L 5.0 10.4 L 5.9 8.1 L 4.2 6.0 L 6.0 4.2 L 8.1 5.9 L 10.4 5.0 L 10.7 2.3 L 13.3 2.3 L 13.6 5.0 L 15.9 5.9 L 18.0 4.2 L 19.8 6.0 L 18.1 8.1 Z M12 9 C13.7 9 15 10.3 15 12 C15 13.7 13.7 15 12 15 C10.3 15 9 13.7 9 12 C9 10.3 10.3 9 12 9 Z";
-    out property <string> prev: "M18 6 L9 12 L18 18 Z M6 6 V18";
-    out property <string> next: "M6 6 L15 12 L6 18 Z M18 6 V18";
-    out property <string> power: "M12 3.5 V11.5 M7 6.5 C5.2 7.9 4 10 4 12.5 C4 16.9 7.6 20.5 12 20.5 C16.4 20.5 20 16.9 20 12.5 C20 10 18.8 7.9 17 6.5";
-    out property <string> speed: "M4 17 C4 12.6 7.6 9 12 9 C16.4 9 20 12.6 20 17 M12 17 L16 12";
-    out property <string> sun: "M12 2.5 V4.5 M12 19.5 V21.5 M2.5 12 H4.5 M19.5 12 H21.5 M5.3 5.3 L6.7 6.7 M17.3 17.3 L18.7 18.7 M5.3 18.7 L6.7 17.3 M17.3 6.7 L18.7 5.3 M12 8 C14.2 8 16 9.8 16 12 C16 14.2 14.2 16 12 16 C9.8 16 8 14.2 8 12 C8 9.8 9.8 8 12 8 Z";
+    out property <string> headset: "M4 17 V12 C4 7.6 7.6 4 12 4 C16.4 4 20 7.6 20 12 V17 M4 14 H7 V20 H5.5 C4.7 20 4 19.3 4 18.5 Z M20 14 H17 V20 H18.5 C19.3 20 20 19.3 20 18.5 Z";
     out property <string> minimize: "M6 12 H18";
     out property <string> maximize: "M6.5 6.5 H17.5 V17.5 H6.5 Z";
     out property <string> restore: "M8.5 8.5 H17.5 V17.5 H8.5 Z M6.5 15.5 V6.5 H15.5";
     out property <string> close: "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
-    out property <string> play: "M8 5.5 L19 12 L8 18.5 Z";
-    out property <string> chip: "M7 7 H17 V17 H7 Z M10 3.5 V7 M14 3.5 V7 M10 17 V20.5 M14 17 V20.5 M3.5 10 H7 M3.5 14 H7 M17 10 H20.5 M17 14 H20.5";
     // Armorium's emblem in a 100x100 box: a shield with a chevron "A".
     // Deliberately not the ROG logo (a trademark of ASUS).
     out property <string> emblem: "M50 6 L88 20 L83 64 L50 94 L17 64 L12 20 Z M32 72 L50 28 L68 72 M40 56 H60";
 }
 
-export struct ModeChip {
-    label: string,
-    sub: string,
-    index: int,
-    a: color,
-    b: color,
+// A device in the sidebar. `tabs` lists what it supports, in order:
+// 0 Lighting, 1 Equalizer, 2 Device (information).
+export struct DeviceEntry {
+    name: string,
+    state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected
+    tabs: [int],
+}
+
+// Translated names shared by the window.
+global Names {
+    // Names of the lighting modes: 0-7 driven from the PC, 8-20 the headset's
+    // own effects (raw 2-14).
+    public pure function mode-label(i: int) -> string {
+        if i >= 8 {
+            return @tr("Effect {}", i - 6);
+        }
+        return [
+            @tr("Static"),
+            @tr("Breathe"),
+            @tr("Rainbow"),
+            @tr("Wave"),
+            @tr("Cycle"),
+            @tr("Strobe"),
+            @tr("Flicker"),
+            @tr("Starry")
+        ][i];
+    }
+
+    public pure function mode-hint(i: int) -> string {
+        if i == 0 {
+            return @tr("One colour from the PC. Save as startup colour keeps it in the headset.");
+        }
+        if i >= 8 {
+            return @tr("Runs inside the headset with its saved colour. Speed and brightness can't be changed yet, and picking it is stored in the headset.");
+        }
+        if i == 2 {
+            return @tr("Driven from the PC while Armorium runs. Uses no colours.");
+        }
+        if i == 1 || i == 5 || i == 6 {
+            return @tr("Driven from the PC while Armorium runs. Uses colour 1.");
+        }
+        return @tr("Driven from the PC while Armorium runs. Uses colours 1 and 2.");
+    }
+
+    public pure function state-label(s: int) -> string {
+        return [@tr("Connecting"), @tr("Connected"), @tr("Connection lost"), @tr("Not connected")][s];
+    }
+
+    public pure function state-color(s: int) -> color {
+        return [Palette.faint, Palette.ok, Palette.bad, Palette.warn][s];
+    }
+
+    public pure function tab-label(t: int) -> string {
+        return [@tr("Lighting"), @tr("Equalizer"), @tr("Device")][t];
+    }
 }
 
 component Icon inherits Path {
     in property <color> tint: Palette.text;
-    in property <length> weight: 1.8px;
+    in property <length> weight: 1.7px;
     width: 20px;
     height: 20px;
     viewbox-width: 24;
@@ -76,24 +127,17 @@ component Icon inherits Path {
 
 component IconButton inherits Rectangle {
     in property <string> icon;
-    in property <length> size: 36px;
-    in property <length> icon-size: 20px;
-    in property <bool> enabled: true;
-    in property <color> hover-bg: Palette.hover;
     callback clicked;
-    width: self.size;
-    height: self.size;
-    border-radius: self.size / 2;
-    background: ta.has-hover && root.enabled ? root.hover-bg : transparent;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    background: ta.has-hover ? Palette.hover : transparent;
     Icon {
-        width: root.icon-size;
-        height: root.icon-size;
         commands: root.icon;
-        tint: root.enabled ? Palette.text : Palette.faint;
+        tint: Palette.dim;
     }
 
     ta := TouchArea {
-        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -107,13 +151,14 @@ component WinButton inherits Rectangle {
     in property <bool> danger;
     callback clicked;
     width: 46px;
-    height: 36px;
+    height: 38px;
     background: ta.has-hover ? (root.danger ? #e81123 : Palette.hover) : transparent;
     Icon {
-        width: 16px;
-        height: 16px;
+        width: 15px;
+        height: 15px;
         weight: 1.3px;
         commands: root.icon;
+        tint: ta.has-hover ? Palette.text : Palette.dim;
     }
 
     ta := TouchArea {
@@ -123,59 +168,101 @@ component WinButton inherits Rectangle {
     }
 }
 
-component NavItem inherits Rectangle {
+// Headings use Tektur; everything else inherits Onest from the window.
+component Heading inherits Text {
+    font-family: "Tektur";
+    font-weight: 600;
+    color: Palette.text;
+    font-size: 15px;
+}
+
+component Note inherits Text {
+    color: Palette.dim;
+    font-size: 12.5px;
+    wrap: word-wrap;
+}
+
+// An armour plate: a graphite panel with its top-right corner cut off. The
+// cut carries a short stroke in the lighting colour.
+component Plate inherits Rectangle {
+    in property <string> heading;
+    in property <color> accent: Palette.edge;
+    in property <length> cut: 18px;
+    in property <length> pad: 20px;
+    vertical-stretch: 0;
+    // The outline is built as a string, so it uses whole pixels only: in
+    // some languages numbers turn into text with a decimal comma.
+    property <int> w: max(2, Math.round(self.width / 1px));
+    property <int> h: max(2, Math.round(self.height / 1px));
+    property <int> c: Math.round(self.cut / 1px);
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        commands: "M1 1 L" + (root.w - root.c) + " 1 L" + (root.w - 1) + " " + root.c + " L" + (root.w - 1) + " " + (root.h - 1) + " L1 " + (root.h - 1) + " Z";
+        fill: Theme.plate;
+        stroke: Palette.edge;
+        stroke-width: 1px;
+    }
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        commands: "M" + (root.w - root.c - 14) + " 1 L" + (root.w - root.c) + " 1 L" + (root.w - 1) + " " + root.c + " L" + (root.w - 1) + " " + (root.c + 14);
+        stroke: root.accent;
+        stroke-width: 1.6px;
+        fill: transparent;
+    }
+
+    VerticalLayout {
+        padding: root.pad;
+        padding-top: root.pad - 4px;
+        spacing: 14px;
+        if root.heading != "": Heading {
+            text: root.heading;
+        }
+        @children
+    }
+}
+
+// A thin rule between groups inside a plate.
+component Rule inherits Rectangle {
+    height: 1px;
+    background: Palette.edge.with-alpha(0.7);
+}
+
+// A choice button. Rounded corners are kept for things you press.
+component Chip inherits Rectangle {
     in property <string> label;
-    in property <string> icon;
     in property <bool> selected;
-    in property <bool> expanded: true;
-    callback clicked;
-    height: 44px;
-    border-radius: 10px;
-    background: root.selected ? Palette.pill : ta.has-hover ? Palette.hover : transparent;
-    animate background { duration: 120ms; }
-    HorizontalLayout {
-        padding-left: 13px;
-        spacing: 18px;
-        Icon {
-            y: (parent.height - self.height) / 2;
-            commands: root.icon;
-            tint: root.selected ? Palette.text : Palette.dim;
-        }
-
-        if root.expanded: Text {
-            text: root.label;
-            color: root.selected ? Palette.text : Palette.dim;
-            font-size: 14px;
-            font-weight: root.selected ? 600 : 500;
-            vertical-alignment: center;
-        }
-    }
-
-    ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-// White "primary" pill, like the Play button on an album page.
-component PillButton inherits Rectangle {
-    in property <string> label;
     in property <bool> enabled: true;
-    in property <bool> light: true;
+    in property <color> accent: Palette.rog;
+    in property <bool> numeric;
     callback clicked;
-    height: 40px;
-    min-width: txt.preferred-width + 40px;
-    border-radius: 20px;
-    background: !root.enabled ? Palette.hover : root.light ? (ta.has-hover ? #e6e3e4 : #ffffff) : (ta.has-hover ? Palette.pill : Palette.hover);
-    border-width: root.light ? 0 : 1px;
-    border-color: Palette.line;
-    txt := Text {
+    height: 34px;
+    border-radius: 6px;
+    background: root.selected ? root.accent.with-alpha(0.16) : ta.has-hover && root.enabled ? #ffffff12 : #ffffff08;
+    border-width: 1px;
+    border-color: root.selected ? root.accent.with-alpha(0.9) : #ffffff0f;
+    opacity: root.enabled ? 1 : 0.45;
+    animate background, border-color { duration: 110ms; }
+    Text {
         text: root.label;
-        color: !root.enabled ? Palette.faint : root.light ? #0d0c0e : Palette.text;
-        font-size: 14px;
-        font-weight: 600;
+        color: root.selected ? Palette.text : Palette.dim;
+        font-family: root.numeric ? "Tektur" : "Onest";
+        font-weight: root.selected ? 600 : 500;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
     }
 
     ta := TouchArea {
@@ -187,30 +274,77 @@ component PillButton inherits Rectangle {
     }
 }
 
-component SectionTitle inherits Text {
-    color: Palette.text;
-    font-size: 24px;
-    font-weight: 800;
+// The main action of a plate: a light filled button.
+component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 40px;
+    border-radius: 6px;
+    background: !root.enabled ? #ffffff0d : ta.pressed ? #c9ccd1 : ta.has-hover ? #ffffff : Palette.text;
+    Text {
+        text: root.label;
+        color: root.enabled ? #15171B : Palette.faint;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
 }
 
-component Caption inherits Text {
-    color: Palette.dim;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 1.4px;
+// Tabs of the selected device, under its name.
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> accent;
+    callback clicked;
+    height: 40px;
+    width: txt.preferred-width + 28px;
+    txt := Text {
+        text: root.label;
+        font-family: "Tektur";
+        font-size: 15px;
+        font-weight: root.selected ? 600 : 500;
+        color: root.selected ? Palette.text : ta.has-hover ? #c4c8cf : Palette.dim;
+    }
+
+    Rectangle {
+        y: parent.height - 2px;
+        x: 14px;
+        width: parent.width - 28px;
+        height: 2px;
+        background: root.selected ? root.accent : transparent;
+        animate background { duration: 120ms; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
 }
 
-// A 0..1 slider, styled like a volume slider.
+// A horizontal 0..1 slider.
 component ValueSlider inherits Rectangle {
     in property <bool> enabled: true;
+    in property <color> accent: Palette.text;
     in-out property <float> value;
     callback changed(float);
-    height: 20px;
+    height: 22px;
     Rectangle {
         y: (parent.height - 4px) / 2;
         height: 4px;
         border-radius: 2px;
-        background: Palette.pill;
+        background: #ffffff14;
     }
 
     Rectangle {
@@ -219,18 +353,18 @@ component ValueSlider inherits Rectangle {
         width: root.value * root.width;
         height: 4px;
         border-radius: 2px;
-        background: root.enabled ? Palette.text : Palette.faint;
+        background: root.enabled ? root.accent : Palette.faint;
     }
 
     Rectangle {
-        x: root.value * (root.width - 12px);
-        y: (parent.height - 12px) / 2;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
+        x: root.value * (root.width - 14px);
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
         background: root.enabled ? Palette.text : Palette.faint;
-        opacity: ta.has-hover || ta.pressed ? 1 : 0.0;
-        animate opacity { duration: 100ms; }
+        border-width: 3px;
+        border-color: Palette.plate;
     }
 
     ta := TouchArea {
@@ -257,15 +391,15 @@ component ValueSlider inherits Rectangle {
 component HueBar inherits Rectangle {
     in property <float> hue;
     callback picked(float);
-    height: 16px;
-    border-radius: 8px;
+    height: 14px;
+    border-radius: 7px;
     background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
     Rectangle {
-        x: root.hue * (root.width - 20px);
+        x: root.hue * (root.width - 18px);
         y: -2px;
-        width: 20px;
-        height: 20px;
-        border-radius: 10px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
         border-width: 3px;
         border-color: white;
         drop-shadow-blur: 4px;
@@ -294,7 +428,7 @@ component Toggle inherits Rectangle {
     width: 42px;
     height: 24px;
     border-radius: 12px;
-    background: root.on ? root.accent : Palette.pill;
+    background: root.on ? root.accent : #ffffff1a;
     animate background { duration: 120ms; }
     Rectangle {
         x: root.on ? parent.width - 21px : 3px;
@@ -302,7 +436,7 @@ component Toggle inherits Rectangle {
         width: 18px;
         height: 18px;
         border-radius: 9px;
-        background: white;
+        background: root.on ? #15171B : Palette.dim;
         animate x { duration: 120ms; }
     }
 
@@ -313,6 +447,47 @@ component Toggle inherits Rectangle {
             root.toggled(root.on);
         }
     }
+}
+
+component Swatch inherits Rectangle {
+    in property <color> c;
+    in property <bool> selected;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: root.c;
+    border-width: root.selected ? 2px : 0;
+    border-color: white;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A setting row: title and explanation on the left, the control on the right.
+component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 24px;
+    VerticalLayout {
+        spacing: 4px;
+        horizontal-stretch: 1;
+        alignment: center;
+        Text {
+            text: root.title;
+            color: Palette.text;
+            font-weight: 600;
+        }
+
+        if root.note != "": Note {
+            text: root.note;
+        }
+    }
+
+    @children
 }
 
 // The emblem lit like the logo on an ear cup: a soft halo, a few wide
@@ -363,7 +538,6 @@ component Cup inherits Rectangle {
     property <string> shell: "M15 0 L49 0 L64 15 L64 56 L46 76 L18 76 L0 56 L0 15 Z";
     property <string> plate: "M19 11 L45 11 L53 19 L53 52 L41 65 L23 65 L11 52 L11 19 Z";
 
-    // cushion, peeking out on the inner side
     Path {
         x: -root.side * 5 * root.k * 1px;
         y: 3 * root.k * 1px;
@@ -372,22 +546,22 @@ component Cup inherits Rectangle {
         viewbox-width: 64;
         viewbox-height: 76;
         commands: root.shell;
-        fill: @linear-gradient(90deg, #141215 0%, #1d1a1e 50%, #141215 100%);
-        stroke: #0a090b;
+        fill: @linear-gradient(90deg, #141519 0%, #1c1e23 50%, #141519 100%);
+        stroke: #0a0b0d;
         stroke-width: 1px;
     }
-    // shell with a top-left highlight
+
     Path {
         width: root.width;
         height: root.height;
         viewbox-width: 64;
         viewbox-height: 76;
         commands: root.shell;
-        fill: @linear-gradient(155deg, #353036 0%, #1b181c 38%, #0d0c0e 100%);
-        stroke: #3d373e;
+        fill: @linear-gradient(155deg, #353840 0%, #1b1d22 38%, #0d0e10 100%);
+        stroke: #3d414a;
         stroke-width: 1.2px;
     }
-    // bevel line just inside the shell edge
+
     Path {
         width: root.width;
         height: root.height;
@@ -398,7 +572,7 @@ component Cup inherits Rectangle {
         stroke-width: 1px;
         fill: transparent;
     }
-    // light strip around the plate: bloom layers, then a bright core
+
     for g in [{ w: 9, a: 0.12 }, { w: 5, a: 0.26 }, { w: 2.6, a: 0.55 }]: Path {
         width: root.width;
         height: root.height;
@@ -415,11 +589,11 @@ component Cup inherits Rectangle {
         viewbox-width: 64;
         viewbox-height: 76;
         commands: root.plate;
-        fill: @linear-gradient(160deg, #19161a 0%, #08070a 100%);
-        stroke: root.lit ? root.glow.mix(white, 0.6) : #2e2a2e;
+        fill: @linear-gradient(160deg, #191b1f 0%, #08090a 100%);
+        stroke: root.lit ? root.glow.mix(white, 0.6) : #2e3036;
         stroke-width: 1.1 * root.k * 1px;
     }
-    // vents at the bottom of the plate
+
     for i in 3: Rectangle {
         x: (24 + i * 6) * root.k * 1px;
         y: 57 * root.k * 1px;
@@ -447,28 +621,29 @@ component HeadsetArt inherits Rectangle {
     in property <bool> lit;
     property <float> k: self.width / 200px;
 
-    // headband: outer shell, cushion underneath, accent seam on top
     Path {
         width: root.width;
         height: root.height;
         viewbox-width: 200;
         viewbox-height: 200;
         commands: "M30 98 C28 10 172 10 170 98 L158 98 C160 28 40 28 42 98 Z";
-        fill: @linear-gradient(180deg, #2b272c 0%, #151316 100%);
-        stroke: #39343a;
+        fill: @linear-gradient(180deg, #2b2d33 0%, #15161a 100%);
+        stroke: #3a3d45;
         stroke-width: 1px;
     }
+
     Path {
         width: root.width;
         height: root.height;
         viewbox-width: 200;
         viewbox-height: 200;
         commands: "M46 92 C45 38 155 38 154 92";
-        stroke: #0c0b0d;
+        stroke: #0c0d0f;
         stroke-width: 7 * root.k * 1px;
         stroke-line-cap: round;
         fill: transparent;
     }
+
     Path {
         width: root.width;
         height: root.height;
@@ -480,14 +655,13 @@ component HeadsetArt inherits Rectangle {
         fill: transparent;
     }
 
-    // sliders with notches, then yokes over the cups
     for sx in [33, 155]: Rectangle {
         x: sx * root.k * 1px;
         y: 92 * root.k * 1px;
         width: 12 * root.k * 1px;
         height: 18 * root.k * 1px;
         border-radius: 2 * root.k * 1px;
-        background: @linear-gradient(90deg, #4a454c 0%, #8a848c 45%, #3a363b 100%);
+        background: @linear-gradient(90deg, #474a52 0%, #8a8e96 45%, #383b41 100%);
         for n in 3: Rectangle {
             y: (4 + n * 4.5) * root.k * 1px;
             width: parent.width;
@@ -501,13 +675,12 @@ component HeadsetArt inherits Rectangle {
         viewbox-width: 200;
         viewbox-height: 200;
         commands: "M" + (cx - 30) + " 128 L" + (cx - 30) + " 118 C" + (cx - 30) + " 108 " + (cx - 18) + " 108 " + cx + " 108 C" + (cx + 18) + " 108 " + (cx + 30) + " 108 " + (cx + 30) + " 118 L" + (cx + 30) + " 128";
-        stroke: @linear-gradient(90deg, #2c282d 0%, #5a555c 50%, #2c282d 100%);
+        stroke: @linear-gradient(90deg, #2c2e33 0%, #5a5e66 50%, #2c2e33 100%);
         stroke-width: 4 * root.k * 1px;
         stroke-line-cap: round;
         fill: transparent;
     }
 
-    // light spilling around each cup
     for z in [{ cx: 39, c: root.glow-l }, { cx: 161, c: root.glow-r }]: Rectangle {
         x: (z.cx - 60) * root.k * 1px;
         y: (156 - 60) * root.k * 1px;
@@ -525,6 +698,7 @@ component HeadsetArt inherits Rectangle {
         lit: root.lit;
         side: -1;
     }
+
     Cup {
         x: (161 - 34) * root.k * 1px;
         y: 116 * root.k * 1px;
@@ -536,67 +710,88 @@ component HeadsetArt inherits Rectangle {
     }
 }
 
-// A dark glass panel with an optional small caption on top.
-component GlassCard inherits Rectangle {
-    in property <string> title;
-    vertical-stretch: 0;
-    border-radius: 14px;
-    background: Theme.panel;
-    border-width: 1px;
-    border-color: Theme.panel-line;
-    VerticalLayout {
-        padding: 18px;
-        spacing: 12px;
-        if root.title != "": Caption {
-            text: root.title;
-        }
-        @children
-    }
-}
+// One band of the equaliser: a vertical fader from -12 to +12 dB.
+component EqBand inherits Rectangle {
+    in property <float> db;
+    in property <string> freq;
+    in property <bool> enabled;
+    in property <color> accent;
+    in property <length> track-top;
+    in property <length> track-height;
+    callback changed(float);
+    property <length> zero: root.track-top + root.track-height / 2;
+    property <length> knob: root.track-top + (12 - root.db) / 24 * root.track-height;
 
-// A rounded choice button; the selected one is tinted with the accent.
-component Chip inherits Rectangle {
-    in property <string> label;
-    in property <bool> selected;
-    in property <color> accent: Palette.rog;
-    callback clicked;
-    height: 34px;
-    border-radius: 17px;
-    background: root.selected ? root.accent.with-alpha(0.24) : ta.has-hover ? #ffffff1a : #ffffff0d;
-    border-width: 1px;
-    border-color: root.selected ? root.accent.with-alpha(0.85) : transparent;
     Text {
-        text: root.label;
-        color: root.selected ? Palette.text : Palette.dim;
-        font-weight: root.selected ? 600 : 400;
+        y: root.track-top - 26px;
+        width: parent.width;
+        text: (root.db > 0 ? "+" : "") + Math.round(root.db * 10) / 10;
+        font-family: "Tektur";
+        font-size: 12px;
+        color: root.db == 0 ? Palette.faint : Palette.text;
         horizontal-alignment: center;
-        vertical-alignment: center;
-        overflow: elide;
+    }
+
+    Rectangle {
+        x: (parent.width - 2px) / 2;
+        y: root.track-top;
+        width: 2px;
+        height: root.track-height;
+        background: #ffffff10;
+    }
+
+    Rectangle {
+        x: (parent.width - 4px) / 2;
+        y: min(root.zero, root.knob);
+        width: 4px;
+        height: abs(root.knob - root.zero);
+        border-radius: 2px;
+        background: root.enabled ? root.accent.with-alpha(0.75) : Palette.faint;
+    }
+
+    Rectangle {
+        x: (parent.width - 26px) / 2;
+        y: root.knob - 7px;
+        width: 26px;
+        height: 14px;
+        border-radius: 4px;
+        background: ta.pressed || ta.has-hover ? #ffffff : Palette.text;
+        border-width: 3px;
+        border-color: Palette.plate;
+        opacity: root.enabled ? 1 : 0.5;
+    }
+
+    Text {
+        y: root.track-top + root.track-height + 12px;
+        width: parent.width;
+        text: root.freq;
+        font-family: "Tektur";
+        font-size: 12px;
+        color: Palette.dim;
+        horizontal-alignment: center;
     }
 
     ta := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
+        mouse-cursor: ns-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.set-from(self.mouse-y);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-from(self.mouse-y);
+            }
+        }
+        double-clicked => {
+            root.changed(0);
         }
     }
-}
 
-component Swatch inherits Rectangle {
-    in property <color> c;
-    in property <bool> selected;
-    callback clicked;
-    width: 30px;
-    height: 30px;
-    border-radius: 15px;
-    background: root.c;
-    border-width: root.selected ? 3px : 0;
-    border-color: white;
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
+    function set-from(y: length) {
+        let v = 12 - (y - root.track-top) / root.track-height * 24;
+        // Half-decibel steps.
+        root.changed(Math.round(max(-12, min(12, v)) * 2) / 2);
     }
 }
 
@@ -609,45 +804,63 @@ export component AppWindow inherits Window {
     min-height: 660px;
     // Never fully transparent: Windows passes clicks on alpha-0 pixels
     // through to whatever is behind the window.
-    background: Theme.glass ? #0000000d : Palette.base;
+    background: Theme.glass ? #0000000d : Palette.bg;
+    default-font-family: "Onest";
     default-font-size: 14px;
 
-    // Device
-    in property <string> device-name: "ROG Theta 7.1";
-    in property <string> device-status: "Opening...";
-    in property <int> device-state: 0; // 0 opening/absent, 1 connected, 2 failed
+    // Devices and navigation
+    in property <[DeviceEntry]> devices;
+    in-out property <int> device: 0;
+    in-out property <int> section: 0; // 0 the selected device, 1 Settings
+    in-out property <int> tab: 0; // a value from the device's `tabs`
+    in-out property <bool> sidebar-open: true;
+
+    // Selected device's information
     in property <string> usb-id;
-    in property <string> backend;
+    in property <int> backend; // 0 demo, 1 RtsUapx, 2 none on this OS
     in property <int> led-count;
     in property <string> version;
 
     // Lighting data from Rust
-    in property <[ModeChip]> pc-modes;
-    in property <[ModeChip]> hw-modes;
+    in property <int> pc-count: 8;
+    in property <int> hw-count: 13;
     in property <[color]> swatches;
     in property <color> zone-l: #ff0000;
     in property <color> zone-r: #ff0000;
     in property <color> accent: Palette.rog;
     in property <float> hue;
-    in property <float> phase: -1; // animation phase 0..1, or -1
-    in property <string> mode-name: "Static";
-    in property <string> mode-hint;
-    in property <string> toast;
     in property <bool> win-maximized;
 
-    // State edited here, read by Rust on state-changed()
-    in-out property <int> page: 0;
+    // Lighting state edited here, read by Rust on state-changed()
     in-out property <int> mode: 0;
     in-out property <color> primary: #ff0000;
     in-out property <color> secondary: #0040ff;
-    in-out property <int> slot: 0; // 0 primary, 1 secondary
+    in-out property <int> slot: 0; // 0 colour 1, 1 colour 2
     in-out property <float> speed: 0.5;
     in-out property <float> brightness: 1.0;
     in-out property <bool> power: true;
     in-out property <bool> correction: true;
     in-out property <string> hex-text: "FF0000";
-    in-out property <bool> sidebar-open: true;
 
+    // Equalizer of the selected device
+    in property <[float]> eq-gains; // dB per band, -12..12
+    in property <[string]> eq-freqs;
+    in property <string> eq-curve; // path in a 1000 x 240 box
+    in-out property <bool> eq-on;
+    in property <int> eq-preset; // -1 custom
+    in property <float> eq-preamp; // dB, -12..0
+
+    // Settings
+    in-out property <int> language: 0; // 0 system, 1 English, 2 Ukrainian, 3 German
+
+    // Messages: kind picks the sentence, arg fills it in.
+    // 0 none, 1 bad hex, 2 saving, 3 saved, 4 settings not saved,
+    // 5 backdrop unavailable, 6 not connected, 7 not connected (needs admin),
+    // 8 connection lost
+    in property <int> toast-kind;
+    in property <string> toast-arg;
+
+    callback device-picked(int);
     callback state-changed();
     callback color-picked(color);
     callback hue-picked(float);
@@ -655,6 +868,11 @@ export component AppWindow inherits Window {
     callback save-default();
     callback correction-changed(bool);
     callback backdrop-changed(int);
+    callback language-changed(int);
+    callback eq-band-changed(int, float);
+    callback eq-preset-picked(int);
+    callback eq-toggled(bool);
+    callback eq-preamp-changed(float);
 
     // Window chrome (we draw our own title bar).
     callback drag-window();
@@ -663,672 +881,828 @@ export component AppWindow inherits Window {
     callback toggle-maximize();
     callback close-window();
 
-    property <int> pc-count: root.pc-modes.length;
+    property <DeviceEntry> dev: root.devices[root.device];
     property <bool> two-colors: root.mode == 3 || root.mode == 4 || root.mode == 7;
     property <bool> pc-driven: root.mode < root.pc-count;
     property <bool> animated: root.mode >= 1 && root.pc-driven;
     property <color> current: root.slot == 0 ? root.primary : root.secondary;
     property <bool> lit: root.power;
+    property <length> side-width: root.sidebar-open ? 248px : 72px;
 
-    // Background tinted with the lighting colour, like a player tinted
-    // with the album cover.
-    Rectangle {
-        background: Theme.glass
-            ? @linear-gradient(180deg, root.accent.with-alpha(0.16) 0%, root.accent.with-alpha(0.04) 40%, transparent 70%)
-            : @linear-gradient(180deg, root.accent.mix(Palette.base, 0.24) 0%, root.accent.mix(Palette.base, 0.07) 34%, Palette.base 62%);
+    pure function toast-text() -> string {
+        if root.toast-kind == 1 {
+            return @tr("\"{}\" is not a colour. Use six hex digits, like FF0000.", root.toast-arg);
+        }
+        if root.toast-kind == 2 {
+            return @tr("Saving #{} in the headset...", root.toast-arg);
+        }
+        if root.toast-kind == 3 {
+            return @tr("Saved. The headset now starts with this colour.");
+        }
+        if root.toast-kind == 4 {
+            return @tr("Settings were not saved: {}", root.toast-arg);
+        }
+        if root.toast-kind == 5 {
+            return @tr("This window background isn't available here: {}", root.toast-arg);
+        }
+        if root.toast-kind == 6 {
+            return root.toast-arg;
+        }
+        if root.toast-kind == 7 {
+            return @tr("{}. Start Armorium as Administrator.", root.toast-arg);
+        }
+        if root.toast-kind == 8 {
+            return @tr("Connection lost: {}", root.toast-arg);
+        }
+        return "";
     }
 
-    VerticalLayout {
-        HorizontalLayout {
-            vertical-stretch: 1;
+    pure function backend-label() -> string {
+        return [
+            @tr("Demo, nothing is sent"),
+            @tr("RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"),
+            @tr("None on this system yet")
+        ][root.backend];
+    }
 
-            // ------------------------------------------------------ sidebar
+    // ------------------------------------------------- window glow
+    // The window glows with the headset: the left half in the left cup's
+    // colour, the right half in the right cup's.
+    Rectangle {
+        background: Theme.glass ? #1B1D2240 : Palette.bg;
+    }
+
+    for z[i] in [root.zone-l, root.zone-r]: Rectangle {
+        property <length> centre-x: root.side-width + (root.width - root.side-width) * (i == 0 ? 0.24 : 0.62);
+        x: self.centre-x - self.width / 2;
+        y: root.height * 0.42 - self.height / 2;
+        width: max(root.width, root.height) * 0.95;
+        height: self.width;
+        background: @radial-gradient(circle, z.with-alpha(root.lit ? 0.17 : 0) 0%, z.with-alpha(root.lit ? 0.05 : 0) 40%, z.with-alpha(0) 68%);
+    }
+
+    HorizontalLayout {
+        // ------------------------------------------------------ sidebar
+        Rectangle {
+            width: root.side-width;
+            background: Theme.side;
+            animate width { duration: 140ms; }
+
             Rectangle {
-                width: root.sidebar-open ? 236px : 70px;
-                background: Theme.glass ? #0a090b8c : Palette.side.with-alpha(0.72);
-                animate width { duration: 140ms; }
-
-                VerticalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    padding-bottom: 12px;
-                    spacing: 4px;
-
-                    // Logo row, also a handle to drag the window.
-                    Rectangle {
-                        height: 56px;
-                        TouchArea {
-                            pointer-event(ev) => {
-                                if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
-                                    root.drag-window();
-                                }
-                            }
-                        }
-
-                        HorizontalLayout {
-                            spacing: 12px;
-                            padding-left: 4px;
-                            IconButton {
-                                y: (parent.height - self.height) / 2;
-                                icon: Icons.menu;
-                                clicked => {
-                                    root.sidebar-open = !root.sidebar-open;
-                                }
-                            }
-
-                            if root.sidebar-open: HorizontalLayout {
-                                spacing: 9px;
-                                Rectangle {
-                                    y: (parent.height - self.height) / 2;
-                                    width: 28px;
-                                    height: 28px;
-                                    border-radius: 14px;
-                                    background: Palette.rog;
-                                    Path {
-                                        width: 18px;
-                                        height: 18px;
-                                        viewbox-width: 100;
-                                        viewbox-height: 100;
-                                        commands: Icons.emblem;
-                                        stroke: white;
-                                        stroke-width: 2.2px;
-                                        stroke-line-cap: round;
-                                        fill: transparent;
-                                    }
-                                }
-
-                                Text {
-                                    text: "Armorium";
-                                    color: Palette.text;
-                                    font-size: 19px;
-                                    font-weight: 800;
-                                    letter-spacing: -0.3px;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                    }
-
-                    NavItem {
-                        label: "Lighting";
-                        icon: Icons.lighting;
-                        expanded: root.sidebar-open;
-                        selected: root.page == 0;
-                        clicked => {
-                            root.page = 0;
-                        }
-                    }
-
-                    NavItem {
-                        label: "Equalizer";
-                        icon: Icons.equalizer;
-                        expanded: root.sidebar-open;
-                        selected: root.page == 1;
-                        clicked => {
-                            root.page = 1;
-                        }
-                    }
-
-                    NavItem {
-                        label: "Device";
-                        icon: Icons.device;
-                        expanded: root.sidebar-open;
-                        selected: root.page == 2;
-                        clicked => {
-                            root.page = 2;
-                        }
-                    }
-
-                    Rectangle {
-                        height: 17px;
-                        Rectangle {
-                            x: 8px;
-                            width: parent.width - 16px;
-                            height: 1px;
-                            background: Palette.line;
-                        }
-                    }
-
-                    if root.sidebar-open: HorizontalLayout {
-                        padding-left: 10px;
-                        Caption {
-                            text: "DEVICES";
-                            height: 26px;
-                            vertical-alignment: center;
-                        }
-                    }
-
-                    // Devices, shown like playlists: a live thumbnail and a status line.
-                    Rectangle {
-                        height: 56px;
-                        border-radius: 10px;
-                        background: dev-ta.has-hover ? Palette.hover : transparent;
-                        HorizontalLayout {
-                            padding: 6px;
-                            spacing: 12px;
-                            Rectangle {
-                                width: 44px;
-                                border-radius: 6px;
-                                clip: true;
-                                background: #0c0b0d;
-                                HorizontalLayout {
-                                    Rectangle {
-                                        background: @radial-gradient(circle, (root.lit ? root.zone-l : #000000).with-alpha(0.9) 0%, #0c0b0d 95%);
-                                    }
-
-                                    Rectangle {
-                                        background: @radial-gradient(circle, (root.lit ? root.zone-r : #000000).with-alpha(0.9) 0%, #0c0b0d 95%);
-                                    }
-                                }
-
-                                Icon {
-                                    width: 22px;
-                                    height: 22px;
-                                    commands: Icons.device;
-                                    tint: #ffffffd0;
-                                }
-                            }
-
-                            if root.sidebar-open: VerticalLayout {
-                                alignment: center;
-                                spacing: 2px;
-                                Text {
-                                    text: root.device-name;
-                                    color: Palette.text;
-                                    font-weight: 600;
-                                    overflow: elide;
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 6px;
-                                    Rectangle {
-                                        y: (parent.height - self.height) / 2;
-                                        width: 7px;
-                                        height: 7px;
-                                        border-radius: 3.5px;
-                                        background: root.device-state == 1 ? Palette.ok : root.device-state == 2 ? Palette.rog : Palette.faint;
-                                    }
-
-                                    Text {
-                                        text: root.device-status;
-                                        color: Palette.dim;
-                                        font-size: 12px;
-                                        overflow: elide;
-                                        horizontal-stretch: 1;
-                                    }
-                                }
-                            }
-                        }
-
-                        dev-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.page = 2;
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        vertical-stretch: 1;
-                    }
-
-                    NavItem {
-                        label: "Settings";
-                        icon: Icons.settings;
-                        expanded: root.sidebar-open;
-                        selected: root.page == 3;
-                        clicked => {
-                            root.page = 3;
-                        }
-                    }
-                }
+                x: parent.width - 1px;
+                width: 1px;
+                background: Palette.edge.with-alpha(0.6);
             }
 
-            // ------------------------------------------------------ content
             VerticalLayout {
-                horizontal-stretch: 1;
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 14px;
+                spacing: 6px;
 
-                // Title bar: drag to move, double-click to maximise.
+                // Logo row, also a handle to drag the window.
                 Rectangle {
-                    height: 44px;
+                    height: 60px;
                     TouchArea {
                         pointer-event(ev) => {
                             if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
                                 root.drag-window();
                             }
                         }
-                        double-clicked => {
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        IconButton {
+                            y: (parent.height - self.height) / 2;
+                            icon: Icons.menu;
+                            clicked => {
+                                root.sidebar-open = !root.sidebar-open;
+                            }
+                        }
+
+                        if root.sidebar-open: HorizontalLayout {
+                            spacing: 9px;
+                            Path {
+                                y: (parent.height - self.height) / 2;
+                                width: 22px;
+                                height: 22px;
+                                viewbox-width: 100;
+                                viewbox-height: 100;
+                                commands: Icons.emblem;
+                                stroke: root.accent;
+                                stroke-width: 2px;
+                                stroke-line-cap: round;
+                                fill: transparent;
+                            }
+
+                            Text {
+                                text: "Armorium";
+                                font-family: "Tektur";
+                                font-size: 19px;
+                                font-weight: 700;
+                                color: Palette.text;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                if root.sidebar-open: HorizontalLayout {
+                    padding-left: 6px;
+                    Text {
+                    text: @tr("Devices");
+                    color: Palette.dim;
+                    font-size: 12.5px;
+                    height: 28px;
+                    vertical-alignment: center;
+                    }
+                }
+
+                // One card per device: a live thumbnail and its status.
+                for d[i] in root.devices: Rectangle {
+                    property <bool> picked: root.section == 0 && root.device == i;
+                    height: 58px;
+                    border-radius: 6px;
+                    background: self.picked ? Theme.plate : dev-ta.has-hover ? Palette.hover : transparent;
+                    border-width: self.picked ? 1px : 0;
+                    border-color: Palette.edge;
+
+                    Rectangle {
+                        x: 0;
+                        y: 12px;
+                        width: 3px;
+                        height: parent.height - 24px;
+                        border-radius: 1.5px;
+                        background: parent.picked ? root.accent : transparent;
+                    }
+
+                    HorizontalLayout {
+                        padding: root.sidebar-open ? 8px : 4px;
+                        padding-left: root.sidebar-open ? 10px : 3px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 42px;
+                            border-radius: 5px;
+                            clip: true;
+                            background: Palette.well;
+                            HorizontalLayout {
+                                Rectangle {
+                                    background: @radial-gradient(circle, (root.lit ? root.zone-l : #000000).with-alpha(0.85) 0%, #15171B00 90%);
+                                }
+
+                                Rectangle {
+                                    background: @radial-gradient(circle, (root.lit ? root.zone-r : #000000).with-alpha(0.85) 0%, #15171B00 90%);
+                                }
+                            }
+
+                            Icon {
+                                width: 22px;
+                                height: 22px;
+                                commands: Icons.headset;
+                                tint: #ffffffd8;
+                            }
+                        }
+
+                        if root.sidebar-open: VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Text {
+                                text: d.name;
+                                font-family: "Tektur";
+                                font-weight: 600;
+                                color: Palette.text;
+                                overflow: elide;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 7px;
+                                Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 7px;
+                                    height: 7px;
+                                    border-radius: 3.5px;
+                                    background: Names.state-color(d.state);
+                                }
+
+                                Text {
+                                    text: Names.state-label(d.state);
+                                    color: Palette.dim;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+
+                    dev-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.section = 0;
+                            root.device-picked(i);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                // Settings: global, not tied to a device.
+                Rectangle {
+                    height: 44px;
+                    border-radius: 6px;
+                    background: root.section == 1 ? Theme.plate : set-ta.has-hover ? Palette.hover : transparent;
+                    border-width: root.section == 1 ? 1px : 0;
+                    border-color: Palette.edge;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        spacing: 16px;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            commands: Icons.settings;
+                            tint: root.section == 1 ? Palette.text : Palette.dim;
+                        }
+
+                        if root.sidebar-open: Text {
+                            text: @tr("Settings");
+                            color: root.section == 1 ? Palette.text : Palette.dim;
+                            font-weight: root.section == 1 ? 600 : 500;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    set-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.section = 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------ content
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            // Title bar: drag to move, double-click to maximise.
+            Rectangle {
+                height: 38px;
+                TouchArea {
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                            root.drag-window();
+                        }
+                    }
+                    double-clicked => {
+                        root.toggle-maximize();
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    WinButton {
+                        icon: Icons.minimize;
+                        clicked => {
+                            root.minimize();
+                        }
+                    }
+
+                    WinButton {
+                        icon: root.win-maximized ? Icons.restore : Icons.maximize;
+                        clicked => {
                             root.toggle-maximize();
                         }
                     }
 
-                    HorizontalLayout {
+                    WinButton {
+                        icon: Icons.close;
+                        danger: true;
+                        clicked => {
+                            root.close-window();
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------ device header
+            if root.section == 0: VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: 32px;
+                padding-right: 32px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            text: root.dev.name;
+                            font-family: "Tektur";
+                            font-size: 30px;
+                            font-weight: 700;
+                            color: Palette.text;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: Names.state-color(root.dev.state);
+                            }
+
+                            Text {
+                                text: Names.state-label(root.dev.state);
+                                color: Palette.dim;
+                                font-size: 13px;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+
+                    if root.tab == 0: HorizontalLayout {
+                        spacing: 12px;
                         alignment: end;
-                        WinButton {
-                            icon: Icons.minimize;
-                            clicked => {
-                                root.minimize();
-                            }
+                        Text {
+                            text: @tr("Lighting");
+                            color: root.power ? Palette.text : Palette.dim;
+                            vertical-alignment: center;
                         }
 
-                        WinButton {
-                            icon: root.win-maximized ? Icons.restore : Icons.maximize;
-                            clicked => {
-                                root.toggle-maximize();
-                            }
-                        }
-
-                        WinButton {
-                            icon: Icons.close;
-                            danger: true;
-                            clicked => {
-                                root.close-window();
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                on <=> root.power;
+                                accent: root.accent;
+                                toggled(on) => {
+                                    root.state-changed();
+                                }
                             }
                         }
                     }
                 }
 
-                // -------------------------------------------- Lighting page
-                if root.page == 0: sv := ScrollView {
-                    vertical-stretch: 1;
-                    content-width: self.visible-width;
-                    content-height: lighting.preferred-height;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    for t in root.dev.tabs: Tab {
+                        label: Names.tab-label(t);
+                        selected: root.tab == t;
+                        accent: root.accent;
+                        clicked => {
+                            root.tab = t;
+                        }
+                    }
+                }
 
-                    lighting := VerticalLayout {
-                        width: sv.visible-width;
-                        padding-left: 28px;
-                        padding-right: 28px;
-                        padding-top: 0px;
-                        padding-bottom: 28px;
-                        spacing: 20px;
+                Rule { }
+            }
 
-                        // Page title and the power switch.
-                        HorizontalLayout {
-                            VerticalLayout {
-                                spacing: 2px;
-                                Text {
-                                    text: "Lighting";
-                                    color: Palette.text;
-                                    font-size: 34px;
-                                    font-weight: 800;
-                                    letter-spacing: -0.6px;
-                                }
+            // -------------------------------------------- Lighting tab
+            if root.section == 0 && root.tab == 0: sv := ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: lighting.preferred-height;
 
-                                Text {
-                                    text: root.device-name;
-                                    color: Palette.dim;
-                                    font-size: 13px;
-                                }
+                lighting := HorizontalLayout {
+                    width: sv.visible-width;
+                    padding: 32px;
+                    padding-top: 18px;
+                    spacing: 24px;
+
+                    // Left: the live headset, then the effects.
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 8px;
+                        alignment: start;
+
+                        preview := Rectangle {
+                            height: 290px;
+                            HeadsetArt {
+                                width: 262px;
+                                height: 262px;
+                                x: (parent.width - self.width) / 2;
+                                y: 0;
+                                glow-l: root.zone-l;
+                                glow-r: root.zone-r;
+                                lit: root.lit;
                             }
 
-                            Rectangle {
-                                horizontal-stretch: 1;
-                            }
-
-                            HorizontalLayout {
-                                spacing: 12px;
-                                alignment: center;
-                                Text {
-                                    text: root.power ? "ON" : "OFF";
-                                    color: root.power ? Palette.text : Palette.dim;
-                                    font-weight: 700;
-                                    letter-spacing: 1.5px;
-                                    vertical-alignment: center;
-                                }
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Toggle {
-                                        on <=> root.power;
-                                        accent: root.accent;
-                                        toggled(on) => {
-                                            root.state-changed();
-                                        }
-                                    }
-                                }
+                            Text {
+                                y: parent.height - 26px;
+                                width: parent.width;
+                                text: root.lit ? Names.mode-label(root.mode) : @tr("Lighting off");
+                                font-family: "Tektur";
+                                font-size: 16px;
+                                font-weight: 600;
+                                color: root.lit ? Palette.text : Palette.dim;
+                                horizontal-alignment: center;
                             }
                         }
 
-                        HorizontalLayout {
-                            spacing: 20px;
+                        Plate {
+                            heading: @tr("Effect");
+                            accent: root.accent;
 
-                            // Left column: live preview and effects.
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                spacing: 20px;
-                                alignment: start;
+                            Text {
+                                text: @tr("From the PC");
+                                color: Palette.dim;
+                                font-size: 12.5px;
+                            }
 
-                                GlassCard {
-                                    title: "LIVE PREVIEW";
-                                    preview := Rectangle {
-                                        height: 270px;
-                                        border-radius: 10px;
-                                        background: @radial-gradient(circle, root.accent.with-alpha(root.lit ? 0.14 : 0.0) 0%, transparent 70%);
-                                        property <length> art: 262px;
-                                        HeadsetArt {
-                                            width: preview.art;
-                                            height: preview.art;
-                                            x: (parent.width - self.width) / 2;
-                                            y: 0;
-                                            glow-l: root.zone-l;
-                                            glow-r: root.zone-r;
-                                            lit: root.lit;
-                                        }
-
-                                        // The mode now showing, top right.
-                                        Rectangle {
-                                            x: parent.width - self.width;
-                                            y: 0;
-                                            width: mode-label.preferred-width + 24px;
-                                            height: 28px;
-                                            border-radius: 14px;
-                                            background: #00000059;
-                                            mode-label := Text {
-                                                text: root.lit ? root.mode-name : "Off";
-                                                color: Palette.text;
-                                                font-size: 12px;
-                                                font-weight: 600;
-                                                horizontal-alignment: center;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-                                    }
-                                }
-
-                                GlassCard {
-                                    title: "EFFECT";
-                                    pc := Rectangle {
-                                        property <int> cols: self.width > 700px ? 8 : 4;
-                                        property <length> gap: 8px;
-                                        property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
-                                        height: Math.ceil(root.pc-modes.length / self.cols) * (34px + self.gap) - self.gap;
-                                        for m[i] in root.pc-modes: Chip {
-                                            x: Math.mod(i, pc.cols) * (pc.chip-w + pc.gap);
-                                            y: Math.floor(i / pc.cols) * (34px + pc.gap);
-                                            width: pc.chip-w;
-                                            label: m.label;
-                                            accent: root.accent;
-                                            selected: root.mode == m.index;
-                                            clicked => {
-                                                root.mode = m.index;
-                                                root.state-changed();
-                                            }
-                                        }
-                                    }
-
-                                    Caption {
-                                        text: "HEADSET EFFECTS";
-                                    }
-
-                                    hw := Rectangle {
-                                        property <int> cols: self.width > 560px ? 7 : 5;
-                                        property <length> gap: 8px;
-                                        property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
-                                        height: Math.ceil(root.hw-modes.length / self.cols) * (34px + self.gap) - self.gap;
-                                        for m[i] in root.hw-modes: Chip {
-                                            x: Math.mod(i, hw.cols) * (hw.chip-w + hw.gap);
-                                            y: Math.floor(i / hw.cols) * (34px + hw.gap);
-                                            width: hw.chip-w;
-                                            label: m.label;
-                                            accent: root.accent;
-                                            selected: root.mode == m.index;
-                                            clicked => {
-                                                root.mode = m.index;
-                                                root.state-changed();
-                                            }
-                                        }
-                                    }
-
-                                    Text {
-                                        text: root.mode-hint;
-                                        color: Palette.dim;
-                                        font-size: 12px;
-                                        wrap: word-wrap;
+                            pc := Rectangle {
+                                property <int> cols: self.width > 640px ? 8 : 4;
+                                property <length> gap: 8px;
+                                property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                                height: Math.ceil(root.pc-count / self.cols) * (34px + self.gap) - self.gap;
+                                for i in root.pc-count: Chip {
+                                    x: Math.mod(i, pc.cols) * (pc.chip-w + pc.gap);
+                                    y: Math.floor(i / pc.cols) * (34px + pc.gap);
+                                    width: pc.chip-w;
+                                    label: Names.mode-label(i);
+                                    accent: root.accent;
+                                    selected: root.mode == i;
+                                    clicked => {
+                                        root.mode = i;
+                                        root.state-changed();
                                     }
                                 }
                             }
 
-                            // Right column: colour and motion.
+                            Text {
+                                text: @tr("Built into the headset");
+                                color: Palette.dim;
+                                font-size: 12.5px;
+                            }
+
+                            hw := Rectangle {
+                                property <int> cols: self.width > 470px ? 13 : 7;
+                                property <length> gap: 6px;
+                                property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                                height: Math.ceil(root.hw-count / self.cols) * (34px + self.gap) - self.gap;
+                                for i in root.hw-count: Chip {
+                                    x: Math.mod(i, hw.cols) * (hw.chip-w + hw.gap);
+                                    y: Math.floor(i / hw.cols) * (34px + hw.gap);
+                                    width: hw.chip-w;
+                                    numeric: true;
+                                    label: i + 2;
+                                    accent: root.accent;
+                                    selected: root.mode == root.pc-count + i;
+                                    clicked => {
+                                        root.mode = root.pc-count + i;
+                                        root.state-changed();
+                                    }
+                                }
+                            }
+
+                            Note {
+                                text: Names.mode-hint(root.mode);
+                            }
+                        }
+                    }
+
+                    // Right: one plate for colour and motion.
+                    VerticalLayout {
+                        width: 344px;
+                        alignment: start;
+                        Plate {
+                            accent: root.accent;
+
+                            Heading {
+                                text: @tr("Colour");
+                                opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
+                            }
+
                             VerticalLayout {
-                                width: 364px;
-                                spacing: 20px;
-                                alignment: start;
+                                spacing: 14px;
+                                opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
 
-                                GlassCard {
-                                    title: "COLOUR";
-                                    opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
-
-                                    if root.two-colors: HorizontalLayout {
-                                        spacing: 8px;
-                                        for c[i] in [root.primary, root.secondary]: Rectangle {
-                                            height: 40px;
-                                            border-radius: 20px;
-                                            background: root.slot == i ? #ffffff1f : #ffffff0a;
-                                            border-width: 1px;
-                                            border-color: root.slot == i ? root.accent.with-alpha(0.85) : transparent;
-                                            HorizontalLayout {
-                                                padding: 7px;
-                                                padding-right: 14px;
-                                                spacing: 10px;
-                                                Rectangle {
-                                                    width: 26px;
-                                                    border-radius: 13px;
-                                                    background: c;
-                                                }
-
-                                                Text {
-                                                    text: i == 0 ? "Colour 1" : "Colour 2";
-                                                    color: root.slot == i ? Palette.text : Palette.dim;
-                                                    font-weight: 600;
-                                                    vertical-alignment: center;
-                                                }
-                                            }
-
-                                            TouchArea {
-                                                mouse-cursor: pointer;
-                                                clicked => {
-                                                    root.slot = i;
-                                                    root.state-changed();
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        alignment: space-between;
-                                        for c in root.swatches: Swatch {
-                                            c: c;
-                                            selected: c == root.current;
-                                            clicked => {
-                                                root.color-picked(c);
-                                            }
-                                        }
-                                    }
-
-                                    HueBar {
-                                        hue: root.hue;
-                                        picked(h) => {
-                                            root.hue-picked(h);
-                                        }
-                                    }
-
-                                    Rectangle {
+                                if root.two-colors: HorizontalLayout {
+                                    spacing: 8px;
+                                    for c[i] in [root.primary, root.secondary]: Rectangle {
                                         height: 38px;
-                                        border-radius: 19px;
-                                        background: #ffffff0d;
+                                        border-radius: 6px;
+                                        background: root.slot == i ? #ffffff12 : #ffffff06;
                                         border-width: 1px;
-                                        border-color: hex-input.has-focus ? root.accent.with-alpha(0.85) : Palette.line;
+                                        border-color: root.slot == i ? root.accent.with-alpha(0.9) : #ffffff0f;
                                         HorizontalLayout {
-                                            padding-left: 7px;
-                                            padding-right: 14px;
-                                            spacing: 8px;
+                                            padding: 7px;
+                                            spacing: 10px;
                                             Rectangle {
-                                                y: 6px;
-                                                width: 26px;
-                                                height: 26px;
-                                                border-radius: 13px;
-                                                background: root.current;
+                                                width: 24px;
+                                                border-radius: 4px;
+                                                background: c;
                                             }
 
                                             Text {
-                                                text: "#";
-                                                color: Palette.dim;
+                                                text: i == 0 ? @tr("Colour 1") : @tr("Colour 2");
+                                                color: root.slot == i ? Palette.text : Palette.dim;
+                                                font-weight: 600;
                                                 vertical-alignment: center;
                                             }
+                                        }
 
-                                            hex-input := TextInput {
-                                                text <=> root.hex-text;
-                                                color: Palette.text;
-                                                font-size: 14px;
-                                                single-line: true;
-                                                horizontal-alignment: TextHorizontalAlignment.left;
-                                                vertical-alignment: center;
-                                                accepted => {
-                                                    root.hex-entered(self.text);
-                                                }
+                                        TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.slot = i;
+                                                root.state-changed();
                                             }
                                         }
                                     }
                                 }
 
-                                GlassCard {
-                                    title: "MOTION";
-                                    HorizontalLayout {
-                                        Text {
-                                            text: "Speed";
-                                            color: root.animated ? Palette.text : Palette.faint;
-                                        }
-
-                                        Rectangle {
-                                            horizontal-stretch: 1;
-                                        }
-
-                                        Text {
-                                            text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
-                                            color: Palette.dim;
-                                        }
-                                    }
-
-                                    ValueSlider {
-                                        enabled: root.animated;
-                                        value <=> root.speed;
-                                        changed => {
-                                            root.state-changed();
-                                        }
-                                    }
-
-                                    HorizontalLayout {
-                                        Text {
-                                            text: "Brightness";
-                                            color: root.pc-driven ? Palette.text : Palette.faint;
-                                        }
-
-                                        Rectangle {
-                                            horizontal-stretch: 1;
-                                        }
-
-                                        Text {
-                                            text: Math.round(root.brightness * 100) + "%";
-                                            color: Palette.dim;
-                                        }
-                                    }
-
-                                    ValueSlider {
-                                        enabled: root.pc-driven;
-                                        value <=> root.brightness;
-                                        changed => {
-                                            root.state-changed();
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    for c in root.swatches: Swatch {
+                                        c: c;
+                                        selected: c == root.current;
+                                        clicked => {
+                                            root.color-picked(c);
                                         }
                                     }
                                 }
 
-                                PillButton {
-                                    label: "Save as startup colour";
-                                    enabled: root.mode == 0 && root.power;
-                                    clicked => {
-                                        root.save-default();
+                                HueBar {
+                                    hue: root.hue;
+                                    picked(h) => {
+                                        root.hue-picked(h);
                                     }
+                                }
+
+                                Rectangle {
+                                    height: 38px;
+                                    border-radius: 6px;
+                                    background: Theme.well;
+                                    border-width: 1px;
+                                    border-color: hex-input.has-focus ? root.accent.with-alpha(0.9) : Palette.edge;
+                                    HorizontalLayout {
+                                        padding-left: 7px;
+                                        padding-right: 12px;
+                                        spacing: 9px;
+                                        Rectangle {
+                                            y: 7px;
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 4px;
+                                            background: root.current;
+                                        }
+
+                                        Text {
+                                            horizontal-stretch: 0;
+                                            text: "#";
+                                            color: Palette.faint;
+                                            font-family: "Tektur";
+                                            vertical-alignment: center;
+                                        }
+
+                                        hex-input := TextInput {
+                                            text <=> root.hex-text;
+                                            color: Palette.text;
+                                            font-family: "Tektur";
+                                            font-size: 14px;
+                                            single-line: true;
+                                            horizontal-stretch: 1;
+                                            horizontal-alignment: left;
+                                            vertical-alignment: center;
+                                            accepted => {
+                                                root.hex-entered(self.text);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rule { }
+
+                            Heading {
+                                text: @tr("Motion");
+                            }
+
+                            HorizontalLayout {
+                                Text {
+                                    text: @tr("Speed");
+                                    color: root.animated ? Palette.text : Palette.faint;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
                                 }
 
                                 Text {
-                                    text: root.toast;
+                                    text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
+                                    font-family: "Tektur";
                                     color: Palette.dim;
-                                    font-size: 12px;
-                                    wrap: word-wrap;
                                 }
                             }
+
+                            ValueSlider {
+                                enabled: root.animated;
+                                accent: root.accent;
+                                value <=> root.speed;
+                                changed => {
+                                    root.state-changed();
+                                }
+                            }
+
+                            HorizontalLayout {
+                                Text {
+                                    text: @tr("Brightness");
+                                    color: root.pc-driven ? Palette.text : Palette.faint;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+
+                                Text {
+                                    text: Math.round(root.brightness * 100) + " %";
+                                    color: Palette.dim;
+                                }
+                            }
+
+                            ValueSlider {
+                                enabled: root.pc-driven;
+                                accent: root.accent;
+                                value <=> root.brightness;
+                                changed => {
+                                    root.state-changed();
+                                }
+                            }
+
+                            Rule { }
+
+                            ActionButton {
+                                label: @tr("Save as startup colour");
+                                enabled: root.mode == 0 && root.power;
+                                clicked => {
+                                    root.save-default();
+                                }
+                            }
+
+                            Note {
+                                text: @tr("Stored in the headset, so it lights up in this colour even without Armorium.");
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------- Equalizer tab
+            if root.section == 0 && root.tab == 1: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 32px;
+                padding-top: 18px;
+                spacing: 18px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    for p[i] in [@tr("Flat"), @tr("Bass boost"), @tr("Voice"), @tr("Treble"), @tr("Footsteps")]: Chip {
+                        width: 116px;
+                        label: p;
+                        accent: root.accent;
+                        selected: root.eq-preset == i;
+                        clicked => {
+                            root.eq-preset-picked(i);
+                        }
+                    }
+                    if root.eq-preset < 0: Chip {
+                        width: 96px;
+                        label: @tr("Custom");
+                        accent: root.accent;
+                        selected: true;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Text {
+                        text: @tr("Equalizer");
+                        color: root.eq-on ? Palette.text : Palette.dim;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            on <=> root.eq-on;
+                            accent: root.accent;
+                            toggled(on) => {
+                                root.eq-toggled(on);
+                            }
                         }
                     }
                 }
 
-                // ------------------------------------------- Equalizer page
-                if root.page == 1: VerticalLayout {
-                    vertical-stretch: 1;
-                    padding: 36px;
-                    padding-top: 4px;
-                    spacing: 16px;
-                    Text {
-                        text: "Equalizer";
-                        color: Palette.text;
-                        font-size: 52px;
-                        font-weight: 800;
-                        letter-spacing: -1px;
-                    }
+                Plate {
+                    accent: root.accent;
+                    pad: 24px;
+                    graph := Rectangle {
+                        height: 300px;
+                        property <length> top: 34px;
+                        property <length> track: 220px;
+                        property <length> band-w: self.width / root.eq-gains.length;
 
-                    Text {
-                        text: "Coming next. The Theta has no equaliser of its own, so Armorium will drive Equalizer APO on Windows (the audio is processed by the system, not the headset).";
-                        color: Palette.dim;
-                        wrap: word-wrap;
-                    }
+                        // Grid: +12, +6, 0, -6, -12 dB
+                        for g in [12, 6, 0, -6, -12]: Rectangle {
+                            y: graph.top + (12 - g) / 24 * graph.track;
+                            height: 1px;
+                            background: g == 0 ? #ffffff24 : #ffffff0a;
+                        }
+                        // The response, drawn by Rust as a smooth curve.
+                        Path {
+                            x: 0;
+                            y: graph.top;
+                            width: parent.width;
+                            height: graph.track;
+                            viewbox-width: 1000;
+                            viewbox-height: 240;
+                            commands: root.eq-curve;
+                            stroke: (root.eq-on ? root.accent : Palette.faint).with-alpha(0.9);
+                            stroke-width: 2px;
+                            fill: transparent;
+                        }
 
-                    HorizontalLayout {
-                        height: 200px;
-                        spacing: 16px;
-                        alignment: start;
-                        for level in [0.55, 0.62, 0.58, 0.5, 0.45, 0.5, 0.56, 0.64, 0.6, 0.52]: VerticalLayout {
-                            width: 30px;
-                            alignment: end;
-                            Rectangle {
-                                height: level * 200px;
-                                border-radius: 6px;
-                                background: @linear-gradient(180deg, root.accent.with-alpha(0.55) 0%, root.accent.with-alpha(0.05) 100%);
+                        for db[i] in root.eq-gains: EqBand {
+                            x: i * graph.band-w;
+                            width: graph.band-w;
+                            height: graph.height;
+                            track-top: graph.top;
+                            track-height: graph.track;
+                            db: db;
+                            freq: root.eq-freqs[i];
+                            enabled: root.eq-on;
+                            accent: root.accent;
+                            changed(v) => {
+                                root.eq-band-changed(i, v);
                             }
                         }
                     }
 
-                    Rectangle {
-                        vertical-stretch: 1;
+                    Rule { }
+
+                    HorizontalLayout {
+                        spacing: 18px;
+                        Text {
+                            text: @tr("Preamp");
+                            vertical-alignment: center;
+                        }
+
+                        ValueSlider {
+                            width: 260px;
+                            y: (parent.height - self.height) / 2;
+                            accent: root.accent;
+                            enabled: root.eq-on;
+                            value: (root.eq-preamp + 12) / 12;
+                            changed(v) => {
+                                root.eq-preamp-changed(Math.round((v * 12 - 12) * 2) / 2);
+                            }
+                        }
+
+                        Text {
+                            text: Math.round(root.eq-preamp * 10) / 10 + " dB";
+                            font-family: "Tektur";
+                            color: Palette.dim;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            horizontal-stretch: 1;
+                        }
+                    }
+
+                    Note {
+                        text: @tr("This equalizer belongs to {} only. It isn't applied to the sound yet: the next version passes it to Equalizer APO for this device. Lower the preamp when you boost bands, so loud parts don't clip.", root.dev.name);
                     }
                 }
 
-                // ---------------------------------------------- Device page
-                if root.page == 2: VerticalLayout {
+                Rectangle {
                     vertical-stretch: 1;
-                    padding: 36px;
-                    padding-top: 4px;
-                    spacing: 14px;
-                    Text {
-                        text: root.device-name;
-                        color: Palette.text;
-                        font-size: 52px;
-                        font-weight: 800;
-                        letter-spacing: -1px;
-                    }
+                }
+            }
 
-                    Rectangle {
-                        height: 6px;
-                    }
-
+            // ---------------------------------------------- Device tab
+            if root.section == 0 && root.tab == 2: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 32px;
+                padding-top: 18px;
+                Plate {
+                    heading: @tr("About this device");
+                    accent: root.accent;
                     for row in [
-                        { k: "USB ID", v: root.usb-id },
-                        { k: "Status", v: root.device-status },
-                        { k: "Back end", v: root.backend },
-                        { k: "Lighting", v: root.led-count + " LEDs in 2 zones (left and right ear cup)" },
+                        { k: @tr("Status"), v: Names.state-label(root.dev.state) },
+                        { k: @tr("USB ID"), v: root.usb-id },
+                        { k: @tr("Connection"), v: root.backend-label() },
+                        { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
+                        { k: @tr("Equalizer"), v: @tr("On the PC, through Equalizer APO (the headset has none of its own)") },
                     ]: HorizontalLayout {
                         spacing: 16px;
                         Text {
-                            width: 130px;
+                            width: 150px;
                             text: row.k;
                             color: Palette.dim;
                         }
@@ -1340,127 +1714,133 @@ export component AppWindow inherits Window {
                             horizontal-stretch: 1;
                         }
                     }
-                    Rectangle {
-                        vertical-stretch: 1;
-                    }
                 }
 
-                // -------------------------------------------- Settings page
-                if root.page == 3: VerticalLayout {
+                Rectangle {
                     vertical-stretch: 1;
-                    padding: 36px;
+                }
+            }
+
+            // -------------------------------------------- Settings
+            if root.section == 1: ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: 32px;
                     padding-top: 4px;
                     spacing: 18px;
+                    alignment: start;
+
                     Text {
-                        text: "Settings";
+                        text: @tr("Settings");
+                        font-family: "Tektur";
+                        font-size: 30px;
+                        font-weight: 700;
                         color: Palette.text;
-                        font-size: 52px;
-                        font-weight: 800;
-                        letter-spacing: -1px;
                     }
 
-                    SectionTitle {
-                        text: "Lighting";
-                        font-size: 20px;
-                    }
-
-                    HorizontalLayout {
-                        spacing: 16px;
-                        VerticalLayout {
-                            spacing: 4px;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: "Colour correction";
-                                color: Palette.text;
-                                font-weight: 600;
-                            }
-
-                            Text {
-                                text: "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS.";
-                                color: Palette.dim;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-                            Toggle {
-                                on <=> root.correction;
+                    Plate {
+                        heading: @tr("Language");
+                        accent: root.accent;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            // Language names stay in their own language.
+                            for l[i] in [@tr("Same as Windows"), "English", "Українська", "Deutsch"]: Chip {
+                                width: 140px;
+                                label: l;
                                 accent: root.accent;
-                                toggled(on) => {
-                                    root.correction-changed(on);
+                                selected: root.language == i;
+                                clicked => {
+                                    root.language = i;
+                                    root.language-changed(i);
                                 }
                             }
                         }
                     }
 
-                    SectionTitle {
-                        text: "Appearance";
-                        font-size: 20px;
+                    Plate {
+                        heading: @tr("Lighting");
+                        accent: root.accent;
+                        SettingRow {
+                            title: @tr("Colour correction");
+                            note: @tr("Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.correction;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.correction-changed(on);
+                                    }
+                                }
+                            }
+                        }
                     }
 
-                    HorizontalLayout {
-                        spacing: 16px;
-                        VerticalLayout {
-                            spacing: 4px;
-                            horizontal-stretch: 1;
-                            Text {
-                                text: "Window background";
-                                color: Palette.text;
-                                font-weight: 600;
+                    Plate {
+                        heading: @tr("Appearance");
+                        accent: root.accent;
+                        SettingRow {
+                            title: @tr("Window background");
+                            note: @tr("Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop.");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for b in [{ v: 1, l: @tr("Acrylic") }, { v: 2, l: @tr("Mica") }, { v: 0, l: @tr("Solid") }]: Chip {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 92px;
+                                    label: b.l;
+                                    accent: root.accent;
+                                    selected: Theme.backdrop == b.v;
+                                    clicked => {
+                                        Theme.backdrop = b.v;
+                                        root.backdrop-changed(b.v);
+                                    }
+                                }
                             }
+                        }
+                    }
 
-                            Text {
-                                text: "Acrylic blurs the desktop behind the window (can lag while dragging on some Windows builds). Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop.";
-                                color: Palette.dim;
-                                font-size: 12px;
-                                wrap: word-wrap;
-                            }
+                    Plate {
+                        heading: @tr("About");
+                        accent: root.accent;
+                        Text {
+                            text: @tr("Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1).", root.version);
+                            color: Palette.text;
+                            wrap: word-wrap;
                         }
 
                         HorizontalLayout {
-                            spacing: 8px;
-                            alignment: end;
-                            for b in [{ v: 1, l: "Acrylic" }, { v: 2, l: "Mica" }, { v: 0, l: "Solid" }]: Chip {
-                                y: (parent.height - self.height) / 2;
-                                width: 92px;
-                                label: b.l;
-                                accent: root.accent;
-                                selected: Theme.backdrop == b.v;
-                                clicked => {
-                                    Theme.backdrop = b.v;
-                                    root.backdrop-changed(b.v);
-                                }
+                            alignment: start;
+                            AboutSlint {
+                                preferred-width: 220px;
                             }
                         }
-                    }
-
-                    SectionTitle {
-                        text: "About";
-                        font-size: 20px;
-                    }
-
-                    Text {
-                        text: "Armorium " + root.version + " - open-source control software for ASUS / ROG peripherals. MIT licence.";
-                        color: Palette.text;
-                        wrap: word-wrap;
-                    }
-
-                    HorizontalLayout {
-                        alignment: start;
-                        AboutSlint {
-                            preferred-width: 220px;
-                        }
-                    }
-
-                    Rectangle {
-                        vertical-stretch: 1;
                     }
                 }
             }
         }
+    }
 
+    // Messages, bottom right, above everything.
+    if root.toast-kind != 0: Rectangle {
+        x: root.width - self.width - 24px;
+        y: root.height - self.height - 22px;
+        width: min(460px, root.width - root.side-width - 48px);
+        height: toast-text.preferred-height + 24px;
+        border-radius: 6px;
+        background: #2B2F37f2;
+        border-width: 1px;
+        border-color: root.toast-kind == 3 ? Palette.ok.with-alpha(0.6) : root.toast-kind >= 4 && root.toast-kind != 2 ? Palette.warn.with-alpha(0.6) : Palette.edge;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000080;
+        toast-text := Text {
+            x: 14px;
+            width: parent.width - 28px;
+            text: root.toast-text();
+            color: Palette.text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
     }
 
     // Resize handles along the edges (the window has no system frame).

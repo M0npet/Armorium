@@ -268,6 +268,7 @@ dependencies = [
  "armorium-rtsuapx",
  "slint",
  "slint-build",
+ "sys-locale",
  "window-vibrancy",
 ]
 

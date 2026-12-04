@@ -1,0 +1,220 @@
+# Armorium window, de. Keys are the English texts in ui/app.slint.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Effect {}"
+msgstr "Effekt {}"
+
+msgid "Static"
+msgstr "Statisch"
+
+msgid "Breathe"
+msgstr "Atmen"
+
+msgid "Rainbow"
+msgstr "Regenbogen"
+
+msgid "Wave"
+msgstr "Welle"
+
+msgid "Cycle"
+msgstr "Zyklus"
+
+msgid "Strobe"
+msgstr "Stroboskop"
+
+msgid "Flicker"
+msgstr "Flackern"
+
+msgid "Starry"
+msgstr "Sterne"
+
+msgid "One colour from the PC. Save as startup colour keeps it in the headset."
+msgstr "Eine Farbe vom PC. „Als Startfarbe speichern“ legt sie im Headset ab."
+
+msgid "Runs inside the headset with its saved colour. Speed and brightness can't be changed yet, and picking it is stored in the headset."
+msgstr "Läuft im Headset mit dessen gespeicherter Farbe. Tempo und Helligkeit lassen sich noch nicht ändern, und die Auswahl wird im Headset gespeichert."
+
+msgid "Driven from the PC while Armorium runs. Uses no colours."
+msgstr "Wird vom PC gesteuert, solange Armorium läuft. Nutzt keine Farben."
+
+msgid "Driven from the PC while Armorium runs. Uses colour 1."
+msgstr "Wird vom PC gesteuert, solange Armorium läuft. Nutzt Farbe 1."
+
+msgid "Driven from the PC while Armorium runs. Uses colours 1 and 2."
+msgstr "Wird vom PC gesteuert, solange Armorium läuft. Nutzt Farbe 1 und 2."
+
+msgid "Connecting"
+msgstr "Verbinden"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Connection lost"
+msgstr "Verbindung verloren"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+msgid "Lighting"
+msgstr "Beleuchtung"
+
+msgid "Equalizer"
+msgstr "Equalizer"
+
+msgid "Device"
+msgstr "Gerät"
+
+msgid "\"{}\" is not a colour. Use six hex digits, like FF0000."
+msgstr "„{}“ ist keine Farbe. Gib sechs Hex-Ziffern ein, z. B. FF0000."
+
+msgid "Saving #{} in the headset..."
+msgstr "#{} wird im Headset gespeichert…"
+
+msgid "Saved. The headset now starts with this colour."
+msgstr "Gespeichert. Das Headset startet jetzt mit dieser Farbe."
+
+msgid "Settings were not saved: {}"
+msgstr "Einstellungen nicht gespeichert: {}"
+
+msgid "This window background isn't available here: {}"
+msgstr "Dieser Fensterhintergrund ist hier nicht verfügbar: {}"
+
+msgid "{}. Start Armorium as Administrator."
+msgstr "{}. Starte Armorium als Administrator."
+
+msgid "Connection lost: {}"
+msgstr "Verbindung verloren: {}"
+
+msgid "Demo, nothing is sent"
+msgstr "Demo, es wird nichts gesendet"
+
+msgid "RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"
+msgstr "RtsUapx, der Realtek-Treiber aus Armoury Crate (braucht Administratorrechte)"
+
+msgid "None on this system yet"
+msgstr "Auf diesem System noch keine"
+
+msgid "Devices"
+msgstr "Geräte"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Lighting off"
+msgstr "Beleuchtung aus"
+
+msgid "Effect"
+msgstr "Effekt"
+
+msgid "From the PC"
+msgstr "Vom PC"
+
+msgid "Built into the headset"
+msgstr "Im Headset eingebaut"
+
+msgid "Colour"
+msgstr "Farbe"
+
+msgid "Colour 1"
+msgstr "Farbe 1"
+
+msgid "Colour 2"
+msgstr "Farbe 2"
+
+msgid "Motion"
+msgstr "Bewegung"
+
+msgid "Speed"
+msgstr "Tempo"
+
+msgid "Brightness"
+msgstr "Helligkeit"
+
+msgid "Save as startup colour"
+msgstr "Als Startfarbe speichern"
+
+msgid "Stored in the headset, so it lights up in this colour even without Armorium."
+msgstr "Wird im Headset gespeichert und leuchtet so auch ohne Armorium in dieser Farbe."
+
+msgid "Flat"
+msgstr "Neutral"
+
+msgid "Bass boost"
+msgstr "Mehr Bass"
+
+msgid "Voice"
+msgstr "Stimme"
+
+msgid "Treble"
+msgstr "Höhen"
+
+msgid "Footsteps"
+msgstr "Schritte"
+
+msgid "Custom"
+msgstr "Eigene"
+
+msgid "Preamp"
+msgstr "Vorverstärkung"
+
+msgid "This equalizer belongs to {} only. It isn't applied to the sound yet: the next version passes it to Equalizer APO for this device. Lower the preamp when you boost bands, so loud parts don't clip."
+msgstr "Dieser Equalizer gilt nur für {}. Er wirkt noch nicht auf den Ton: Die nächste Version gibt ihn für dieses Gerät an Equalizer APO weiter. Wenn du Bänder anhebst, senk die Vorverstärkung, damit laute Stellen nicht übersteuern."
+
+msgid "About this device"
+msgstr "Über dieses Gerät"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "USB ID"
+msgstr "USB-ID"
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "{} LEDs in 2 zones, the left and right ear cups"
+msgstr "{} LEDs in 2 Zonen, linke und rechte Ohrmuschel"
+
+msgid "On the PC, through Equalizer APO (the headset has none of its own)"
+msgstr "Auf dem PC über Equalizer APO (das Headset hat keinen eigenen)"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "Same as Windows"
+msgstr "Wie Windows"
+
+msgid "Colour correction"
+msgstr "Farbkorrektur"
+
+msgid "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does."
+msgstr "Passt die LEDs des Theta an die gewählten Farben an (nach Auge an einem echten Headset abgestimmt). Aus sendet die Farben unverändert, wie ASUS."
+
+msgid "Appearance"
+msgstr "Darstellung"
+
+msgid "Window background"
+msgstr "Fensterhintergrund"
+
+msgid "Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop."
+msgstr "Acrylic macht den Desktop hinter dem Fenster unscharf und kann auf manchen Windows-Builds beim Ziehen ruckeln. Mica ist eine ruhigere Tönung des Hintergrundbilds, nur Windows 11. Solid zeichnet keinen Hintergrund."
+
+msgid "Acrylic"
+msgstr "Acrylic"
+
+msgid "Mica"
+msgstr "Mica"
+
+msgid "Solid"
+msgstr "Einfarbig"
+
+msgid "About"
+msgstr "Über"
+
+msgid "Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1)."
+msgstr "Armorium {}, quelloffene Software zur Steuerung von ASUS- und ROG-Peripherie. MIT-Lizenz. Schriften: Tektur und Onest (SIL Open Font License 1.1)."
+

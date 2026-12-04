@@ -9,8 +9,9 @@ use armorium_core::{
 /// Default colour: red, like the ROG logo.
 pub const ROG_RED: Rgb = Rgb::new(255, 0, 0);
 
-/// Labels of the modes driven from the PC, in UI order (index 0-7):
-/// Static, then the [`anim::NAMES`] animations in their order.
+/// The modes driven from the PC, in UI order (index 0-7): Static, then
+/// the [`anim::NAMES`] animations in their order. The window has its own
+/// translated names for them (ui/app.slint, `mode-label`).
 pub const PC_MODES: [&str; 8] = [
     "Static", "Breathe", "Rainbow", "Wave", "Cycle", "Strobe", "Flicker", "Starry",
 ];
@@ -147,19 +148,6 @@ impl LightState {
         })
     }
 
-    /// How far the running PC animation is through its cycle after `t`
-    /// seconds (0.0-1.0), or `None` when nothing is animated.
-    pub fn phase(&self, t: f32) -> Option<f32> {
-        let Mode::Anim(name) = self.mode else {
-            return None;
-        };
-        if !self.power {
-            return None;
-        }
-        let period = Animation::default_period(name) / speed_multiplier(self.speed);
-        Some((t / period).rem_euclid(1.0))
-    }
-
     /// Whether the PC has to keep sending frames.
     pub fn is_animated(&self) -> bool {
         self.power && matches!(self.mode, Mode::Anim(_))
@@ -240,32 +228,6 @@ pub fn accent(c: Rgb) -> Rgb {
     Rgb::new(up(c.r), up(c.g), up(c.b))
 }
 
-/// Name of `mode` as the window shows it.
-pub fn label(mode: Mode) -> String {
-    match mode {
-        Mode::Hardware(raw) => format!("Effect {raw}"),
-        m => PC_MODES[m.index() as usize].to_string(),
-    }
-}
-
-/// A line under the mode buttons saying what the selected mode does.
-pub fn hint(state: &LightState) -> &'static str {
-    match state.mode {
-        Mode::Static => {
-            "One colour from the PC. \"Save as startup colour\" keeps it in the headset."
-        }
-        Mode::Anim("rainbow") => "Driven from the PC while Armorium runs. Uses no colours.",
-        Mode::Anim("breathe" | "strobe" | "flicker") => {
-            "Driven from the PC while Armorium runs. Uses the main colour."
-        }
-        Mode::Anim(_) => "Driven from the PC while Armorium runs. Uses both colours.",
-        Mode::Hardware(_) => {
-            "Runs inside the headset with its saved colour; speed and brightness are not \
-             controllable yet. Selecting it is stored in the headset."
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -285,7 +247,7 @@ mod tests {
                 ..LightState::default()
             };
             assert_eq!(s.animation().map(|a| a.name()), Some(*name));
-            assert_eq!(label(s.mode).to_lowercase(), *name);
+            assert_eq!(PC_MODES[i + 1].to_lowercase(), *name);
             assert_eq!(s.mode.index(), i as i32 + 1);
         }
         assert_eq!(Mode::from_index(20), Mode::Hardware(14));
@@ -335,22 +297,6 @@ mod tests {
             Some(Animation::Breathe { period, .. }) => assert!((period - 1.0).abs() < 1e-6),
             other => panic!("unexpected {other:?}"),
         }
-    }
-
-    #[test]
-    fn labels_and_phase() {
-        assert_eq!(label(Mode::Static), "Static");
-        assert_eq!(label(Mode::Anim("wave")), "Wave");
-        assert_eq!(label(Mode::Hardware(7)), "Effect 7");
-        let mut s = LightState {
-            mode: Mode::Anim("breathe"),
-            ..LightState::default()
-        };
-        // Breathe lasts 4 s at the default speed.
-        assert!((s.phase(5.0).unwrap() - 0.25).abs() < 1e-6);
-        s.power = false;
-        assert_eq!(s.phase(5.0), None);
-        assert_eq!(LightState::default().phase(1.0), None);
     }
 
     #[test]

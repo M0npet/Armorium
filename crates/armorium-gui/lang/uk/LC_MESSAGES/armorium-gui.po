@@ -1,0 +1,220 @@
+# Armorium window, uk. Keys are the English texts in ui/app.slint.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Effect {}"
+msgstr "Ефект {}"
+
+msgid "Static"
+msgstr "Статичний"
+
+msgid "Breathe"
+msgstr "Дихання"
+
+msgid "Rainbow"
+msgstr "Веселка"
+
+msgid "Wave"
+msgstr "Хвиля"
+
+msgid "Cycle"
+msgstr "Цикл"
+
+msgid "Strobe"
+msgstr "Стробоскоп"
+
+msgid "Flicker"
+msgstr "Мерехтіння"
+
+msgid "Starry"
+msgstr "Зорі"
+
+msgid "One colour from the PC. Save as startup colour keeps it in the headset."
+msgstr "Один колір з ПК. «Зберегти як колір при запуску» залишає його в навушниках."
+
+msgid "Runs inside the headset with its saved colour. Speed and brightness can't be changed yet, and picking it is stored in the headset."
+msgstr "Працює в самих навушниках зі збереженим кольором. Швидкість і яскравість поки не змінюються, а вибір ефекту записується в навушники."
+
+msgid "Driven from the PC while Armorium runs. Uses no colours."
+msgstr "Керується з ПК, поки працює Armorium. Кольори не використовує."
+
+msgid "Driven from the PC while Armorium runs. Uses colour 1."
+msgstr "Керується з ПК, поки працює Armorium. Використовує колір 1."
+
+msgid "Driven from the PC while Armorium runs. Uses colours 1 and 2."
+msgstr "Керується з ПК, поки працює Armorium. Використовує кольори 1 і 2."
+
+msgid "Connecting"
+msgstr "Підключення"
+
+msgid "Connected"
+msgstr "Підключено"
+
+msgid "Connection lost"
+msgstr "Зв’язок втрачено"
+
+msgid "Not connected"
+msgstr "Не підключено"
+
+msgid "Lighting"
+msgstr "Підсвітка"
+
+msgid "Equalizer"
+msgstr "Еквалайзер"
+
+msgid "Device"
+msgstr "Пристрій"
+
+msgid "\"{}\" is not a colour. Use six hex digits, like FF0000."
+msgstr "«{}» — не колір. Введіть шість шістнадцяткових цифр, наприклад FF0000."
+
+msgid "Saving #{} in the headset..."
+msgstr "Зберігаю #{} у навушниках…"
+
+msgid "Saved. The headset now starts with this colour."
+msgstr "Збережено. Тепер навушники вмикаються з цим кольором."
+
+msgid "Settings were not saved: {}"
+msgstr "Налаштування не збережено: {}"
+
+msgid "This window background isn't available here: {}"
+msgstr "Цей фон вікна тут недоступний: {}"
+
+msgid "{}. Start Armorium as Administrator."
+msgstr "{}. Запустіть Armorium від імені адміністратора."
+
+msgid "Connection lost: {}"
+msgstr "Зв’язок втрачено: {}"
+
+msgid "Demo, nothing is sent"
+msgstr "Демо, нічого не надсилається"
+
+msgid "RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"
+msgstr "RtsUapx — драйвер Realtek, що ставиться з Armoury Crate (потрібні права адміністратора)"
+
+msgid "None on this system yet"
+msgstr "Для цієї системи поки немає"
+
+msgid "Devices"
+msgstr "Пристрої"
+
+msgid "Settings"
+msgstr "Налаштування"
+
+msgid "Lighting off"
+msgstr "Підсвітку вимкнено"
+
+msgid "Effect"
+msgstr "Ефект"
+
+msgid "From the PC"
+msgstr "З ПК"
+
+msgid "Built into the headset"
+msgstr "Вбудовані в навушники"
+
+msgid "Colour"
+msgstr "Колір"
+
+msgid "Colour 1"
+msgstr "Колір 1"
+
+msgid "Colour 2"
+msgstr "Колір 2"
+
+msgid "Motion"
+msgstr "Рух"
+
+msgid "Speed"
+msgstr "Швидкість"
+
+msgid "Brightness"
+msgstr "Яскравість"
+
+msgid "Save as startup colour"
+msgstr "Зберегти як колір при запуску"
+
+msgid "Stored in the headset, so it lights up in this colour even without Armorium."
+msgstr "Зберігається в навушниках, тож вони світяться цим кольором і без Armorium."
+
+msgid "Flat"
+msgstr "Рівний"
+
+msgid "Bass boost"
+msgstr "Більше басів"
+
+msgid "Voice"
+msgstr "Голос"
+
+msgid "Treble"
+msgstr "Високі"
+
+msgid "Footsteps"
+msgstr "Кроки"
+
+msgid "Custom"
+msgstr "Свій"
+
+msgid "Preamp"
+msgstr "Підсилення"
+
+msgid "This equalizer belongs to {} only. It isn't applied to the sound yet: the next version passes it to Equalizer APO for this device. Lower the preamp when you boost bands, so loud parts don't clip."
+msgstr "Цей еквалайзер лише для {}. До звуку він ще не застосовується: наступна версія передаватиме його в Equalizer APO для цього пристрою. Коли піднімаєте смуги, зменшуйте підсилення, щоб гучні місця не спотворювались."
+
+msgid "About this device"
+msgstr "Про пристрій"
+
+msgid "Status"
+msgstr "Стан"
+
+msgid "USB ID"
+msgstr "USB ID"
+
+msgid "Connection"
+msgstr "Підключення"
+
+msgid "{} LEDs in 2 zones, the left and right ear cups"
+msgstr "{} світлодіоди у 2 зонах — ліва і права чашки"
+
+msgid "On the PC, through Equalizer APO (the headset has none of its own)"
+msgstr "На ПК, через Equalizer APO (власного в навушниках немає)"
+
+msgid "Language"
+msgstr "Мова"
+
+msgid "Same as Windows"
+msgstr "Як у Windows"
+
+msgid "Colour correction"
+msgstr "Корекція кольору"
+
+msgid "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does."
+msgstr "Підганяє світлодіоди Theta під вибрані кольори (налаштовано на око на справжніх навушниках). Вимкнено — кольори йдуть без змін, як у ASUS."
+
+msgid "Appearance"
+msgstr "Вигляд"
+
+msgid "Window background"
+msgstr "Фон вікна"
+
+msgid "Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop."
+msgstr "Acrylic розмиває робочий стіл за вікном і на деяких збірках Windows може гальмувати при перетягуванні. Mica — спокійніший відтінок шпалер, лише Windows 11. Solid — без фону."
+
+msgid "Acrylic"
+msgstr "Acrylic"
+
+msgid "Mica"
+msgstr "Mica"
+
+msgid "Solid"
+msgstr "Solid"
+
+msgid "About"
+msgstr "Про програму"
+
+msgid "Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1)."
+msgstr "Armorium {} — відкрита програма для керування периферією ASUS і ROG. Ліцензія MIT. Шрифти: Tektur і Onest (SIL Open Font License 1.1)."
+
