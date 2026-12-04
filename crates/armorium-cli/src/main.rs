@@ -1,5 +1,7 @@
 //! `armorium` — command-line front end.
 
+mod eq;
+
 use armorium_core::{
     anim::Animation, ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId,
 };
@@ -80,8 +82,18 @@ fn main() -> ExitCode {
                 None => return usage_error(),
             }
         }
+        ["eq", rest @ ..] => {
+            return match eq::run(rest) {
+                Some(Ok(())) => ExitCode::SUCCESS,
+                Some(Err(e)) => {
+                    eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+                None => usage_error(),
+            };
+        }
         [] | ["help" | "-h" | "--help"] => {
-            println!("{USAGE}");
+            println!("{USAGE}\n\nequaliser:\n  {}", eq::USAGE);
             Ok(())
         }
         _ => return usage_error(),
@@ -96,7 +108,10 @@ fn main() -> ExitCode {
 }
 
 fn usage_error() -> ExitCode {
-    eprintln!("invalid arguments\n\n{USAGE}");
+    eprintln!(
+        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}",
+        eq::USAGE
+    );
     ExitCode::FAILURE
 }
 

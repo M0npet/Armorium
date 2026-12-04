@@ -253,6 +253,8 @@ version = "0.1.0"
 dependencies = [
  "armorium-core",
  "armorium-devices",
+ "armorium-engine",
+ "armorium-eq",
  "armorium-rtsuapx",
 ]
 
@@ -266,6 +268,14 @@ version = "0.1.0"
 dependencies = [
  "armorium-core",
  "armorium-proto",
+]
+
+[[package]]
+name = "armorium-engine"
+version = "0.1.0"
+dependencies = [
+ "armorium-eq",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

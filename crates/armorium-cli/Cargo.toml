@@ -16,6 +16,8 @@ path = "src/main.rs"
 armorium-core.workspace = true
 armorium-devices.workspace = true
 armorium-rtsuapx.workspace = true
+armorium-eq.workspace = true
+armorium-engine.workspace = true
 
 [lints]
 workspace = true

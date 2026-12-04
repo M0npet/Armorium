@@ -1,0 +1,24 @@
+[package]
+name = "armorium-engine"
+description = "Installs Armorium's sound engine on an output and feeds it settings"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+armorium-eq.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Registry",
+] }
+
+# Registry calls need unsafe code: denied for the crate, allowed only in
+# the `registry` module.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
