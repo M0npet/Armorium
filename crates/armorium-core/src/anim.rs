@@ -18,8 +18,19 @@ use std::f32::consts::TAU;
 /// Lowest brightness of [`Animation::Breathe`] (before device correction).
 const BREATHE_FLOOR: f32 = 0.3;
 
+/// Share of a [`Animation::Strobe`] period the flash stays on.
+const STROBE_ON: f32 = 0.18;
+/// Lowest brightness of [`Animation::Flicker`].
+const FLICKER_FLOOR: f32 = 0.35;
+/// Chance that a [`Animation::Starry`] zone sparkles in a given period.
+const STARRY_CHANCE: f32 = 0.7;
+/// Brightness of the [`Animation::Starry`] background colour.
+const STARRY_BACKGROUND: f32 = 0.12;
+
 /// Names accepted by the CLI and config files, in display order.
-pub const NAMES: &[&str] = &["breathe", "rainbow", "wave", "cycle"];
+pub const NAMES: &[&str] = &[
+    "breathe", "rainbow", "wave", "cycle", "strobe", "flicker", "starry",
+];
 
 /// A built-in animation.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +67,32 @@ pub enum Animation {
         /// Seconds spent going from one colour to the next.
         period: f32,
     },
+    /// Short flashes of one colour, all LEDs together.
+    Strobe {
+        /// The flash colour.
+        color: Rgb,
+        /// Seconds from one flash to the next.
+        period: f32,
+    },
+    /// Uneven flicker like a candle; LEDs at different positions flicker
+    /// independently.
+    Flicker {
+        /// The colour at full brightness.
+        color: Rgb,
+        /// Seconds between changes of the flicker.
+        period: f32,
+    },
+    /// Sparkles of one colour popping up at random on a dim background;
+    /// LEDs at different positions sparkle independently.
+    Starry {
+        /// The sparkle colour.
+        color: Rgb,
+        /// The background colour (shown dimmed).
+        background: Rgb,
+        /// Seconds per sparkle slot: each LED sparkles at most once per
+        /// slot, at a random moment.
+        period: f32,
+    },
 }
 
 impl Animation {
@@ -66,6 +103,9 @@ impl Animation {
             Self::Rainbow { .. } => "rainbow",
             Self::Wave { .. } => "wave",
             Self::Cycle { .. } => "cycle",
+            Self::Strobe { .. } => "strobe",
+            Self::Flicker { .. } => "flicker",
+            Self::Starry { .. } => "starry",
         }
     }
 
@@ -75,6 +115,9 @@ impl Animation {
             "breathe" => 4.0,
             "rainbow" => 8.0,
             "wave" => 3.0,
+            "strobe" => 0.5,
+            "flicker" => 0.12,
+            "starry" => 0.9,
             _ => 2.0,
         }
     }
@@ -112,7 +155,79 @@ impl Animation {
                 let f = smoothstep(pos.fract());
                 lerp(colors[i], colors[(i + 1) % n], f)
             }
+            Self::Strobe { color, period } => {
+                let on = (t / period.max(0.05)).rem_euclid(1.0) < STROBE_ON;
+                if on {
+                    *color
+                } else {
+                    Rgb::new(0, 0, 0)
+                }
+            }
+            Self::Flicker { color, period } => {
+                // Two layers of value noise: slow swells and quick jitter.
+                let seed = zone_seed(x);
+                let p = (t / period.max(0.02)).max(0.0);
+                let n = 0.7 * noise(p, seed) + 0.3 * noise(p * 2.7, seed ^ 0x9E37);
+                scale(*color, FLICKER_FLOOR + (1.0 - FLICKER_FLOOR) * n)
+            }
+            Self::Starry {
+                color,
+                background,
+                period,
+            } => {
+                let seed = zone_seed(x);
+                let p = (t / period.max(0.05)).max(0.0);
+                let slot = p.floor();
+                // A sparkle can start late in one slot and fade in the next.
+                let k = sparkle(p, slot, seed).max(sparkle(p, slot - 1.0, seed));
+                lerp(scale(*background, STARRY_BACKGROUND), *color, k)
+            }
         }
+    }
+}
+
+/// A different seed for each LED position (0.0-1.0).
+fn zone_seed(x: f32) -> u32 {
+    (x.clamp(0.0, 1.0) * 1024.0).round() as u32
+}
+
+/// A fixed pseudo-random number in 0.0-1.0 for `(a, b)` (SplitMix32-style).
+fn hash01(a: u32, b: u32) -> f32 {
+    let mut z = a.wrapping_mul(0x9E37_79B9) ^ b.wrapping_mul(0x85EB_CA6B);
+    z = (z ^ (z >> 16)).wrapping_mul(0x7FEB_352D);
+    z = (z ^ (z >> 15)).wrapping_mul(0x846C_A68B);
+    z ^= z >> 16;
+    (z >> 8) as f32 / (1u32 << 24) as f32
+}
+
+/// Smooth value noise in 0.0-1.0 along `p` (new random value every 1.0).
+fn noise(p: f32, seed: u32) -> f32 {
+    let i = p.floor();
+    let a = hash01(i as u32, seed);
+    let b = hash01(i as u32 + 1, seed);
+    a + (b - a) * smoothstep(p - i)
+}
+
+/// Brightness (0.0-1.0) of the sparkle that may start in `slot` at
+/// position `p`: quick rise, slower fall, about 0.9 slot long.
+fn sparkle(p: f32, slot: f32, seed: u32) -> f32 {
+    if slot < 0.0 {
+        return 0.0;
+    }
+    let s = slot as u32;
+    if hash01(s, seed ^ 0x51ED) >= STARRY_CHANCE {
+        return 0.0;
+    }
+    let start = slot + 0.6 * hash01(s, seed ^ 0xA5A5);
+    let u = p - start;
+    if !(0.0..0.9).contains(&u) {
+        return 0.0;
+    }
+    if u < 0.1 {
+        u / 0.1
+    } else {
+        let f = 1.0 - (u - 0.1) / 0.8;
+        f * f
     }
 }
 
@@ -248,6 +363,71 @@ mod tests {
     }
 
     #[test]
+    fn strobe_flashes_at_the_start_of_each_period() {
+        let a = Animation::Strobe {
+            color: RED,
+            period: 1.0,
+        };
+        assert_eq!(a.frame(0.05, &THETA), vec![RED; 4]);
+        assert_eq!(a.frame(0.5, &THETA), vec![Rgb::new(0, 0, 0); 4]);
+        assert_eq!(a.color_at(3.1, 1.0), RED, "periodic");
+    }
+
+    #[test]
+    fn flicker_stays_in_range_and_differs_between_sides() {
+        let a = Animation::Flicker {
+            color: RED,
+            period: 0.1,
+        };
+        let floor = (255.0 * FLICKER_FLOOR).round() as u8;
+        let mut differs = false;
+        for i in 0..300 {
+            let t = i as f32 / 30.0;
+            let f = a.frame(t, &THETA);
+            for c in &f {
+                assert!(c.r >= floor - 1 && c.g == 0 && c.b == 0, "{c:?} at {t}");
+            }
+            assert_eq!(f[0], f[1], "same position, same colour");
+            differs |= f[0] != f[2];
+            assert_eq!(a.frame(t, &THETA), f, "deterministic");
+        }
+        assert!(differs);
+    }
+
+    #[test]
+    fn starry_sparkles_on_a_dim_background() {
+        let a = Animation::Starry {
+            color: Rgb::new(255, 255, 255),
+            background: BLUE,
+            period: 1.0,
+        };
+        let dim = scale(BLUE, STARRY_BACKGROUND);
+        let (mut bright, mut dark) = (0, 0);
+        for i in 0..600 {
+            let c = a.color_at(i as f32 / 30.0, 0.0);
+            assert!(c.b >= dim.b, "never darker than the background");
+            if c.r > 200 {
+                bright += 1;
+            }
+            if c == dim {
+                dark += 1;
+            }
+        }
+        assert!(bright > 5 && dark > 100, "bright {bright}, dark {dark}");
+        assert_eq!(a.color_at(0.0, 0.0), a.color_at(0.0, 0.0));
+    }
+
+    #[test]
+    fn hash_and_noise_stay_in_range() {
+        for i in 0..1000 {
+            let h = hash01(i, 7);
+            assert!((0.0..1.0).contains(&h));
+            let n = noise(i as f32 * 0.37, 3);
+            assert!((0.0..=1.0).contains(&n));
+        }
+    }
+
+    #[test]
     fn names_round_trip() {
         for a in [
             Animation::Breathe {
@@ -265,6 +445,19 @@ mod tests {
             },
             Animation::Cycle {
                 colors: vec![RED],
+                period: 1.0,
+            },
+            Animation::Strobe {
+                color: RED,
+                period: 1.0,
+            },
+            Animation::Flicker {
+                color: RED,
+                period: 1.0,
+            },
+            Animation::Starry {
+                color: RED,
+                background: BLUE,
                 period: 1.0,
             },
         ] {

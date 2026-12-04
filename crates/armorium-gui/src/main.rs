@@ -225,11 +225,14 @@ fn window_chrome(ui: &AppWindow) {
 }
 
 /// Second line under each PC effect tile.
-const PC_SUBS: [&str; 5] = [
+const PC_SUBS: [&str; model::PC_MODES.len()] = [
     "PC • colour 1",
     "PC • colour 1",
     "PC • all colours",
     "PC • colours 1 and 2",
+    "PC • colours 1 and 2",
+    "PC • colour 1",
+    "PC • colour 1",
     "PC • colours 1 and 2",
 ];
 

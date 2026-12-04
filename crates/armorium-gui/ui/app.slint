@@ -527,7 +527,7 @@ component HeadsetArt inherits Rectangle {
 }
 
 // An effect shown like an album: a square cover and two lines of text.
-// kind: 0-4 PC modes (cover drawn from the colours), 5 headset effect.
+// kind: 0-7 PC modes (cover drawn from the colours), 100 headset effect.
 component EffectTile inherits Rectangle {
     in property <string> label;
     in property <string> sub;
@@ -551,9 +551,22 @@ component EffectTile inherits Rectangle {
             : root.kind == 2 ? @linear-gradient(135deg, #ff004c 0%, #ffb000 20%, #3cff00 40%, #00d5ff 60%, #3a00ff 80%, #ff00c8 100%)
             : root.kind == 3 ? @linear-gradient(90deg, root.c1 0%, root.c2 50%, root.c1 100%)
             : root.kind == 4 ? @linear-gradient(90deg, root.c1 0%, root.c1 50%, root.c2 50%, root.c2 100%)
+            : root.kind == 5 ? @linear-gradient(90deg, #050405 0%, #050405 22%, root.c1 22%, root.c1 34%, #050405 34%, #050405 58%, root.c1 58%, root.c1 66%, #050405 66%, #050405 100%)
+            : root.kind == 6 ? @linear-gradient(0deg, root.c1 0%, root.c1.mix(#000000, 0.45) 22%, root.c1.mix(#000000, 0.15) 38%, root.c1.mix(#000000, 0.6) 60%, #070507 100%)
+            : root.kind == 7 ? @linear-gradient(160deg, root.c2.mix(#000000, 0.32) 0%, root.c2.mix(#000000, 0.08) 100%)
             : @linear-gradient(145deg, root.c1 0%, root.c2 100%);
 
-        if root.kind == 5: Icon {
+        // Starry: a few sparkles of the main colour.
+        for p in [{ x: 0.2, y: 0.25, r: 0.05 }, { x: 0.68, y: 0.18, r: 0.035 }, { x: 0.45, y: 0.52, r: 0.07 }, { x: 0.8, y: 0.66, r: 0.045 }, { x: 0.25, y: 0.78, r: 0.035 }]: Rectangle {
+            visible: root.kind == 7;
+            x: root.size * (p.x - p.r * 2);
+            y: root.size * (p.y - p.r * 2);
+            width: root.size * p.r * 4;
+            height: self.width;
+            background: @radial-gradient(circle, white 0%, root.c1 22%, root.c1.with-alpha(0) 70%);
+        }
+
+        if root.kind == 100: Icon {
             width: root.size * 0.34;
             height: self.width;
             weight: 1.6px;
@@ -711,16 +724,17 @@ export component AppWindow inherits Window {
     callback toggle-maximize();
     callback close-window();
 
-    property <bool> two-colors: root.mode == 3 || root.mode == 4;
-    property <bool> pc-driven: root.mode <= 4;
-    property <bool> animated: root.mode >= 1 && root.mode <= 4;
+    property <int> pc-count: root.pc-modes.length;
+    property <bool> two-colors: root.mode == 3 || root.mode == 4 || root.mode == 7;
+    property <bool> pc-driven: root.mode < root.pc-count;
+    property <bool> animated: root.mode >= 1 && root.pc-driven;
     property <color> current: root.slot == 0 ? root.primary : root.secondary;
     property <bool> lit: root.power;
 
     // Previous / next only walk the PC modes: they never write the
     // headset's flash.
     function step-mode(d: int) {
-        root.mode = root.mode > 4 ? 0 : Math.mod(root.mode + d + 5, 5);
+        root.mode = root.mode >= root.pc-count ? 0 : Math.mod(root.mode + d + root.pc-count, root.pc-count);
         root.state-changed();
     }
 
@@ -1080,10 +1094,16 @@ export component AppWindow inherits Window {
                                 text: "Effects";
                             }
 
-                            HorizontalLayout {
-                                alignment: start;
-                                spacing: 18px;
-                                for m in root.pc-modes: EffectTile {
+                            pc := Rectangle {
+                                property <length> tile: 156px;
+                                property <length> gap: 18px;
+                                property <length> row-h: self.tile + 50px;
+                                property <int> cols: max(1, Math.floor((self.width + self.gap) / (self.tile + self.gap)));
+                                height: Math.ceil(root.pc-modes.length / self.cols) * (self.row-h + self.gap) - self.gap;
+                                for m[i] in root.pc-modes: EffectTile {
+                                    x: Math.mod(i, pc.cols) * (pc.tile + pc.gap);
+                                    y: Math.floor(i / pc.cols) * (pc.row-h + pc.gap);
+                                    size: pc.tile;
                                     label: m.label;
                                     sub: m.sub;
                                     kind: m.index;
@@ -1241,7 +1261,7 @@ export component AppWindow inherits Window {
                                     size: hw.tile;
                                     label: m.label;
                                     sub: m.sub;
-                                    kind: 5;
+                                    kind: 100;
                                     c1: m.a;
                                     c2: m.b;
                                     selected: root.mode == m.index;

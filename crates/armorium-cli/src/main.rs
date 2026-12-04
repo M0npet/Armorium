@@ -40,6 +40,10 @@ commands:
                                           rainbow [--spread T]
                                           wave RRGGBB RRGGBB (left/right)
                                           cycle RRGGBB RRGGBB ...
+                                          strobe RRGGBB
+                                          flicker RRGGBB
+                                          starry RRGGBB RRGGBB
+                                            (sparkle, background)
                                         --period: seconds per cycle
   theta led modes                       list Theta effects
   help                                  show this message
@@ -210,6 +214,13 @@ fn parse_anim(args: &[&str]) -> Option<AnimCmd> {
         },
         ("cycle", cs) if !cs.is_empty() => Animation::Cycle {
             colors: cs.to_vec(),
+            period,
+        },
+        ("strobe", [c]) => Animation::Strobe { color: *c, period },
+        ("flicker", [c]) => Animation::Flicker { color: *c, period },
+        ("starry", [c, bg]) => Animation::Starry {
+            color: *c,
+            background: *bg,
             period,
         },
         _ => return None,
@@ -610,6 +621,37 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn parses_new_anim_commands() {
+        let red = Rgb::new(255, 0, 0);
+        let blue = Rgb::new(0, 0, 255);
+        let anim = |w: &[&str]| parse_anim(w).map(|c| c.anim);
+        assert_eq!(
+            anim(&["strobe", "FF0000"]),
+            Some(Animation::Strobe {
+                color: red,
+                period: 0.5
+            })
+        );
+        assert_eq!(
+            anim(&["flicker", "FF0000", "--period", "0.2"]),
+            Some(Animation::Flicker {
+                color: red,
+                period: 0.2
+            })
+        );
+        assert_eq!(
+            anim(&["starry", "FF0000", "0000FF"]),
+            Some(Animation::Starry {
+                color: red,
+                background: blue,
+                period: 0.9
+            })
+        );
+        assert_eq!(anim(&["strobe"]), None);
+        assert_eq!(anim(&["starry", "FF0000"]), None);
     }
 
     #[test]

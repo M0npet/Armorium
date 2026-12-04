@@ -9,8 +9,11 @@ use armorium_core::{
 /// Default colour: red, like the ROG logo.
 pub const ROG_RED: Rgb = Rgb::new(255, 0, 0);
 
-/// Labels of the modes driven from the PC, in UI order (index 0-4).
-pub const PC_MODES: [&str; 5] = ["Static", "Breathe", "Rainbow", "Wave", "Cycle"];
+/// Labels of the modes driven from the PC, in UI order (index 0-7):
+/// Static, then the [`anim::NAMES`] animations in their order.
+pub const PC_MODES: [&str; 8] = [
+    "Static", "Breathe", "Rainbow", "Wave", "Cycle", "Strobe", "Flicker", "Starry",
+];
 
 /// The headset's own effects (`raw` 2-14), shown after the PC modes.
 pub const HW_FIRST: u8 = 2;
@@ -48,7 +51,7 @@ impl Mode {
         let pc = PC_MODES.len() as i32;
         let hw = i32::from(HW_LAST - HW_FIRST) + 1;
         match index {
-            1..=4 => Self::Anim(anim::NAMES[index as usize - 1]),
+            i if (1..pc).contains(&i) => Self::Anim(anim::NAMES[i as usize - 1]),
             i if (pc..pc + hw).contains(&i) => Self::Hardware(HW_FIRST + (i - pc) as u8),
             _ => Self::Static,
         }
@@ -122,6 +125,19 @@ impl LightState {
             "wave" => Animation::Wave {
                 a: self.primary,
                 b: self.secondary,
+                period,
+            },
+            "strobe" => Animation::Strobe {
+                color: self.primary,
+                period,
+            },
+            "flicker" => Animation::Flicker {
+                color: self.primary,
+                period,
+            },
+            "starry" => Animation::Starry {
+                color: self.primary,
+                background: self.secondary,
                 period,
             },
             _ => Animation::Cycle {
@@ -239,7 +255,9 @@ pub fn hint(state: &LightState) -> &'static str {
             "One colour from the PC. \"Save as startup colour\" keeps it in the headset."
         }
         Mode::Anim("rainbow") => "Driven from the PC while Armorium runs. Uses no colours.",
-        Mode::Anim("breathe") => "Driven from the PC while Armorium runs. Uses the main colour.",
+        Mode::Anim("breathe" | "strobe" | "flicker") => {
+            "Driven from the PC while Armorium runs. Uses the main colour."
+        }
         Mode::Anim(_) => "Driven from the PC while Armorium runs. Uses both colours.",
         Mode::Hardware(_) => {
             "Runs inside the headset with its saved colour; speed and brightness are not \
@@ -258,9 +276,20 @@ mod tests {
             assert_eq!(Mode::from_index(i).index(), i);
         }
         assert_eq!(Mode::from_index(1), Mode::Anim("breathe"));
-        assert_eq!(Mode::from_index(5), Mode::Hardware(2));
-        assert_eq!(Mode::from_index(17), Mode::Hardware(14));
-        assert_eq!(Mode::from_index(18), Mode::Static);
+        assert_eq!(Mode::from_index(7), Mode::Anim("starry"));
+        assert_eq!(Mode::from_index(8), Mode::Hardware(HW_FIRST));
+        assert_eq!(PC_MODES.len(), anim::NAMES.len() + 1);
+        for (i, name) in anim::NAMES.iter().enumerate() {
+            let s = LightState {
+                mode: Mode::Anim(name),
+                ..LightState::default()
+            };
+            assert_eq!(s.animation().map(|a| a.name()), Some(*name));
+            assert_eq!(label(s.mode).to_lowercase(), *name);
+            assert_eq!(s.mode.index(), i as i32 + 1);
+        }
+        assert_eq!(Mode::from_index(20), Mode::Hardware(14));
+        assert_eq!(Mode::from_index(21), Mode::Static);
         assert_eq!(Mode::from_index(-1), Mode::Static);
     }
 
