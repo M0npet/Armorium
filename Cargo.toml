@@ -25,6 +25,8 @@ members = [
     "crates/armorium-rtsuapx",
     "crates/armorium-cli",
     "crates/armorium-gui",
+    "crates/armorium-eq",
+    "crates/armorium-apo",
 ]
 
 [workspace.package]
@@ -40,6 +42,7 @@ armorium-core = { path = "crates/armorium-core" }
 armorium-proto = { path = "crates/armorium-proto" }
 armorium-devices = { path = "crates/armorium-devices" }
 armorium-rtsuapx = { path = "crates/armorium-rtsuapx" }
+armorium-eq = { path = "crates/armorium-eq" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
