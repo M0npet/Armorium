@@ -607,7 +607,9 @@ export component AppWindow inherits Window {
     preferred-height: 800px;
     min-width: 1000px;
     min-height: 660px;
-    background: Theme.glass ? transparent : Palette.base;
+    // Never fully transparent: Windows passes clicks on alpha-0 pixels
+    // through to whatever is behind the window.
+    background: Theme.glass ? #0000000d : Palette.base;
     default-font-size: 14px;
 
     // Device
