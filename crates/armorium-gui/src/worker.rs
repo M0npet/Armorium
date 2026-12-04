@@ -24,6 +24,12 @@ pub enum Command {
     SaveDefault(Rgb),
     /// Turn the Theta colour correction on or off.
     Correction(bool),
+    /// Keep the lighting dark (screen off, PC locked or asleep) without
+    /// changing the state; `false` shows the state again.
+    Blank(bool),
+    /// Send the current state again, e.g. after the PC wakes up and the
+    /// headset may have reset. Without an open headset, try to open it.
+    Refresh,
 }
 
 /// What the device thread reports back.
@@ -39,11 +45,12 @@ pub enum Status {
     Saved,
 }
 
-/// Starts the device thread. `open` runs on that thread; `report` is called
+/// Starts the device thread. `open` runs on that thread (again on
+/// [`Command::Refresh`] while no headset is open); `report` is called
 /// from it. `epoch` is time zero for animations, shared with the preview so
 /// both show the same phase.
 pub fn spawn(
-    open: impl FnOnce() -> Result<ThetaLighting> + Send + 'static,
+    open: impl Fn() -> Result<ThetaLighting> + Send + 'static,
     report: impl Fn(Status) + Send + 'static,
     epoch: Instant,
 ) -> Sender<Command> {
@@ -56,12 +63,12 @@ pub fn spawn(
 }
 
 fn run(
-    open: impl FnOnce() -> Result<ThetaLighting>,
+    open: impl Fn() -> Result<ThetaLighting>,
     report: impl Fn(Status),
     epoch: Instant,
     rx: Receiver<Command>,
 ) {
-    let mut device = match open() {
+    let connect = || match open() {
         Ok(l) => {
             report(Status::Connected);
             Some(Device::new(l))
@@ -71,11 +78,14 @@ fn run(
             None
         }
     };
+    let mut device = connect();
     let mut state: Option<LightState> = None;
+    let mut blank = false;
     let dt = Duration::from_secs_f64(1.0 / f64::from(FPS));
     let mut next = Instant::now();
     loop {
-        let animated = device.is_some() && state.as_ref().is_some_and(LightState::is_animated);
+        let animated =
+            device.is_some() && !blank && state.as_ref().is_some_and(LightState::is_animated);
         // Wait for work: block when idle, poll between frames otherwise.
         let first = if animated {
             match rx.try_recv() {
@@ -94,6 +104,17 @@ fn run(
             for cmd in std::iter::once(first).chain(rx.try_iter()) {
                 match cmd {
                     Command::Apply(s) => apply = Some(s),
+                    Command::Blank(b) => {
+                        blank = b;
+                        apply = apply.or_else(|| state.clone());
+                    }
+                    Command::Refresh => {
+                        match device.as_mut() {
+                            Some(d) => d.hardware = None,
+                            None => device = connect(),
+                        }
+                        apply = apply.or_else(|| state.clone());
+                    }
                     other => {
                         if let Some(d) = device.as_mut() {
                             if let Err(e) = d.other(other, &report) {
@@ -106,7 +127,17 @@ fn run(
             }
             if let Some(s) = apply {
                 if let Some(d) = device.as_mut() {
-                    if let Err(e) = d.apply(&s) {
+                    // Dark: the same as the state with its lighting off,
+                    // sent as a frame (nothing is stored in the headset).
+                    let shown = if blank {
+                        LightState {
+                            power: false,
+                            ..s.clone()
+                        }
+                    } else {
+                        s.clone()
+                    };
+                    if let Err(e) = d.apply(&shown) {
                         report(Status::Failed(e.to_string()));
                         device = None;
                     }
@@ -197,7 +228,9 @@ impl Device {
             } else {
                 ColorCorrection::NONE
             }),
-            Command::Apply(_) => unreachable!("Apply is handled by the loop"),
+            Command::Apply(_) | Command::Blank(_) | Command::Refresh => {
+                unreachable!("handled by the loop")
+            }
         }
         Ok(())
     }
@@ -263,7 +296,7 @@ mod tests {
         let w = writes.clone();
         let (stx, srx) = mpsc::channel();
         let tx = spawn(
-            move || Ok(ThetaLighting::new(Box::new(w))),
+            move || Ok(ThetaLighting::new(Box::new(w.clone()))),
             move |s| stx.send(format!("{s:?}")).unwrap(),
             Instant::now(),
         );
@@ -280,6 +313,32 @@ mod tests {
         .unwrap();
         thread::sleep(Duration::from_millis(200));
         assert!(*writes.0.lock().unwrap() > before + 10);
+    }
+
+    #[test]
+    fn blank_stops_frames_and_keeps_the_state() {
+        let writes = Counter::default();
+        let w = writes.clone();
+        let (stx, srx) = mpsc::channel();
+        let tx = spawn(
+            move || Ok(ThetaLighting::new(Box::new(w.clone()))),
+            move |s| stx.send(format!("{s:?}")).unwrap(),
+            Instant::now(),
+        );
+        wait_for(&srx, "Connected");
+        tx.send(Command::Apply(LightState {
+            mode: Mode::Anim("wave"),
+            ..LightState::default()
+        }))
+        .unwrap();
+        tx.send(Command::Blank(true)).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        let dark = *writes.0.lock().unwrap();
+        thread::sleep(Duration::from_millis(200));
+        assert_eq!(*writes.0.lock().unwrap(), dark, "no frames while dark");
+        tx.send(Command::Blank(false)).unwrap();
+        thread::sleep(Duration::from_millis(200));
+        assert!(*writes.0.lock().unwrap() > dark + 3, "animation resumes");
     }
 
     #[test]

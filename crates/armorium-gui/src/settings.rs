@@ -4,6 +4,7 @@
 //! elsewhere).
 
 use crate::eq::EqState;
+use crate::model::{self, LightState, Mode};
 use std::{collections::BTreeMap, path::PathBuf};
 
 /// Language of the window.
@@ -122,6 +123,48 @@ pub struct Settings {
     /// Equaliser of each device, by device id (one line per device:
     /// `eq.<id>=...`).
     pub eq: BTreeMap<String, EqState>,
+    /// The last lighting, shown again at the next start.
+    pub light: Option<LightState>,
+    /// Turn the lighting off while the screen is off.
+    pub off_screen: bool,
+    /// Turn the lighting off while the PC is locked.
+    pub off_lock: bool,
+    /// Turn the lighting off while the PC sleeps.
+    pub off_sleep: bool,
+}
+
+/// `light=` value: mode index, colour 1, colour 2, speed, brightness, on.
+fn light_text(l: &LightState) -> String {
+    format!(
+        "{},{},{},{},{},{}",
+        l.mode.index(),
+        model::to_hex(l.primary),
+        model::to_hex(l.secondary),
+        l.speed,
+        l.brightness,
+        u8::from(l.power)
+    )
+}
+
+fn parse_light(text: &str) -> Option<LightState> {
+    let p: Vec<&str> = text.split(',').map(str::trim).collect();
+    let [mode, c1, c2, speed, bright, on] = p.as_slice() else {
+        return None;
+    };
+    let unit = |s: &str| {
+        s.parse::<f32>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 1.0))
+    };
+    Some(LightState {
+        mode: Mode::from_index(mode.parse().ok()?),
+        primary: model::parse_hex(c1)?,
+        secondary: model::parse_hex(c2)?,
+        speed: unit(speed)?,
+        brightness: unit(bright)?,
+        power: *on == "1",
+    })
 }
 
 impl Default for Settings {
@@ -130,6 +173,10 @@ impl Default for Settings {
             backdrop: Backdrop::platform_default(),
             language: Language::System,
             eq: BTreeMap::new(),
+            light: None,
+            off_screen: true,
+            off_lock: false,
+            off_sleep: true,
         }
     }
 }
@@ -150,6 +197,10 @@ impl Settings {
                         s.backdrop = b;
                     }
                 }
+                "light" => s.light = parse_light(value),
+                "off.screen" => s.off_screen = value == "1",
+                "off.lock" => s.off_lock = value == "1",
+                "off.sleep" => s.off_sleep = value == "1",
                 "language" => {
                     if let Some(l) = Language::from_name(value) {
                         s.language = l;
@@ -172,6 +223,15 @@ impl Settings {
             self.backdrop.name(),
             self.language.name()
         );
+        text += &format!(
+            "off.screen={}\noff.lock={}\noff.sleep={}\n",
+            u8::from(self.off_screen),
+            u8::from(self.off_lock),
+            u8::from(self.off_sleep)
+        );
+        if let Some(l) = &self.light {
+            text += &format!("light={}\n", light_text(l));
+        }
         for (id, eq) in &self.eq {
             text += &format!("eq.{id}={}\n", eq.to_text());
         }
@@ -180,7 +240,12 @@ impl Settings {
 
     /// Where the settings live, if the platform says.
     pub fn path() -> Option<PathBuf> {
-        let dir = if cfg!(windows) {
+        Some(Self::dir()?.join("gui.txt"))
+    }
+
+    /// Armorium's own folder (settings, the headset picture).
+    pub fn dir() -> Option<PathBuf> {
+        Some(if cfg!(windows) {
             PathBuf::from(std::env::var_os("APPDATA")?).join("Armorium")
         } else if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
             PathBuf::from(xdg).join("armorium")
@@ -188,8 +253,7 @@ impl Settings {
             PathBuf::from(std::env::var_os("HOME")?)
                 .join(".config")
                 .join("armorium")
-        };
-        Some(dir.join("gui.txt"))
+        })
     }
 
     /// The saved settings, or the defaults when there are none yet.
@@ -236,6 +300,15 @@ mod tests {
         let mut eq = EqState::default();
         eq.apply_preset(2);
         s.eq.insert("rog-theta-71".into(), eq);
+        s.off_lock = true;
+        s.off_screen = false;
+        s.light = Some(LightState {
+            mode: Mode::from_index(12),
+            primary: armorium_core::Rgb::new(1, 2, 3),
+            speed: 0.25,
+            power: false,
+            ..LightState::default()
+        });
         assert_eq!(Settings::parse(&s.to_text()), s);
         assert_eq!(Settings::parse("eq.x=broken").eq.len(), 0);
         assert_eq!(

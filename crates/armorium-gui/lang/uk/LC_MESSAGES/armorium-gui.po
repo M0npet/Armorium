@@ -59,6 +59,9 @@ msgstr "Зв’язок втрачено"
 msgid "Not connected"
 msgstr "Не підключено"
 
+msgid "Demo: the headset isn't used"
+msgstr "Демо: навушники не використовуються"
+
 msgid "Lighting"
 msgstr "Підсвітка"
 
@@ -89,6 +92,9 @@ msgstr "{}. Запустіть Armorium від імені адміністрат
 msgid "Connection lost: {}"
 msgstr "Зв’язок втрачено: {}"
 
+msgid "Armorium wasn't restarted: Windows didn't get permission."
+msgstr "Armorium не перезапущено: Windows не отримала дозволу."
+
 msgid "Demo, nothing is sent"
 msgstr "Демо, нічого не надсилається"
 
@@ -103,6 +109,15 @@ msgstr "Пристрої"
 
 msgid "Settings"
 msgstr "Налаштування"
+
+msgid "Use the headset"
+msgstr "Підключити навушники"
+
+msgid "Restart as Administrator"
+msgstr "Перезапустити від імені адміністратора"
+
+msgid "Reconnect"
+msgstr "Підключити знову"
 
 msgid "Lighting off"
 msgstr "Підсвітку вимкнено"
@@ -194,6 +209,24 @@ msgstr "Корекція кольору"
 msgid "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does."
 msgstr "Підганяє світлодіоди Theta під вибрані кольори (налаштовано на око на справжніх навушниках). Вимкнено — кольори йдуть без змін, як у ASUS."
 
+msgid "Off while the screen is off"
+msgstr "Вимикати, коли екран вимкнено"
+
+msgid "Comes back when the screen turns on."
+msgstr "Вмикається знову, коли екран загоряється."
+
+msgid "Off while the PC is locked"
+msgstr "Вимикати, коли ПК заблоковано"
+
+msgid "Win+L; comes back after you sign in."
+msgstr "Win+L; вмикається знову після входу."
+
+msgid "Off while the PC sleeps"
+msgstr "Вимикати, коли ПК спить"
+
+msgid "After waking up Armorium sends the lighting again, in case the headset reset."
+msgstr "Після пробудження Armorium надсилає підсвітку знову — раптом навушники скинулися."
+
 msgid "Appearance"
 msgstr "Вигляд"
 
@@ -211,6 +244,24 @@ msgstr "Mica"
 
 msgid "Solid"
 msgstr "Solid"
+
+msgid "Headset picture"
+msgstr "Зображення навушників"
+
+msgid "Your picture is shown. Change the files and press Reload."
+msgstr "Показано ваше зображення. Змініть файли й натисніть «Оновити»."
+
+msgid "Your picture isn't shown: {}"
+msgstr "Ваше зображення не показано: {}"
+
+msgid "Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown."
+msgstr "Покладіть headset.png (і за бажання glow-l.png, glow-r.png, glow.txt) у папку headset програми Armorium і натисніть «Оновити». Доти показано намальовані навушники."
+
+msgid "Open folder"
+msgstr "Відкрити папку"
+
+msgid "Reload"
+msgstr "Оновити"
 
 msgid "About"
 msgstr "Про програму"

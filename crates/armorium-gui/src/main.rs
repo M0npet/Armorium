@@ -19,6 +19,8 @@
 
 mod eq;
 mod model;
+mod picture;
+mod power;
 mod settings;
 mod worker;
 
@@ -34,8 +36,9 @@ use eq::EqState;
 use model::{LightState, Mode};
 use settings::{Backdrop, Language, Settings};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use std::sync::mpsc::Sender;
 use std::{cell::RefCell, rc::Rc, time::Duration, time::Instant};
-use ui::{AppWindow, DeviceEntry, Theme};
+use ui::{AppWindow, DeviceEntry, HeadsetPicture, Theme};
 use worker::{Command, Status};
 
 /// Tabs a device can have (the `tabs` of [`DeviceEntry`]).
@@ -56,6 +59,25 @@ enum Toast {
     NotConnected = 6,
     NeedsAdmin = 7,
     ConnectionLost = 8,
+    // Only Windows restarts as Administrator.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    NotRestarted = 9,
+}
+
+/// Device states in the window (`DeviceEntry.state`).
+const STATE_CONNECTED: i32 = 1;
+const STATE_LOST: i32 = 2;
+const STATE_NOT_CONNECTED: i32 = 3;
+const STATE_DEMO: i32 = 4;
+
+/// Why nobody can see the lighting right now.
+#[derive(Default)]
+struct Away {
+    screen_off: bool,
+    locked: bool,
+    asleep: bool,
+    /// What the device thread was last told.
+    dark: bool,
 }
 
 /// A device the window knows about. Only the ROG Theta 7.1 for now; more
@@ -75,10 +97,14 @@ const DEVICES: [Device; 1] = [Device {
 
 /// What the window shares between its callbacks.
 struct App {
+    demo: bool,
     settings: RefCell<Settings>,
     devices: Rc<VecModel<DeviceEntry>>,
     eq_gains: Rc<VecModel<f32>>,
     toast_timer: Timer,
+    /// Saves the lighting a moment after the last change.
+    light_timer: Timer,
+    away: RefCell<Away>,
 }
 
 fn main() -> std::result::Result<(), slint::PlatformError> {
@@ -87,6 +113,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     let epoch = Instant::now();
 
     let app = Rc::new(App {
+        demo,
         settings: RefCell::new(Settings::load()),
         devices: Rc::new(VecModel::from(
             DEVICES
@@ -100,6 +127,8 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         )),
         eq_gains: Rc::new(VecModel::from(vec![0.0; eq::BANDS])),
         toast_timer: Timer::default(),
+        light_timer: Timer::default(),
+        away: RefCell::new(Away::default()),
     });
 
     language(&ui, &app);
@@ -126,17 +155,21 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     ui.set_eq_gains(app.eq_gains.clone().into());
     show_eq(&ui, &app);
 
-    let state = Rc::new(RefCell::new(LightState::default()));
+    // The lighting from last time; the headset shows it as soon as it opens.
+    let saved = app.settings.borrow().light.clone().unwrap_or_default();
+    let state = Rc::new(RefCell::new(saved));
     show_state(&ui, &state.borrow());
 
     let weak = ui.as_weak();
+    let restarted = std::env::args().any(|a| a == RESTARTED);
     let tx = worker::spawn(
-        move || open(demo),
+        move || open(demo, restarted),
         move |status| {
             let _ = weak.upgrade_in_event_loop(move |ui| show_status(&ui, status));
         },
         epoch,
     );
+    let _ = tx.send(Command::Apply(state.borrow().clone()));
 
     ui.on_device_picked({
         let (weak, app) = (ui.as_weak(), app.clone());
@@ -155,13 +188,26 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
 
     // Every edit on the Lighting tab ends in state-changed().
     let update = {
-        let (weak, state, tx) = (ui.as_weak(), state.clone(), tx.clone());
+        let (weak, app, state, tx) = (ui.as_weak(), app.clone(), state.clone(), tx.clone());
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let s = read_state(&ui);
             sync_color_widgets(&ui, &s);
             let _ = tx.send(Command::Apply(s.clone()));
+            app.settings.borrow_mut().light = Some(s.clone());
             *state.borrow_mut() = s;
+            // Slider drags change the state many times a second: save once
+            // they settle.
+            let (weak, app2) = (ui.as_weak(), app.clone());
+            app.light_timer.start(
+                TimerMode::SingleShot,
+                Duration::from_millis(800),
+                move || {
+                    if let Some(ui) = weak.upgrade() {
+                        save_settings(&ui, &app2);
+                    }
+                },
+            );
         }
     };
     let update = Rc::new(update);
@@ -220,6 +266,9 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     });
 
     equalizer(&ui, &app);
+    away(&ui, &app, &tx);
+    connection(&ui, &app, &tx);
+    headset_picture(&ui);
 
     // The live preview (and the window glow) follow the same animation as
     // the headset.
@@ -243,6 +292,10 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
 
     // Status updates from the worker need the toasts too.
     STATUS_APP.with(|a| *a.borrow_mut() = Some(app.clone()));
+    ui.set_can_elevate(cfg!(windows));
+    if demo {
+        set_device_state(&app, STATE_DEMO);
+    }
 
     window_chrome(&ui);
     backdrop(&ui, &app);
@@ -374,6 +427,211 @@ fn equalizer(ui: &AppWindow, app: &Rc<App>) {
     ui.on_eq_preamp_changed(move |db| edit(&|e| e.set_preamp(db)));
 }
 
+/// Turns the lighting off while nobody can see it (Settings > Lighting):
+/// screen off, PC locked or asleep. The state itself doesn't change, and
+/// nothing is stored in the headset for it.
+fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
+    {
+        let s = app.settings.borrow();
+        ui.set_off_screen(s.off_screen);
+        ui.set_off_lock(s.off_lock);
+        ui.set_off_sleep(s.off_sleep);
+    }
+    // Tell the device thread when the answer to "dark?" changes.
+    let decide = {
+        let (app, tx) = (app.clone(), tx.clone());
+        Rc::new(move || {
+            let s = app.settings.borrow();
+            let mut a = app.away.borrow_mut();
+            let dark = (s.off_screen && a.screen_off)
+                || (s.off_lock && a.locked)
+                || (s.off_sleep && a.asleep);
+            if dark != a.dark {
+                a.dark = dark;
+                let _ = tx.send(Command::Blank(dark));
+            }
+        })
+    };
+    ui.on_away_changed({
+        let (weak, app, decide) = (ui.as_weak(), app.clone(), decide.clone());
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut s = app.settings.borrow_mut();
+                s.off_screen = ui.get_off_screen();
+                s.off_lock = ui.get_off_lock();
+                s.off_sleep = ui.get_off_sleep();
+            }
+            save_settings(&ui, &app);
+            decide();
+        }
+    });
+    let weak = ui.as_weak();
+    power::watch(move |event| {
+        let _ = weak.upgrade_in_event_loop(move |_| {
+            AWAY.with(|f| {
+                if let Some(f) = f.borrow().as_ref() {
+                    f(event);
+                }
+            });
+        });
+    });
+    let (app, tx) = (app.clone(), tx.clone());
+    AWAY.with(|f| {
+        *f.borrow_mut() = Some(Box::new(move |event| {
+            {
+                let mut a = app.away.borrow_mut();
+                match event {
+                    power::Event::ScreenOff => a.screen_off = true,
+                    power::Event::ScreenOn => a.screen_off = false,
+                    power::Event::Locked => a.locked = true,
+                    power::Event::Unlocked => a.locked = false,
+                    power::Event::Sleep => a.asleep = true,
+                    power::Event::Wake => a.asleep = false,
+                }
+            }
+            decide();
+            if event == power::Event::Wake {
+                // The headset may have reset (or come back on USB) while
+                // the PC slept: send the lighting again once USB settles.
+                let tx = tx.clone();
+                Timer::single_shot(Duration::from_secs(3), move || {
+                    let _ = tx.send(Command::Refresh);
+                });
+            }
+        }));
+    });
+}
+
+/// Handles a [`power::Event`] on the UI thread.
+type AwayHandler = Box<dyn Fn(power::Event)>;
+
+thread_local! {
+    /// The handler set up by [`away`].
+    static AWAY: RefCell<Option<AwayHandler>> = const { RefCell::new(None) };
+}
+
+/// Argument a restarted Armorium gets: the old one may still hold the
+/// headset for a moment, so opening it is retried.
+const RESTARTED: &str = "--restarted";
+
+/// Reconnect, and restart as Administrator (RtsUapx needs it) or out of
+/// the demo.
+fn connection(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
+    ui.on_reconnect({
+        let (weak, tx) = (ui.as_weak(), tx.clone());
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_toast_kind(0);
+            }
+            let _ = tx.send(Command::Refresh);
+        }
+    });
+    ui.on_restart_admin({
+        let (weak, app) = (ui.as_weak(), app.clone());
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                restart_as_admin(&ui, &app);
+            }
+        }
+    });
+}
+
+/// Starts Armorium again as Administrator and with the headset (without
+/// `--demo`); this one closes once Windows has started the new one.
+#[cfg(windows)]
+fn restart_as_admin(ui: &AppWindow, _app: &App) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let exe = exe.display().to_string().replace('\'', "''");
+    let weak = ui.as_weak();
+    // Windows asks for permission (UAC) meanwhile: not on the UI thread.
+    std::thread::spawn(move || {
+        let started = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                &format!(
+                    "$ErrorActionPreference='Stop'; Start-Process -FilePath '{exe}' -ArgumentList '{RESTARTED}' -Verb RunAs"
+                ),
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .is_ok_and(|s| s.success());
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            if started {
+                let _ = slint::quit_event_loop();
+            } else if let Some(app) = STATUS_APP.with(|a| a.borrow().clone()) {
+                toast(&ui, &app, Toast::NotRestarted, "");
+            }
+        });
+    });
+}
+
+/// Only Windows needs Administrator rights for the headset.
+#[cfg(not(windows))]
+fn restart_as_admin(_ui: &AppWindow, _app: &App) {}
+
+/// Your own headset picture (see [`picture`]): loaded at start and on
+/// Reload; Open folder creates and shows the folder.
+fn headset_picture(ui: &AppWindow) {
+    let load = {
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let g = ui.global::<HeadsetPicture>();
+            let Some(dir) = picture::folder() else {
+                g.set_status(0);
+                return;
+            };
+            g.set_folder(dir.display().to_string().into());
+            match picture::load(&dir) {
+                Ok(None) => g.set_status(0),
+                Ok(Some(p)) => {
+                    g.set_photo(p.photo);
+                    g.set_masks(p.masks.is_some());
+                    if let Some((l, r)) = p.masks {
+                        g.set_mask_l(l);
+                        g.set_mask_r(r);
+                    }
+                    let gl = p.glow;
+                    g.set_halos(gl.halos.unwrap_or(!g.get_masks()));
+                    g.set_l_x(gl.left.0);
+                    g.set_l_y(gl.left.1);
+                    g.set_r_x(gl.right.0);
+                    g.set_r_y(gl.right.1);
+                    g.set_size(gl.size);
+                    g.set_strength(gl.strength);
+                    g.set_status(1);
+                }
+                Err(e) => {
+                    g.set_error(e.into());
+                    g.set_status(2);
+                }
+            }
+        }
+    };
+    load();
+    ui.on_picture_reload(load);
+    ui.on_picture_open_folder(|| {
+        let Some(dir) = picture::folder() else { return };
+        let _ = std::fs::create_dir_all(&dir);
+        let opener = if cfg!(windows) {
+            "explorer.exe"
+        } else if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        };
+        let _ = std::process::Command::new(opener).arg(&dir).spawn();
+    });
+}
+
 /// The window backdrop from Settings: shown once the window exists, and
 /// changed (and saved) when the user picks another one.
 fn backdrop(ui: &AppWindow, app: &Rc<App>) {
@@ -493,16 +751,25 @@ fn window_chrome(ui: &AppWindow) {
 }
 
 #[cfg(windows)]
-fn open(demo: bool) -> Result<ThetaLighting> {
+fn open(demo: bool, restarted: bool) -> Result<ThetaLighting> {
     if demo {
         return Ok(ThetaLighting::new(Box::new(worker::Demo)));
     }
-    let transport = armorium_rtsuapx::RtsUapx::open(rog_theta71::IDS[0])?;
-    Ok(ThetaLighting::new(Box::new(transport)))
+    // Right after a restart the old Armorium may still hold the headset.
+    let tries = if restarted { 6 } else { 1 };
+    let mut result = armorium_rtsuapx::RtsUapx::open(rog_theta71::IDS[0]);
+    for _ in 1..tries {
+        if result.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        result = armorium_rtsuapx::RtsUapx::open(rog_theta71::IDS[0]);
+    }
+    Ok(ThetaLighting::new(Box::new(result?)))
 }
 
 #[cfg(not(windows))]
-fn open(demo: bool) -> Result<ThetaLighting> {
+fn open(demo: bool, _restarted: bool) -> Result<ThetaLighting> {
     if demo {
         return Ok(ThetaLighting::new(Box::new(worker::Demo)));
     }
@@ -526,30 +793,38 @@ fn show_status(ui: &AppWindow, status: Status) {
     let Some(app) = STATUS_APP.with(|a| a.borrow().clone()) else {
         return;
     };
-    // Device states: 1 connected, 2 connection lost, 3 not connected.
     let state = match status {
-        Status::Connected => 1,
+        Status::Connected if app.demo => STATE_DEMO,
+        Status::Connected => {
+            ui.set_needs_admin(false);
+            STATE_CONNECTED
+        }
         Status::Unavailable(e) => {
             // The back end's message may already say what to do.
             let needs_admin = e.contains("denied") || e.contains("os error 5");
+            ui.set_needs_admin(needs_admin);
             let kind = if needs_admin && !e.contains("Administrator") {
                 Toast::NeedsAdmin
             } else {
                 Toast::NotConnected
             };
             toast(ui, &app, kind, &e);
-            3
+            STATE_NOT_CONNECTED
         }
         Status::Failed(e) => {
             toast(ui, &app, Toast::ConnectionLost, &e);
-            2
+            STATE_LOST
         }
         Status::Saved => {
             toast(ui, &app, Toast::Saved, "");
             return;
         }
     };
-    // The worker drives the Theta, the first device.
+    set_device_state(&app, state);
+}
+
+/// The worker drives the Theta, the first device.
+fn set_device_state(app: &App, state: i32) {
     if let Some(mut d) = app.devices.row_data(0) {
         d.state = state;
         app.devices.set_row_data(0, d);

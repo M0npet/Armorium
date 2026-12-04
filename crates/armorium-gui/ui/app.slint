@@ -41,6 +41,25 @@ export global Theme {
     out property <color> well: self.glass ? #15171B99 : Palette.well;
 }
 
+// Your own headset picture (see src/picture.rs): loaded from Armorium's
+// folder at run time, so changing it needs no build.
+export global HeadsetPicture {
+    in property <int> status; // 0 none (drawn headset), 1 in use, 2 error
+    in property <string> error;
+    in property <string> folder;
+    in property <image> photo;
+    in property <bool> masks;
+    in property <image> mask-l;
+    in property <image> mask-r;
+    in property <bool> halos: true;
+    in property <float> l-x: 0.25;
+    in property <float> l-y: 0.72;
+    in property <float> r-x: 0.75;
+    in property <float> r-y: 0.72;
+    in property <float> size: 0.42;
+    in property <float> strength: 0.85;
+}
+
 // Simple 24x24 line icons (our own drawings).
 export global Icons {
     out property <string> menu: "M4 7 H20 M4 12 H20 M4 17 H20";
@@ -59,7 +78,7 @@ export global Icons {
 // 0 Lighting, 1 Equalizer, 2 Device (information).
 export struct DeviceEntry {
     name: string,
-    state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected
+    state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected, 4 demo
     tabs: [int],
 }
 
@@ -100,11 +119,17 @@ global Names {
     }
 
     public pure function state-label(s: int) -> string {
-        return [@tr("Connecting"), @tr("Connected"), @tr("Connection lost"), @tr("Not connected")][s];
+        return [
+            @tr("Connecting"),
+            @tr("Connected"),
+            @tr("Connection lost"),
+            @tr("Not connected"),
+            @tr("Demo: the headset isn't used")
+        ][s];
     }
 
     public pure function state-color(s: int) -> color {
-        return [Palette.faint, Palette.ok, Palette.bad, Palette.warn][s];
+        return [Palette.faint, Palette.ok, Palette.bad, Palette.warn, #60A5FA][s];
     }
 
     public pure function tab-label(t: int) -> string {
@@ -293,6 +318,31 @@ component ActionButton inherits Rectangle {
 
     ta := TouchArea {
         enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A secondary action: outlined, small.
+component SmallButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+    height: 30px;
+    width: txt.preferred-width + 26px;
+    border-radius: 6px;
+    background: ta.pressed ? #ffffff1f : ta.has-hover ? #ffffff14 : #ffffff0a;
+    border-width: 1px;
+    border-color: #ffffff24;
+    txt := Text {
+        text: root.label;
+        color: Palette.text;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    ta := TouchArea {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
@@ -615,7 +665,7 @@ component Cup inherits Rectangle {
 
 // The headset seen from behind, drawn in a 200x200 box: padded headband
 // with sliders and yokes, and the two lit ear cups.
-component HeadsetArt inherits Rectangle {
+component DrawnHeadset inherits Rectangle {
     in property <color> glow-l;
     in property <color> glow-r;
     in property <bool> lit;
@@ -707,6 +757,61 @@ component HeadsetArt inherits Rectangle {
         glow: root.glow-r;
         lit: root.lit;
         side: 1;
+    }
+}
+
+// The preview: your own picture when there is one (HeadsetPicture),
+// otherwise our drawing. The picture is lit by the zone colours through
+// its masks and/or soft halos over the logos.
+component HeadsetArt inherits Rectangle {
+    in property <color> glow-l;
+    in property <color> glow-r;
+    in property <bool> lit;
+
+    if HeadsetPicture.status != 1: DrawnHeadset {
+        width: root.width;
+        height: root.height;
+        glow-l: root.glow-l;
+        glow-r: root.glow-r;
+        lit: root.lit;
+    }
+    if HeadsetPicture.status == 1: Rectangle {
+        Image {
+            width: root.width;
+            height: root.height;
+            source: HeadsetPicture.photo;
+            image-fit: contain;
+        }
+
+        if HeadsetPicture.masks: Image {
+            width: root.width;
+            height: root.height;
+            source: HeadsetPicture.mask-l;
+            image-fit: contain;
+            colorize: root.glow-l;
+            opacity: root.lit ? 1 : 0;
+        }
+        if HeadsetPicture.masks: Image {
+            width: root.width;
+            height: root.height;
+            source: HeadsetPicture.mask-r;
+            image-fit: contain;
+            colorize: root.glow-r;
+            opacity: root.lit ? 1 : 0;
+        }
+        if HeadsetPicture.halos: Rectangle {
+            for z in [
+                { x: HeadsetPicture.l-x, y: HeadsetPicture.l-y, c: root.glow-l },
+                { x: HeadsetPicture.r-x, y: HeadsetPicture.r-y, c: root.glow-r },
+            ]: Rectangle {
+                property <float> a: root.lit ? HeadsetPicture.strength : 0;
+                width: root.width * HeadsetPicture.size;
+                height: self.width;
+                x: root.width * z.x - self.width / 2;
+                y: root.height * z.y - self.height / 2;
+                background: @radial-gradient(circle, z.c.with-alpha(self.a) 0%, z.c.with-alpha(self.a * 0.4) 22%, z.c.with-alpha(0) 60%);
+            }
+        }
     }
 }
 
@@ -852,11 +957,18 @@ export component AppWindow inherits Window {
 
     // Settings
     in-out property <int> language: 0; // 0 system, 1 English, 2 Ukrainian, 3 German
+    in-out property <bool> off-screen: true;
+    in-out property <bool> off-lock;
+    in-out property <bool> off-sleep: true;
+
+    // Connection: restarting as Administrator exists on Windows only.
+    in property <bool> can-elevate;
+    in property <bool> needs-admin;
 
     // Messages: kind picks the sentence, arg fills it in.
     // 0 none, 1 bad hex, 2 saving, 3 saved, 4 settings not saved,
     // 5 backdrop unavailable, 6 not connected, 7 not connected (needs admin),
-    // 8 connection lost
+    // 8 connection lost, 9 not restarted
     in property <int> toast-kind;
     in property <string> toast-arg;
 
@@ -873,6 +985,11 @@ export component AppWindow inherits Window {
     callback eq-preset-picked(int);
     callback eq-toggled(bool);
     callback eq-preamp-changed(float);
+    callback away-changed();
+    callback reconnect();
+    callback restart-admin();
+    callback picture-reload();
+    callback picture-open-folder();
 
     // Window chrome (we draw our own title bar).
     callback drag-window();
@@ -913,6 +1030,9 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 8 {
             return @tr("Connection lost: {}", root.toast-arg);
+        }
+        if root.toast-kind == 9 {
+            return @tr("Armorium wasn't restarted: Windows didn't get permission.");
         }
         return "";
     }
@@ -1219,6 +1339,23 @@ export component AppWindow inherits Window {
                                 text: Names.state-label(root.dev.state);
                                 color: Palette.dim;
                                 font-size: 13px;
+                                vertical-alignment: center;
+                            }
+
+                            // What to do when the headset isn't in use.
+                            if root.can-elevate && (root.dev.state == 4 || (root.dev.state == 3 && root.needs-admin)): SmallButton {
+                                label: root.dev.state == 4 ? @tr("Use the headset") : @tr("Restart as Administrator");
+                                clicked => {
+                                    root.restart-admin();
+                                }
+                            }
+                            if root.dev.state == 2 || (root.dev.state == 3 && !(root.can-elevate && root.needs-admin)): SmallButton {
+                                label: @tr("Reconnect");
+                                clicked => {
+                                    root.reconnect();
+                                }
+                            }
+                            Rectangle {
                                 horizontal-stretch: 1;
                             }
                         }
@@ -1775,6 +1912,34 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+
+                        Rule { }
+
+                        for o[i] in [
+                            { t: @tr("Off while the screen is off"), n: @tr("Comes back when the screen turns on.") },
+                            { t: @tr("Off while the PC is locked"), n: @tr("Win+L; comes back after you sign in.") },
+                            { t: @tr("Off while the PC sleeps"), n: @tr("After waking up Armorium sends the lighting again, in case the headset reset.") },
+                        ]: SettingRow {
+                            title: o.t;
+                            note: o.n;
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on: i == 0 ? root.off-screen : i == 1 ? root.off-lock : root.off-sleep;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        if i == 0 {
+                                            root.off-screen = on;
+                                        } else if i == 1 {
+                                            root.off-lock = on;
+                                        } else {
+                                            root.off-sleep = on;
+                                        }
+                                        root.away-changed();
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Plate {
@@ -1794,6 +1959,38 @@ export component AppWindow inherits Window {
                                     clicked => {
                                         Theme.backdrop = b.v;
                                         root.backdrop-changed(b.v);
+                                    }
+                                }
+                            }
+                        }
+
+                        Rule { }
+
+                        SettingRow {
+                            title: @tr("Headset picture");
+                            note: HeadsetPicture.status == 1 ? @tr("Your picture is shown. Change the files and press Reload.")
+                                : HeadsetPicture.status == 2 ? @tr("Your picture isn't shown: {}", HeadsetPicture.error)
+                                : @tr("Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown.");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                VerticalLayout {
+                                    alignment: center;
+                                    SmallButton {
+                                        label: @tr("Open folder");
+                                        clicked => {
+                                            root.picture-open-folder();
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    SmallButton {
+                                        label: @tr("Reload");
+                                        clicked => {
+                                            root.picture-reload();
+                                        }
                                     }
                                 }
                             }

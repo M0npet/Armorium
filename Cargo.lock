@@ -270,6 +270,7 @@ dependencies = [
  "slint-build",
  "sys-locale",
  "window-vibrancy",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

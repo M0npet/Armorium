@@ -59,6 +59,9 @@ msgstr "Verbindung verloren"
 msgid "Not connected"
 msgstr "Nicht verbunden"
 
+msgid "Demo: the headset isn't used"
+msgstr "Demo: Das Headset wird nicht benutzt"
+
 msgid "Lighting"
 msgstr "Beleuchtung"
 
@@ -89,6 +92,9 @@ msgstr "{}. Starte Armorium als Administrator."
 msgid "Connection lost: {}"
 msgstr "Verbindung verloren: {}"
 
+msgid "Armorium wasn't restarted: Windows didn't get permission."
+msgstr "Armorium wurde nicht neu gestartet: Windows hat keine Erlaubnis bekommen."
+
 msgid "Demo, nothing is sent"
 msgstr "Demo, es wird nichts gesendet"
 
@@ -103,6 +109,15 @@ msgstr "Geräte"
 
 msgid "Settings"
 msgstr "Einstellungen"
+
+msgid "Use the headset"
+msgstr "Headset verwenden"
+
+msgid "Restart as Administrator"
+msgstr "Als Administrator neu starten"
+
+msgid "Reconnect"
+msgstr "Neu verbinden"
 
 msgid "Lighting off"
 msgstr "Beleuchtung aus"
@@ -194,6 +209,24 @@ msgstr "Farbkorrektur"
 msgid "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does."
 msgstr "Passt die LEDs des Theta an die gewählten Farben an (nach Auge an einem echten Headset abgestimmt). Aus sendet die Farben unverändert, wie ASUS."
 
+msgid "Off while the screen is off"
+msgstr "Aus, wenn der Bildschirm aus ist"
+
+msgid "Comes back when the screen turns on."
+msgstr "Geht wieder an, wenn der Bildschirm angeht."
+
+msgid "Off while the PC is locked"
+msgstr "Aus, wenn der PC gesperrt ist"
+
+msgid "Win+L; comes back after you sign in."
+msgstr "Win+L; geht nach dem Anmelden wieder an."
+
+msgid "Off while the PC sleeps"
+msgstr "Aus, wenn der PC schläft"
+
+msgid "After waking up Armorium sends the lighting again, in case the headset reset."
+msgstr "Nach dem Aufwachen sendet Armorium die Beleuchtung erneut, falls sich das Headset zurückgesetzt hat."
+
 msgid "Appearance"
 msgstr "Darstellung"
 
@@ -211,6 +244,24 @@ msgstr "Mica"
 
 msgid "Solid"
 msgstr "Einfarbig"
+
+msgid "Headset picture"
+msgstr "Headset-Bild"
+
+msgid "Your picture is shown. Change the files and press Reload."
+msgstr "Dein Bild wird angezeigt. Ändere die Dateien und klick auf „Neu laden“."
+
+msgid "Your picture isn't shown: {}"
+msgstr "Dein Bild wird nicht angezeigt: {}"
+
+msgid "Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown."
+msgstr "Leg headset.png (und optional glow-l.png, glow-r.png, glow.txt) in den Ordner headset von Armorium und klick auf „Neu laden“. Bis dahin wird das gezeichnete Headset angezeigt."
+
+msgid "Open folder"
+msgstr "Ordner öffnen"
+
+msgid "Reload"
+msgstr "Neu laden"
 
 msgid "About"
 msgstr "Über"
