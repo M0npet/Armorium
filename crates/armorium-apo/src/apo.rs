@@ -84,7 +84,7 @@ impl Kind {
     /// Settings of this kind with everything off.
     fn off(self) -> Settings {
         match self {
-            Kind::Eq => Settings::Eq(EqState::default(), SoundState::default()),
+            Kind::Eq => Settings::Eq(EqState::default(), Box::default()),
             Kind::Voice => Settings::Voice(VoiceState::default()),
         }
     }
@@ -94,7 +94,7 @@ impl Kind {
 #[derive(Clone, Debug, PartialEq)]
 enum Settings {
     /// Equaliser and the effects after it.
-    Eq(EqState, SoundState),
+    Eq(EqState, Box<SoundState>),
     Voice(VoiceState),
 }
 
@@ -174,7 +174,7 @@ fn read_settings(kind: Kind, path: &PathBuf) -> Option<Settings> {
         // The effects line is optional (older files have none).
         Kind::Eq => EqState::parse(line).map(|e| {
             let fx = lines.next().and_then(SoundState::parse).unwrap_or_default();
-            Settings::Eq(e, fx)
+            Settings::Eq(e, Box::new(fx))
         }),
         Kind::Voice => VoiceState::parse(line).map(Settings::Voice),
     }

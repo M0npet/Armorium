@@ -61,9 +61,11 @@ mod windows {
         WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
     };
 
+    type Report = Box<dyn Fn(Event)>;
+
     thread_local! {
         /// The callback for this thread's window procedure.
-        static REPORT: RefCell<Option<Box<dyn Fn(Event)>>> = const { RefCell::new(None) };
+        static REPORT: RefCell<Option<Report>> = const { RefCell::new(None) };
     }
 
     fn wide(s: &str) -> Vec<u16> {
