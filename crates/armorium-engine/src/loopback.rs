@@ -125,7 +125,7 @@ impl Loopback {
                     .map_err(err)?;
                 let n = frames as usize * self.channels;
                 if flags & (AUDCLNT_BUFFERFLAGS_SILENT.0 as u32) != 0 || data.is_null() {
-                    self.buf.extend(std::iter::repeat_n(0.0, n));
+                    self.buf.resize(self.buf.len() + n, 0.0);
                 } else {
                     let bytes = std::slice::from_raw_parts(data, n * width);
                     let enc = self.encoding;
