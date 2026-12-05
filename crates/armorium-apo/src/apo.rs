@@ -100,14 +100,17 @@ enum Settings {
 
 /// A running chain.
 enum Chain {
-    Eq(Processor, Box<SoundProcessor>),
+    Eq(Box<Processor>, Box<SoundProcessor>),
     Voice(Box<VoiceProcessor>),
 }
 
 impl Chain {
     fn new(kind: Kind, rate: f64) -> Self {
         match kind {
-            Kind::Eq => Chain::Eq(Processor::new(rate), Box::new(SoundProcessor::new(rate))),
+            Kind::Eq => Chain::Eq(
+                Box::new(Processor::new(rate)),
+                Box::new(SoundProcessor::new(rate)),
+            ),
             Kind::Voice => Chain::Voice(Box::new(VoiceProcessor::new(rate))),
         }
     }
