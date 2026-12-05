@@ -215,12 +215,23 @@ fn verify_signature(path: &Path) -> io::Result<()> {
     data.Anonymous.pFile = &mut file;
     data.dwStateAction = WTD_STATEACTION_VERIFY;
     let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    let data_ptr = (&mut data as *mut WINTRUST_DATA).cast::<c_void>();
     // SAFETY: valid action GUID and data; no window.
-    let result = unsafe { WinVerifyTrust(null_mut(), &mut action, data_ptr) };
+    let result = unsafe {
+        WinVerifyTrust(
+            null_mut(),
+            &mut action,
+            std::ptr::addr_of_mut!(data).cast::<c_void>(),
+        )
+    };
     data.dwStateAction = WTD_STATEACTION_CLOSE;
     // SAFETY: releases the state of the call above.
-    unsafe { WinVerifyTrust(null_mut(), &mut action, data_ptr) };
+    unsafe {
+        WinVerifyTrust(
+            null_mut(),
+            &mut action,
+            std::ptr::addr_of_mut!(data).cast::<c_void>(),
+        )
+    };
     if result == 0 {
         Ok(())
     } else {
