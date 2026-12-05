@@ -120,6 +120,9 @@ pub struct Settings {
     pub backdrop: Backdrop,
     /// Window language.
     pub language: Language,
+    /// Whether the window glow follows lighting animations (costs CPU/GPU:
+    /// it repaints the whole window); off, it stays on the main colour.
+    pub glow_anim: bool,
     /// Equaliser of each device, by device id (one line per device:
     /// `eq.<id>=...`).
     pub eq: BTreeMap<String, EqState>,
@@ -225,6 +228,7 @@ impl Default for Settings {
         Self {
             backdrop: Backdrop::platform_default(),
             language: Language::System,
+            glow_anim: false,
             eq: BTreeMap::new(),
             devices: BTreeMap::new(),
         }
@@ -251,6 +255,7 @@ impl Settings {
                 "light" | "off.screen" | "off.lock" | "off.sleep" => {
                     s.device_mut(LEGACY_DEVICE).set(key, value);
                 }
+                "glow.anim" => s.glow_anim = value == "1",
                 "language" => {
                     if let Some(l) = Language::from_name(value) {
                         s.language = l;
@@ -276,9 +281,10 @@ impl Settings {
     /// The file contents for these settings.
     pub fn to_text(&self) -> String {
         let mut text = format!(
-            "backdrop={}\nlanguage={}\n",
+            "backdrop={}\nlanguage={}\nglow.anim={}\n",
             self.backdrop.name(),
-            self.language.name()
+            self.language.name(),
+            u8::from(self.glow_anim)
         );
         for (id, d) in &self.devices {
             text += &d.to_text(id);

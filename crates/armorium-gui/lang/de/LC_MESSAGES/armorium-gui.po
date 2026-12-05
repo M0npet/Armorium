@@ -269,3 +269,12 @@ msgstr "Über"
 msgid "Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1)."
 msgstr "Armorium {}, quelloffene Software zur Steuerung von ASUS- und ROG-Peripherie. MIT-Lizenz. Schriften: Tektur und Onest (SIL Open Font License 1.1)."
 
+
+msgid "Animated window glow"
+msgstr "Animiertes Fensterleuchten"
+
+msgid "The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU."
+msgstr "Das Leuchten hinter dem Fenster folgt den Lichtanimationen. Aus bleibt es in der Hauptfarbe, und die App braucht deutlich weniger CPU."
+
+msgid "Lighting options"
+msgstr "Lichtoptionen"

@@ -288,23 +288,53 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     connection(&ui, &app, &tx);
     headset_picture(&ui);
 
-    // The live preview (and the window glow) follow the same animation as
-    // the headset.
+    // The live preview follows the same animation as the headset at 30 fps;
+    // it is small, so redrawing it is cheap. The window glow covers the whole
+    // window: it stays on the main colour unless Settings → Appearance asks
+    // it to follow the animation (then at 10 fps), and the accent colour (buttons,
+    // sliders, plates) stays on the main colour instead of flickering with
+    // the animation: every change of those repaints the whole window. Nothing
+    // is set when it hasn't changed, and nothing runs while the window is
+    // minimised.
     let preview = Timer::default();
     preview.start(TimerMode::Repeated, Duration::from_millis(33), {
-        let (weak, state) = (ui.as_weak(), state.clone());
+        let (weak, state, app) = (ui.as_weak(), state.clone(), app.clone());
+        let mut last = Preview::default();
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            if minimized(&ui) {
+                return;
+            }
             let s = state.borrow();
             let t = epoch.elapsed().as_secs_f32();
             let c = s.colors_at(t, &[0.0, 1.0]);
-            ui.set_zone_l(color(c[0]));
-            ui.set_zone_r(color(c[1]));
-            ui.set_accent(color(model::accent(if s.power {
-                c[0]
+            let zones = (c[0], c[1]);
+            if last.zones != Some(zones) {
+                ui.set_zone_l(color(c[0]));
+                ui.set_zone_r(color(c[1]));
+                last.zones = Some(zones);
+            }
+            last.tick = last.tick.wrapping_add(1);
+            let halo = if s.is_animated() && !app.settings.borrow().glow_anim {
+                let still = anim::scale(s.primary, s.brightness);
+                (still, still)
+            } else {
+                zones
+            };
+            if (last.tick % 3 == 0 || last.halo.is_none()) && last.halo != Some(halo) {
+                ui.set_halo_l(color(halo.0));
+                ui.set_halo_r(color(halo.1));
+                last.halo = Some(halo);
+            }
+            let accent = model::accent(if s.power {
+                s.primary
             } else {
                 Rgb::new(0, 0, 0)
-            })));
+            });
+            if last.accent != Some(accent) {
+                ui.set_accent(color(accent));
+                last.accent = Some(accent);
+            }
         }
     });
 
@@ -318,6 +348,20 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     window_chrome(&ui);
     backdrop(&ui, &app);
     ui.run()
+}
+
+/// What the preview timer last put on screen.
+#[derive(Default)]
+struct Preview {
+    tick: u32,
+    zones: Option<(Rgb, Rgb)>,
+    halo: Option<(Rgb, Rgb)>,
+    accent: Option<Rgb>,
+}
+
+/// Whether the window is minimised (nothing to draw then).
+fn minimized(ui: &AppWindow) -> bool {
+    ui.window().is_minimized()
 }
 
 thread_local! {
@@ -681,6 +725,15 @@ fn backdrop(ui: &AppWindow, app: &Rc<App>) {
         }
     });
 
+    ui.set_glow_anim(app.settings.borrow().glow_anim);
+    ui.on_glow_anim_changed({
+        let (weak, app) = (ui.as_weak(), app.clone());
+        move |on| {
+            let Some(ui) = weak.upgrade() else { return };
+            app.settings.borrow_mut().glow_anim = on;
+            save_settings(&ui, &app);
+        }
+    });
     ui.on_backdrop_changed({
         let (weak, app) = (ui.as_weak(), app.clone());
         move |index| {

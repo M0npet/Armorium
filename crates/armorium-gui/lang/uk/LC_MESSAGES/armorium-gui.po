@@ -269,3 +269,12 @@ msgstr "Про програму"
 msgid "Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1)."
 msgstr "Armorium {} — відкрита програма для керування периферією ASUS і ROG. Ліцензія MIT. Шрифти: Tektur і Onest (SIL Open Font License 1.1)."
 
+
+msgid "Animated window glow"
+msgstr "Анімоване світіння вікна"
+
+msgid "The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU."
+msgstr "Світіння за вікном повторює анімацію підсвітки. Вимкнено — воно лишається основного кольору, і програма навантажує процесор значно менше."
+
+msgid "Lighting options"
+msgstr "Налаштування підсвітки"
