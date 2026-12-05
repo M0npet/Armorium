@@ -38,6 +38,8 @@ use std::path::PathBuf;
 /// The output's sample rate and bit depth (Windows' default format).
 #[cfg(windows)]
 #[allow(unsafe_code)]
+// IPolicyConfig keeps Windows' method names.
+#[allow(non_snake_case)]
 pub mod format;
 #[cfg(windows)]
 #[allow(unsafe_code)]
