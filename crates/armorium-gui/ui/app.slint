@@ -86,8 +86,11 @@ export struct DeviceEntry {
 // Translated names shared by the window.
 global Names {
     // Names of the lighting modes: 0-7 driven from the PC, 8-20 the headset's
-    // own effects (raw 2-14).
+    // own effects (raw 2-14), 21 music (from the PC).
     public pure function mode-label(i: int) -> string {
+        if i == 21 {
+            return @tr("Music");
+        }
         if i >= 8 {
             return @tr("Effect {}", i - 6);
         }
@@ -104,6 +107,9 @@ global Names {
     }
 
     public pure function mode-hint(i: int) -> string {
+        if i == 21 {
+            return @tr("Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2.");
+        }
         if i == 0 {
             return @tr("One colour from the PC. Save as startup colour keeps it in the headset.");
         }
@@ -1262,6 +1268,7 @@ export component AppWindow inherits Window {
     // Lighting data from Rust
     in property <int> pc-count: 8;
     in property <int> hw-count: 13;
+    in property <int> music-index: 21; // after the headset's effects
     in property <[color]> swatches;
     in property <color> zone-l: #ff0000;
     in property <color> zone-r: #ff0000;
@@ -1423,8 +1430,9 @@ export component AppWindow inherits Window {
     callback close-window();
 
     property <DeviceEntry> dev: root.devices[root.device];
-    property <bool> two-colors: root.mode == 3 || root.mode == 4 || root.mode == 7;
-    property <bool> pc-driven: root.mode < root.pc-count;
+    property <bool> music: root.mode == root.music-index;
+    property <bool> two-colors: root.mode == 3 || root.mode == 4 || root.mode == 7 || root.music;
+    property <bool> pc-driven: root.mode < root.pc-count || root.music;
     property <bool> animated: root.mode >= 1 && root.pc-driven;
     property <color> current: root.slot == 0 ? root.primary : root.secondary;
     property <bool> lit: root.power;
@@ -1968,19 +1976,21 @@ export component AppWindow inherits Window {
                             }
 
                             pc := Rectangle {
-                                property <int> cols: 4; // fixed, so the plate's height never jumps
+                                property <int> cols: 5; // fixed, so the plate's height never jumps
                                 property <length> gap: 8px;
                                 property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
-                                height: Math.ceil(root.pc-count / self.cols) * (34px + self.gap) - self.gap;
-                                for i in root.pc-count: Chip {
+                                // The PC modes, then Music.
+                                height: Math.ceil((root.pc-count + 1) / self.cols) * (34px + self.gap) - self.gap;
+                                for i in root.pc-count + 1: Chip {
+                                    property <int> m: i < root.pc-count ? i : root.music-index;
                                     x: Math.mod(i, pc.cols) * (pc.chip-w + pc.gap);
                                     y: Math.floor(i / pc.cols) * (34px + pc.gap);
                                     width: pc.chip-w;
-                                    label: Names.mode-label(i);
+                                    label: Names.mode-label(self.m);
                                     accent: root.accent;
-                                    selected: root.mode == i;
+                                    selected: root.mode == self.m;
                                     clicked => {
-                                        root.mode = i;
+                                        root.mode = self.m;
                                         root.state-changed();
                                     }
                                 }
@@ -2145,7 +2155,7 @@ export component AppWindow inherits Window {
 
                             HorizontalLayout {
                                 Text {
-                                    text: @tr("Speed");
+                                    text: root.music ? @tr("Reaction") : @tr("Speed");
                                     color: root.animated ? Palette.text : Palette.faint;
                                 }
 

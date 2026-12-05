@@ -28,6 +28,7 @@ mod eq;
 mod games;
 mod mic;
 mod model;
+mod music;
 mod picture;
 mod power;
 mod profiles;
@@ -143,6 +144,8 @@ struct App {
     away: RefCell<Away>,
     /// The tray icon, while it exists (Windows).
     tray: RefCell<Option<tray::Tray>>,
+    /// Listening to the music while the lighting follows it.
+    music: RefCell<music::Capture>,
 }
 
 fn main() -> std::result::Result<(), slint::PlatformError> {
@@ -174,6 +177,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         light_timer: Timer::default(),
         away: RefCell::new(Away::default()),
         tray: RefCell::new(None),
+        music: RefCell::new(music::Capture::default()),
     });
 
     language(&ui, &app);
@@ -185,6 +189,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     ui.set_led_count(worker::LEDS as i32);
     ui.set_pc_count(model::PC_MODES.len() as i32);
     ui.set_hw_count(i32::from(model::HW_LAST - model::HW_FIRST) + 1);
+    ui.set_music_index(model::MUSIC_INDEX);
     ui.set_swatches(ModelRc::new(VecModel::from(
         model::SWATCHES
             .iter()
@@ -209,6 +214,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         .unwrap_or_default();
     let state = Rc::new(RefCell::new(saved));
     show_state(&ui, &state.borrow());
+    sync_music(&app);
 
     let weak = ui.as_weak();
     let restarted = std::env::args().any(|a| a == RESTARTED);
@@ -251,6 +257,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             let _ = tx.send(Command::Apply(s.clone()));
             app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
             *state.borrow_mut() = s;
+            sync_music(&app);
             profiles::changed(&ui);
             // Slider drags change the state many times a second: save once
             // they settle.
@@ -351,6 +358,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
                     let _ = tx.send(Command::Apply(s.clone()));
                     app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
                     *state.borrow_mut() = s;
+                    sync_music(&app);
                     save_settings(ui, &app);
                 }
             }),
@@ -379,7 +387,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             }
             let s = state.borrow();
             let t = epoch.elapsed().as_secs_f32();
-            let c = s.colors_at(t, &[0.0, 1.0]);
+            let c = s.colors_at(t, &[0.0, 1.0], music::LEVELS.get());
             let zones = (c[0], c[1]);
             if last.zones != Some(zones) {
                 ui.set_zone_l(color(c[0]));
@@ -614,6 +622,8 @@ fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             if dark != a.dark {
                 a.dark = dark;
                 let _ = tx.send(Command::Blank(dark));
+                drop(a);
+                sync_music(&app);
             }
         })
     };
@@ -666,6 +676,19 @@ fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             }
         }));
     });
+}
+
+/// Listens to the music only while the lighting follows it and can be
+/// seen.
+fn sync_music(app: &App) {
+    let s = app
+        .settings
+        .borrow()
+        .device(LIGHT_DEVICE)
+        .light
+        .unwrap_or_default();
+    let on = s.is_music() && !app.away.borrow().dark;
+    app.music.borrow_mut().set(on, s.speed);
 }
 
 /// Shows the selected device's own settings (its Device tab).

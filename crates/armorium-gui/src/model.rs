@@ -21,6 +21,10 @@ pub const HW_FIRST: u8 = 2;
 /// The last of the headset's own effects.
 pub const HW_LAST: u8 = 14;
 
+/// UI index of [`Mode::Music`]: after the headset's effects, so the
+/// indexes stored in older settings and profiles keep their meaning.
+pub const MUSIC_INDEX: i32 = PC_MODES.len() as i32 + (HW_LAST - HW_FIRST) as i32 + 1;
+
 /// Colours offered as one-click swatches.
 pub const SWATCHES: [Rgb; 9] = [
     ROG_RED,
@@ -43,6 +47,8 @@ pub enum Mode {
     Anim(&'static str),
     /// One of the headset's own effects (`raw` value 2-14).
     Hardware(u8),
+    /// Follows what the PC plays (see `music.rs`), driven from the PC.
+    Music,
 }
 
 impl Mode {
@@ -54,6 +60,7 @@ impl Mode {
         match index {
             i if (1..pc).contains(&i) => Self::Anim(anim::NAMES[i as usize - 1]),
             i if (pc..pc + hw).contains(&i) => Self::Hardware(HW_FIRST + (i - pc) as u8),
+            MUSIC_INDEX => Self::Music,
             _ => Self::Static,
         }
     }
@@ -67,6 +74,7 @@ impl Mode {
                 .position(|n| *n == name)
                 .map_or(0, |i| i as i32 + 1),
             Self::Hardware(raw) => PC_MODES.len() as i32 + i32::from(raw - HW_FIRST),
+            Self::Music => MUSIC_INDEX,
         }
     }
 }
@@ -78,9 +86,10 @@ pub struct LightState {
     pub mode: Mode,
     /// Main colour.
     pub primary: Rgb,
-    /// Second colour (Wave, Cycle).
+    /// Second colour (Wave, Cycle; Music when loud).
     pub secondary: Rgb,
-    /// Speed slider, 0.0-1.0; 0.5 is the animation's default speed.
+    /// Speed slider, 0.0-1.0; 0.5 is the animation's default speed. For
+    /// Music: how fast the light falls back after a sound.
     pub speed: f32,
     /// Brightness slider, 0.0-1.0.
     pub brightness: f32,
@@ -150,18 +159,36 @@ impl LightState {
 
     /// Whether the PC has to keep sending frames.
     pub fn is_animated(&self) -> bool {
-        self.power && matches!(self.mode, Mode::Anim(_))
+        self.power && matches!(self.mode, Mode::Anim(_) | Mode::Music)
+    }
+
+    /// Whether the lighting follows the music now.
+    pub fn is_music(&self) -> bool {
+        self.power && self.mode == Mode::Music
     }
 
     /// Colours of LEDs at `positions` after `t` seconds, as the PC sends
-    /// them. For a hardware effect (which runs in the headset) this is only
-    /// a stand-in for the preview: the main colour.
-    pub fn colors_at(&self, t: f32, positions: &[f32]) -> Vec<Rgb> {
+    /// them; `music` is the loudness of the left and right channel
+    /// (0.0-1.0) for [`Mode::Music`]: LEDs left of the middle follow the
+    /// left one. Quiet is dim colour 1, loud is bright colour 2. For a
+    /// hardware effect (which runs in the headset) this is only a stand-in
+    /// for the preview: the main colour.
+    pub fn colors_at(&self, t: f32, positions: &[f32], music: [f32; 2]) -> Vec<Rgb> {
         if !self.power {
             return vec![Rgb::new(0, 0, 0); positions.len()];
         }
         let colors = match (self.mode, self.animation()) {
             (Mode::Anim(_), Some(a)) => a.frame(t, positions),
+            (Mode::Music, _) => positions
+                .iter()
+                .map(|&x| {
+                    let level = music[usize::from(x >= 0.5)].clamp(0.0, 1.0);
+                    anim::scale(
+                        anim::lerp(self.primary, self.secondary, level),
+                        0.08 + 0.92 * level,
+                    )
+                })
+                .collect(),
             _ => vec![self.primary; positions.len()],
         };
         if matches!(self.mode, Mode::Hardware(_)) {
@@ -251,8 +278,31 @@ mod tests {
             assert_eq!(s.mode.index(), i as i32 + 1);
         }
         assert_eq!(Mode::from_index(20), Mode::Hardware(14));
-        assert_eq!(Mode::from_index(21), Mode::Static);
+        assert_eq!(MUSIC_INDEX, 21);
+        assert_eq!(Mode::from_index(21), Mode::Music);
+        assert_eq!(Mode::Music.index(), 21);
+        assert_eq!(Mode::from_index(22), Mode::Static);
         assert_eq!(Mode::from_index(-1), Mode::Static);
+    }
+
+    #[test]
+    fn music_follows_each_channel_on_its_cup() {
+        let s = LightState {
+            mode: Mode::Music,
+            secondary: Rgb::new(0, 0, 255),
+            ..LightState::default()
+        };
+        assert!(s.is_animated() && s.is_music());
+        let c = s.colors_at(0.0, &[0.0, 0.0, 1.0, 1.0], [0.0, 1.0]);
+        // Quiet left: dim colour 1; loud right: full colour 2.
+        assert_eq!(c[0], c[1]);
+        assert!(c[0].r > 0 && c[0].r < 40 && c[0].b == 0);
+        assert_eq!(c[2], Rgb::new(0, 0, 255));
+        let off = LightState {
+            power: false,
+            ..s.clone()
+        };
+        assert!(!off.is_music());
     }
 
     #[test]
@@ -279,9 +329,12 @@ mod tests {
             brightness: 0.5,
             ..LightState::default()
         };
-        assert_eq!(s.colors_at(0.0, &[0.0, 1.0]), vec![Rgb::new(128, 0, 0); 2]);
+        assert_eq!(
+            s.colors_at(0.0, &[0.0, 1.0], [0.0; 2]),
+            vec![Rgb::new(128, 0, 0); 2]
+        );
         s.power = false;
-        assert_eq!(s.colors_at(0.0, &[0.0]), vec![Rgb::new(0, 0, 0)]);
+        assert_eq!(s.colors_at(0.0, &[0.0], [0.0; 2]), vec![Rgb::new(0, 0, 0)]);
         assert!(!s.is_animated());
     }
 

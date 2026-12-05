@@ -538,3 +538,12 @@ msgstr "Ctrl+Alt+M вимикає чи вмикає мікрофон, Ctrl+Alt+P
 
 msgid "Same as the system"
 msgstr "Як у системі"
+
+msgid "Music"
+msgstr "Музика"
+
+msgid "Reaction"
+msgstr "Реакція"
+
+msgid "Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2."
+msgstr "Іде за тим, що грає на ПК: ліва чашка — лівий канал, права — правий. Тихо — колір 1, гучно — колір 2."

@@ -25,6 +25,7 @@
 //! `<device>-mic.txt` with a [`VoiceState`] line.
 //!
 //! [`volume`] reads and sets the level and mute of any endpoint;
+//! [`loopback`] listens to what the PC plays (lighting to music);
 //! [`profiles`] keeps named snapshots of all of it.
 
 use armorium_eq::{engine, EqState, SoundState};
@@ -32,6 +33,9 @@ use armorium_voice::VoiceState;
 use std::io;
 use std::path::PathBuf;
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub mod loopback;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod registry;

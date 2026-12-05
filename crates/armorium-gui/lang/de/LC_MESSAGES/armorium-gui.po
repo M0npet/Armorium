@@ -538,3 +538,12 @@ msgstr "Strg+Alt+M schaltet das Mikrofon stumm oder wieder an, Strg+Alt+P lädt 
 
 msgid "Same as the system"
 msgstr "Wie im System"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Reaction"
+msgstr "Reaktion"
+
+msgid "Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2."
+msgstr "Folgt dem, was der PC abspielt: linke Muschel der linke Kanal, rechte der rechte. Leise ist Farbe 1, laut Farbe 2."

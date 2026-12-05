@@ -212,7 +212,10 @@ fn run(
             continue;
         };
         let t = epoch.elapsed().as_secs_f32();
-        if let Err(e) = d.lighting.frame(&s.colors_at(t, &LED_POSITIONS)) {
+        if let Err(e) =
+            d.lighting
+                .frame(&s.colors_at(t, &LED_POSITIONS, crate::music::LEVELS.get()))
+        {
             report(Status::Failed(e.to_string()));
             device = None;
             continue;
@@ -293,7 +296,8 @@ impl Device {
         // (storing on every slider move would wear its flash). Animations
         // start on the next frame tick.
         if !s.is_animated() {
-            self.lighting.frame(&s.colors_at(0.0, &LED_POSITIONS))?;
+            self.lighting
+                .frame(&s.colors_at(0.0, &LED_POSITIONS, [0.0; 2]))?;
         }
         Ok(())
     }
