@@ -1299,11 +1299,7 @@ fn install_update(ui: &AppWindow, _app: &App) {
     std::thread::spawn(move || {
         let mut shown = -1i64;
         let result = update::download(&release, |done, total| {
-            let pct = if total > 0 {
-                (done * 100 / total) as i64
-            } else {
-                0
-            };
+            let pct = (done * 100).checked_div(total).unwrap_or(0) as i64;
             if pct != shown {
                 shown = pct;
                 let _ = weak.upgrade_in_event_loop(move |ui| {
