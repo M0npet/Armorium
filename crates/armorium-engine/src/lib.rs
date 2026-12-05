@@ -26,6 +26,8 @@
 //!
 //! [`volume`] reads and sets the level and mute of any endpoint;
 //! [`loopback`] listens to what the PC plays (lighting to music);
+//! [`monitor`] plays the microphone in the headset (sidetone);
+//! [`format`] sets an output's sample rate and bit depth;
 //! [`profiles`] keeps named snapshots of all of it.
 
 use armorium_eq::{engine, EqState, SoundState};
@@ -33,9 +35,17 @@ use armorium_voice::VoiceState;
 use std::io;
 use std::path::PathBuf;
 
+/// The output's sample rate and bit depth (Windows' default format).
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub mod format;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub mod loopback;
+/// Hearing your own voice (sidetone): microphone → output.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub mod monitor;
 /// Registry helpers (`HKEY_LOCAL_MACHINE`), shared with the installer.
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -209,5 +219,120 @@ mod tests {
         assert_eq!(checksum(b""), 0x811c_9dc5);
         assert_eq!(checksum(b"a"), 0xe40c_292c);
         assert_ne!(checksum(b"ab"), checksum(b"ba"));
+    }
+}
+
+/// An output's sample rate and bit depth (see [`format`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct OutFormat {
+    /// Bits per sample (16, 24 or 32).
+    pub bits: u16,
+    /// Samples per second.
+    pub rate: u32,
+}
+
+/// Sample rates offered for outputs.
+pub const OUT_RATES: [u32; 6] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000];
+/// Bit depths offered for outputs.
+pub const OUT_BITS: [u16; 3] = [16, 24, 32];
+
+/// Container sizes to try for `bits` (24-bit audio comes in 3 or 4 bytes).
+pub fn containers(bits: u16) -> Vec<u16> {
+    if bits == 24 {
+        vec![24, 32]
+    } else {
+        vec![bits]
+    }
+}
+
+impl OutFormat {
+    /// "24 bit, 48000 Hz", as the Sound panel writes it.
+    pub fn label(&self) -> String {
+        format!("{} bit, {} Hz", self.bits, self.rate)
+    }
+
+    /// Reads "24/48000" (or "24,48000", "24 48000").
+    pub fn parse(s: &str) -> Option<Self> {
+        let mut it = s
+            .split(|c: char| c == '/' || c == ',' || c.is_whitespace())
+            .filter(|p| !p.is_empty());
+        let bits = it.next()?.parse().ok()?;
+        let rate = it.next()?.parse().ok()?;
+        (it.next().is_none() && OUT_BITS.contains(&bits) && OUT_RATES.contains(&rate))
+            .then_some(Self { bits, rate })
+    }
+}
+
+/// Loudness of the microphone monitor for a slider `level` 0..1: a
+/// square curve (the slider feels even), 100 % = +6 dB.
+pub fn monitor_gain(level: f32) -> f32 {
+    let l = if level.is_finite() {
+        level.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    2.0 * l * l
+}
+
+/// Copies `input` to `out` scaled by `gain`, clipped to ±1 (the monitor's
+/// inner loop). Extra samples on either side are left alone.
+pub fn monitor_mix(input: &[f32], out: &mut [f32], gain: f32) {
+    for (o, i) in out.iter_mut().zip(input) {
+        *o = (i * gain).clamp(-1.0, 1.0);
+    }
+}
+
+#[cfg(test)]
+mod monitor_tests {
+    use super::*;
+
+    #[test]
+    fn gain_curve() {
+        assert_eq!(monitor_gain(0.0), 0.0);
+        assert_eq!(monitor_gain(1.0), 2.0);
+        assert_eq!(monitor_gain(0.5), 0.5);
+        assert_eq!(monitor_gain(7.0), 2.0);
+        assert_eq!(monitor_gain(f32::NAN), 0.0);
+    }
+
+    #[test]
+    fn out_formats() {
+        let f = OutFormat::parse("24/48000").unwrap();
+        assert_eq!(
+            f,
+            OutFormat {
+                bits: 24,
+                rate: 48_000
+            }
+        );
+        assert_eq!(f.label(), "24 bit, 48000 Hz");
+        assert_eq!(
+            OutFormat::parse("16 44100"),
+            Some(OutFormat {
+                bits: 16,
+                rate: 44_100
+            })
+        );
+        assert_eq!(OutFormat::parse("20/48000"), None);
+        assert_eq!(OutFormat::parse("24/47000"), None);
+        assert_eq!(OutFormat::parse("24/48000/1"), None);
+        assert_eq!(containers(24), vec![24, 32]);
+        assert_eq!(containers(16), vec![16]);
+        assert!(
+            OutFormat {
+                bits: 16,
+                rate: 96_000
+            } < OutFormat {
+                bits: 24,
+                rate: 44_100
+            }
+        );
+    }
+
+    #[test]
+    fn mix_scales_and_clips() {
+        let mut out = [9.0; 4];
+        monitor_mix(&[0.25, -0.75, 0.1], &mut out, 2.0);
+        assert_eq!(out, [0.5, -1.0, 0.2, 9.0]);
     }
 }

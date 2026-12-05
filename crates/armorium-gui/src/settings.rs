@@ -159,6 +159,10 @@ pub struct DeviceSettings {
     pub off_lock: bool,
     /// Turn the lighting off while the PC sleeps.
     pub off_sleep: bool,
+    /// Hear your own microphone in the headset (sidetone).
+    pub monitor: bool,
+    /// Its level, 0..1.
+    pub monitor_level: f32,
 }
 
 impl Default for DeviceSettings {
@@ -169,6 +173,8 @@ impl Default for DeviceSettings {
             off_screen: true,
             off_lock: false,
             off_sleep: true,
+            monitor: false,
+            monitor_level: 0.5,
         }
     }
 }
@@ -182,6 +188,14 @@ impl DeviceSettings {
             "off.screen" => self.off_screen = value == "1",
             "off.lock" => self.off_lock = value == "1",
             "off.sleep" => self.off_sleep = value == "1",
+            "monitor" => self.monitor = value == "1",
+            "monitor.level" => {
+                self.monitor_level = value
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|l| l.is_finite())
+                    .map_or(0.5, |l| l.clamp(0.0, 1.0))
+            }
             _ => return false,
         }
         true
@@ -194,6 +208,11 @@ impl DeviceSettings {
             u8::from(self.off_screen),
             u8::from(self.off_lock),
             u8::from(self.off_sleep)
+        );
+        text += &format!(
+            "dev.{id}.monitor={}\ndev.{id}.monitor.level={:.2}\n",
+            u8::from(self.monitor),
+            self.monitor_level
         );
         if let Some(l) = &self.light {
             text += &format!("dev.{id}.light={}\n", light_text(l));
@@ -420,6 +439,8 @@ mod tests {
         d.off_lock = true;
         d.off_screen = false;
         d.correction = false;
+        d.monitor = true;
+        d.monitor_level = 0.75;
         d.light = Some(LightState {
             mode: Mode::from_index(12),
             primary: armorium_core::Rgb::new(1, 2, 3),

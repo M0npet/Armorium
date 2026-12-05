@@ -19,7 +19,11 @@ pub const USAGE: &str = "\
                                         -24..6 dB
   sound reset                           everything back to neutral
   sound volume [0-100]                  show or set the output volume
-  sound mute on|off                     mute the output";
+  sound mute on|off                     mute the output
+  sound format                          the output's sample rate and bit
+                                        depth, and the ones it takes
+  sound format <BITS>/<HZ>|default      set it (like 24/48000), or the
+                                        driver's default";
 
 /// Runs a `sound` command; `None` means the arguments were wrong.
 pub fn run(args: &[&str]) -> Option<Result<(), String>> {
@@ -66,6 +70,9 @@ pub fn run(args: &[&str]) -> Option<Result<(), String>> {
         ["volume"] => windows::volume(None),
         ["volume", p] => windows::volume(Some(p.parse::<i32>().ok()?.clamp(0, 100))),
         ["mute", v @ ("on" | "off")] => windows::mute(*v == "on"),
+        ["format"] => windows::format(None),
+        ["format", "default"] => windows::format(Some(None)),
+        ["format", f] => windows::format(Some(Some(armorium_engine::OutFormat::parse(f)?))),
         _ => return None,
     })
 }
@@ -104,6 +111,9 @@ mod windows {
     pub fn mute(_: bool) -> Result<(), String> {
         volume(None)
     }
+    pub fn format(_: Option<Option<armorium_engine::OutFormat>>) -> Result<(), String> {
+        Err("the output format is Windows-only here".into())
+    }
 }
 
 #[cfg(windows)]
@@ -138,6 +148,27 @@ mod windows {
         volume::set_mute(&id, on).map_err(|e| e.to_string())?;
         volume(None)
     }
+
+    /// Shows (`None`) or sets the format; `Some(None)` = driver default.
+    pub fn format(set: Option<Option<armorium_engine::OutFormat>>) -> Result<(), String> {
+        use armorium_engine::format;
+        let id = pick()?;
+        match set {
+            Some(Some(f)) => format::set(&id, f),
+            Some(None) => format::reset(&id),
+            None => Ok(()),
+        }
+        .map_err(|e| e.to_string())?;
+        let now = format::current(&id).map_err(|e| e.to_string())?;
+        println!("output {id}: {}", now.label());
+        let list = format::supported(&id).map_err(|e| e.to_string())?;
+        let list: Vec<String> = list
+            .iter()
+            .map(|f| format!("{}/{}", f.bits, f.rate))
+            .collect();
+        println!("takes: {}", list.join("  "));
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -150,5 +181,6 @@ mod tests {
         assert!(run(&["channel", "9", "0"]).is_none());
         assert!(run(&["surround", "maybe"]).is_none());
         assert!(run(&["volume", "x"]).is_none());
+        assert!(run(&["format", "20/48000"]).is_none());
     }
 }

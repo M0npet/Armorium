@@ -21,10 +21,14 @@ windows-sys = { version = "0.61", features = [
 windows = { version = "0.61", features = [
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
+    "Win32_Security",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
     "Win32_System_Variant",
 ] }
+# `IPolicyConfig` (output format) is declared with its interface macro.
+windows-core = "0.61"
 
 # Registry and COM calls need unsafe code: denied for the crate, allowed
 # only in the `registry` and `volume` modules.

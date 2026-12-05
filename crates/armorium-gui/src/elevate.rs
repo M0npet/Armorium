@@ -24,3 +24,27 @@ pub fn run_as_admin(exe: &std::path::Path, args: &str) -> bool {
     // Values above 32 mean success.
     h as usize > 32
 }
+
+/// Whether this Armorium runs as Administrator (elevated).
+#[allow(unsafe_code)]
+pub fn is_admin() -> bool {
+    // SAFETY: no arguments; only reads this process's token.
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
+/// The command line for a restarted copy: these arguments without
+/// `skip`, then `extra`; arguments with spaces are quoted.
+pub fn restart_args(args: &[String], skip: &str, extra: &str) -> String {
+    args.iter()
+        .filter(|a| *a != skip)
+        .map(|a| {
+            if a.contains(' ') {
+                format!("\"{a}\"")
+            } else {
+                a.clone()
+            }
+        })
+        .chain(Some(extra.to_string()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}

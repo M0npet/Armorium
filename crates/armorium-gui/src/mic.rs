@@ -8,7 +8,7 @@
 
 use crate::endpoint::{self as sys, ENGINE_BUSY, ENGINE_OFF, ENGINE_ON, ENGINE_UNAVAILABLE};
 use crate::ui::AppWindow;
-use crate::{minimized, save_failed, App, DEVICES, TAB_MIC};
+use crate::{minimized, save_failed, save_settings, App, DEVICES, TAB_MIC};
 use armorium_voice::VoiceState;
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -37,6 +37,68 @@ pub fn show(ui: &AppWindow) {
     ui.set_mic_gain(v.gain);
 }
 
+/// Puts the selected device's "hear yourself" settings on the tab.
+pub fn show_monitor(ui: &AppWindow, app: &App) {
+    let d = app.settings.borrow().device(device_id(ui));
+    ui.set_mic_monitor(d.monitor);
+    ui.set_mic_monitor_level(d.monitor_level);
+}
+
+/// Starts or stops hearing yourself (the microphone in the headset) to
+/// match the settings: for the device that has it switched on and whose
+/// microphone and output Windows lists. One device at a time.
+pub fn sync_monitor(app: &App) {
+    #[cfg(windows)]
+    {
+        let wanted = DEVICES.iter().find_map(|d| {
+            let s = app.settings.borrow().device(d.id);
+            if !s.monitor {
+                return None;
+            }
+            let pattern = d.audio?;
+            let input = sys::find(pattern, true)?;
+            let output = sys::find(pattern, false)?;
+            Some((input, output, s.monitor_level))
+        });
+        MONITOR.with(|m| {
+            let mut m = m.borrow_mut();
+            match wanted {
+                None => *m = None,
+                Some((input, output, level)) => {
+                    let same = m
+                        .as_ref()
+                        .is_some_and(|(i, o, _)| *i == input && *o == output);
+                    if same {
+                        if let Some((_, _, mon)) = m.as_ref() {
+                            mon.set_level(level);
+                        }
+                    } else {
+                        *m = None;
+                        *m = armorium_engine::monitor::Monitor::start(&input, &output, level)
+                            .ok()
+                            .map(|mon| (input, output, mon));
+                    }
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Stops hearing yourself (before quitting).
+pub fn stop_monitor() {
+    #[cfg(windows)]
+    MONITOR.with(|m| *m.borrow_mut() = None);
+}
+
+#[cfg(windows)]
+thread_local! {
+    /// The running monitor: microphone id, output id, the stream.
+    static MONITOR: std::cell::RefCell<Option<(String, String, armorium_engine::monitor::Monitor)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// What the tab keeps between timer ticks.
 #[derive(Default)]
 struct Live {
@@ -52,6 +114,23 @@ struct Live {
 /// Wires the tab's callbacks and starts its timer.
 pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
     show(ui);
+    show_monitor(ui, app);
+    ui.set_mic_can_monitor(cfg!(windows));
+    sync_monitor(app);
+    ui.on_mic_monitor_changed({
+        let (weak, app) = (ui.as_weak(), app.clone());
+        move |on, level| {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut s = app.settings.borrow_mut();
+                let d = s.device_mut(device_id(&ui));
+                d.monitor = on;
+                d.monitor_level = level.clamp(0.0, 1.0);
+            }
+            save_settings(&ui, &app);
+            sync_monitor(&app);
+        }
+    });
     let live = Rc::new(RefCell::new(Live::default()));
 
     let edit = {
@@ -143,6 +222,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
             if open && !l.open {
                 l.input = refresh(&ui, Some(device_id(&ui)));
                 l.retry = 0;
+                // The headset may have come back since: start hearing
+                // yourself again if it is on.
+                if let Some(app) = crate::STATUS_APP.with(|a| a.borrow().clone()) {
+                    sync_monitor(&app);
+                }
             }
             if !open && l.open {
                 l.meter = None;

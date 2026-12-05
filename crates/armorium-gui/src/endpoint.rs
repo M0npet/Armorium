@@ -116,6 +116,28 @@ mod sys {
     pub fn remove(id: &str) -> Result<(), String> {
         armorium_engine::remove(id).map_err(|e| e.to_string())
     }
+
+    /// The formats output `id` takes and the one it has now.
+    pub fn formats(
+        id: &str,
+    ) -> Option<(
+        Vec<armorium_engine::OutFormat>,
+        Option<armorium_engine::OutFormat>,
+    )> {
+        use armorium_engine::format;
+        let list = format::supported(id).ok()?;
+        Some((list, format::current(id).ok()))
+    }
+
+    /// Sets output `id`'s format; `None` = the driver's default.
+    pub fn set_format(id: &str, f: Option<armorium_engine::OutFormat>) -> Result<(), String> {
+        use armorium_engine::format;
+        match f {
+            Some(f) => format::set(id, f),
+            None => format::reset(id),
+        }
+        .map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(not(windows))]
@@ -152,6 +174,17 @@ mod sys {
         Err("Windows only".into())
     }
     pub fn remove(_: &str) -> Result<(), String> {
+        Err("Windows only".into())
+    }
+    pub fn formats(
+        _: &str,
+    ) -> Option<(
+        Vec<armorium_engine::OutFormat>,
+        Option<armorium_engine::OutFormat>,
+    )> {
+        None
+    }
+    pub fn set_format(_: &str, _: Option<armorium_engine::OutFormat>) -> Result<(), String> {
         Err("Windows only".into())
     }
 }

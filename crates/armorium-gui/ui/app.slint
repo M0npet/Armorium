@@ -1355,6 +1355,14 @@ export component AppWindow inherits Window {
     in-out property <bool> out-mute;
     in property <int> out-engine; // like mic-engine
     in property <int> out-effect; // like mic-effect
+    // Sample rate and bit depth (Windows): "driver default" first, then
+    // the formats the output takes.
+    in property <[string]> out-formats;
+    in-out property <int> out-format; // -1 while unknown
+    in property <bool> out-format-busy;
+    callback out-format-picked(int);
+    out property <string> format-default-label: @tr("Driver default");
+    out property <string> bit-word: @tr("bit");
 
     // Microphone of the selected device. Fields of mic-changed(field, v):
     // 0 noise suppression %, 1 gate on (0/1), 2 gate threshold dBFS,
@@ -1378,6 +1386,10 @@ export component AppWindow inherits Window {
     // What sits in the microphone's effect slot when the engine doesn't:
     // 0 nothing, 1 Fortemedia (ASUS AI noise cancelling), 2 something else
     in property <int> mic-effect;
+    // Hearing yourself in the headset (sidetone; Windows only)
+    in property <bool> mic-can-monitor;
+    in-out property <bool> mic-monitor;
+    in-out property <float> mic-monitor-level; // 0..1
 
     // Profiles of the selected device (sound: equaliser, effects, microphone)
     in property <bool> has-profiles;
@@ -1486,6 +1498,7 @@ export component AppWindow inherits Window {
     callback mic-changed(int, float);
     callback mic-level-changed(float);
     callback mic-mute-toggled(bool);
+    callback mic-monitor-changed(bool, float); // on, level
     callback mic-install();
     callback mic-remove();
     callback profile-load(int);
@@ -1626,6 +1639,9 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 35 {
             return @tr("Armorium wasn't updated: {}", root.toast-arg);
+        }
+        if root.toast-kind == 36 {
+            return @tr("The output format wasn't changed: {}", root.toast-arg);
         }
         return "";
     }
@@ -2654,6 +2670,25 @@ export component AppWindow inherits Window {
                                         root.out-volume-changed(Math.round(v) / 100);
                                     }
                                 }
+                                if root.out-found && root.out-formats.length > 0: HorizontalLayout {
+                                    spacing: 16px;
+                                    height: 30px;
+                                    Text {
+                                        width: 110px;
+                                        text: @tr("Format");
+                                        vertical-alignment: center;
+                                    }
+
+                                    ComboBox {
+                                        horizontal-stretch: 1;
+                                        enabled: !root.out-format-busy;
+                                        model: root.out-formats;
+                                        current-index <=> root.out-format;
+                                        selected => {
+                                            root.out-format-picked(self.current-index);
+                                        }
+                                    }
+                                }
                                 if root.out-found: SettingRow {
                                     title: @tr("Mute");
                                     VerticalLayout {
@@ -2901,6 +2936,22 @@ export component AppWindow inherits Window {
                                     color: Palette.warn;
                                     horizontal-alignment: right;
                                     vertical-alignment: center;
+                                }
+                            }
+                            if root.mic-found && root.mic-can-monitor: MicSlider {
+                                label: @tr("Hear yourself");
+                                value: root.mic-monitor-level * 100;
+                                unit: "%";
+                                enabled: root.mic-monitor;
+                                accent: root.accent;
+                                has-switch: true;
+                                on <=> root.mic-monitor;
+                                changed(v) => {
+                                    root.mic-monitor-level = Math.round(v) / 100;
+                                    root.mic-monitor-changed(root.mic-monitor, root.mic-monitor-level);
+                                }
+                                switched(on) => {
+                                    root.mic-monitor-changed(on, root.mic-monitor-level);
                                 }
                             }
                             if root.mic-found: SettingRow {

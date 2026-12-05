@@ -726,3 +726,18 @@ msgstr "Оновлення"
 
 msgid "{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own."
 msgstr "{} вимикає чи вмикає мікрофон, {} завантажує наступний профіль. Працюють в іграх і коли вікно сховане. Натисніть на клавішу нижче й задайте свою."
+
+msgid "Driver default"
+msgstr "Як у драйвері"
+
+msgid "Format"
+msgstr "Формат"
+
+msgid "Hear yourself"
+msgstr "Чути себе"
+
+msgid "The output format wasn't changed: {}"
+msgstr "Формат виходу не змінено: {}"
+
+msgid "bit"
+msgstr "біт"

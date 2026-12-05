@@ -109,6 +109,9 @@ enum Toast {
     // Only Windows installs updates itself.
     #[cfg_attr(not(windows), allow(dead_code))]
     UpdateFailed = 35,
+    // Only Windows sets an output's format.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    FormatFailed = 36,
 }
 
 /// Device states in the window (`DeviceEntry.state`).
@@ -176,6 +179,18 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     // replaces the old, which is closing; a demo may run next to it).
     if !demo && !std::env::args().any(|a| a == RESTARTED) && tray::other_instance(!start_hidden) {
         return Ok(());
+    }
+    // Armorium always runs as Administrator on Windows (the headset driver,
+    // the sound engine and the lighting need it): restart elevated at once.
+    // A "No" in the UAC prompt keeps this one, with the restart button.
+    #[cfg(windows)]
+    if !demo && !std::env::args().any(|a| a == RESTARTED) && !elevate::is_admin() {
+        if let Ok(exe) = std::env::current_exe() {
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            if elevate::run_as_admin(&exe, &elevate::restart_args(&args, RESTARTED, RESTARTED)) {
+                return Ok(());
+            }
+        }
     }
     let ui = AppWindow::new()?;
     let epoch = Instant::now();
@@ -469,6 +484,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     // Hiding the window (to the tray) must not end the app.
     slint::run_event_loop_until_quit()?;
     let _ = ui.hide();
+    mic::stop_monitor();
     if let Some(t) = app.tray.borrow_mut().take() {
         t.close();
     }
@@ -518,7 +534,7 @@ fn toast(ui: &AppWindow, app: &App, kind: Toast, arg: &str) {
 }
 
 /// Saves the settings, or says why it couldn't.
-fn save_settings(ui: &AppWindow, app: &App) {
+pub(crate) fn save_settings(ui: &AppWindow, app: &App) {
     if let Err(e) = app.settings.borrow().save() {
         save_failed(ui, app, &e.to_string());
     }
@@ -590,6 +606,7 @@ fn selected_eq(ui: &AppWindow, app: &App) -> EqState {
 fn show_audio(ui: &AppWindow, app: &App) {
     show_eq(ui, app);
     mic::show(ui);
+    mic::show_monitor(ui, app);
     sound::show(ui);
 }
 
