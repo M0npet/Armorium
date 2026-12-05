@@ -385,7 +385,8 @@ mod win {
             if !s.added {
                 return None;
             }
-            s.shared.lock().ok()?.balloon.take()
+            let mut sh = s.shared.lock().ok()?;
+            sh.balloon.take()
         });
         let Some(text) = text else { return };
         let mut d = data(hwnd);
