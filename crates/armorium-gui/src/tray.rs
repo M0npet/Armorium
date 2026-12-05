@@ -473,8 +473,8 @@ mod win {
                 return std::ptr::null_mut();
             }
             let dst = std::slice::from_raw_parts_mut(bits as *mut u8, px.len() * 4);
-            for (d, [r, g, b, a]) in dst.chunks_exact_mut(4).zip(px) {
-                d.copy_from_slice(&[b, g, r, a]);
+            for (d, [r, g, b, a]) in dst.as_chunks_mut::<4>().0.iter_mut().zip(px) {
+                *d = [b, g, r, a];
             }
             // The alpha channel decides; the mask must exist and be empty.
             let row = (size as usize).div_ceil(16) * 2;
