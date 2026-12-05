@@ -2,6 +2,7 @@
 
 mod eq;
 mod mic;
+mod profile;
 mod sound;
 
 use armorium_core::{
@@ -84,10 +85,11 @@ fn main() -> ExitCode {
                 None => return usage_error(),
             }
         }
-        ["eq" | "mic" | "sound", rest @ ..] => {
+        ["eq" | "mic" | "sound" | "profile", rest @ ..] => {
             let r = match args[0] {
                 "eq" => eq::run(rest),
                 "mic" => mic::run(rest),
+                "profile" => profile::run(rest),
                 _ => sound::run(rest),
             };
             return match r {
@@ -101,10 +103,11 @@ fn main() -> ExitCode {
         }
         [] | ["help" | "-h" | "--help"] => {
             println!(
-                "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}",
+                "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}\n\nprofiles:\n  {}",
                 eq::USAGE,
                 sound::USAGE,
-                mic::USAGE
+                mic::USAGE,
+                profile::USAGE
             );
             Ok(())
         }
@@ -121,10 +124,11 @@ fn main() -> ExitCode {
 
 fn usage_error() -> ExitCode {
     eprintln!(
-        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}",
+        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}\n\nprofiles:\n  {}",
         eq::USAGE,
         sound::USAGE,
-        mic::USAGE
+        mic::USAGE,
+        profile::USAGE
     );
     ExitCode::FAILURE
 }

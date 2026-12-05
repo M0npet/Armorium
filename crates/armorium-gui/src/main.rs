@@ -5,8 +5,8 @@
 //! writes and animations never block the UI.
 //!
 //! Navigation starts from the device: the sidebar lists devices and each
-//! one shows only its own tabs (Lighting, Equalizer, Device). Every device
-//! keeps its own equaliser ([`eq`]).
+//! one shows only its own tabs (Lighting, Sound, Microphone, Device). Every
+//! device keeps its own equaliser ([`eq`]) and its own [`profiles`].
 //!
 //! All text in the window is translated in `ui/app.slint` (English,
 //! Ukrainian, German; see `lang/`). Rust only passes codes and values.
@@ -19,10 +19,12 @@
 
 mod endpoint;
 mod eq;
+mod games;
 mod mic;
 mod model;
 mod picture;
 mod power;
+mod profiles;
 mod settings;
 mod sound;
 mod worker;
@@ -69,6 +71,11 @@ enum Toast {
     EngineOn = 10,
     EngineOff = 11,
     EngineFailed = 12,
+    GameProfile = 13,
+    GameClosed = 14,
+    ProfileNameEmpty = 15,
+    ProfileNameTaken = 16,
+    ProfilesFull = 17,
 }
 
 /// Device states in the window (`DeviceEntry.state`).
@@ -204,9 +211,8 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             if !dev.tabs.contains(&ui.get_tab()) {
                 ui.set_tab(dev.tabs[0]);
             }
-            show_eq(&ui, &app);
-            mic::show(&ui);
-            sound::show(&ui);
+            show_audio(&ui, &app);
+            profiles::show(&ui);
             show_device_settings(&ui, &app);
         }
     });
@@ -301,6 +307,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     mic::wire(&ui, &app, &mic_timer);
     let sound_timer = Timer::default();
     sound::wire(&ui, &app, &sound_timer);
+    profiles::wire(&ui, &app);
     away(&ui, &app, &tx);
     connection(&ui, &app, &tx);
     headset_picture(&ui);
@@ -474,6 +481,14 @@ fn selected_eq(ui: &AppWindow, app: &App) -> EqState {
     })
 }
 
+/// Shows the selected device's live sound settings on the Sound and
+/// Microphone tabs (after picking a device or loading a profile).
+fn show_audio(ui: &AppWindow, app: &App) {
+    show_eq(ui, app);
+    mic::show(ui);
+    sound::show(ui);
+}
+
 fn show_eq(ui: &AppWindow, app: &App) {
     let e = selected_eq(ui, app);
     for (i, g) in e.gains.iter().enumerate() {
@@ -500,6 +515,7 @@ fn equalizer(ui: &AppWindow, app: &Rc<App>) {
             }
             app.settings.borrow_mut().eq.insert(id.to_string(), e);
             show_eq(&ui, &app);
+            profiles::changed(&ui);
             save_settings(&ui, &app);
         })
     };

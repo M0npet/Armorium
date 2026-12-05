@@ -409,3 +409,63 @@ msgstr "Die Sound-Engine wurde nicht geändert: {}"
 
 msgid "Channels"
 msgstr "Kanäle"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "None"
+msgstr "Keins"
+
+msgid "No profiles yet"
+msgstr "Noch keine Profile"
+
+msgid "Save changes to {}"
+msgstr "Änderungen in „{}“ speichern"
+
+msgid "Save changes"
+msgstr "Änderungen speichern"
+
+msgid "New profile from the current sound"
+msgstr "Neues Profil aus dem aktuellen Klang"
+
+msgid "Manage profiles"
+msgstr "Profile verwalten"
+
+msgid "Game profile on: {}"
+msgstr "Spielprofil aktiv: {}"
+
+msgid "The game was closed: the sound from before is back."
+msgstr "Das Spiel wurde beendet: Der vorherige Klang ist zurück."
+
+msgid "A profile needs a name."
+msgstr "Ein Profil braucht einen Namen."
+
+msgid "Another profile already has this name."
+msgstr "Ein anderes Profil hat schon diesen Namen."
+
+msgid "That's as many profiles as a device can keep."
+msgstr "Mehr Profile kann ein Gerät nicht speichern."
+
+msgid "Profiles"
+msgstr "Profile"
+
+msgid "Switch for games"
+msgstr "Für Spiele umschalten"
+
+msgid "A profile keeps this device's equaliser, effects and microphone. While one of its games runs it is loaded by itself; when the game closes, the sound from before comes back."
+msgstr "Ein Profil speichert Equalizer, Effekte und Mikrofon dieses Geräts. Solange eines seiner Spiele läuft, wird es von selbst geladen; wenn du das Spiel beendest, kommt der vorherige Klang zurück."
+
+msgid "No profiles yet. Set up the sound and the microphone, then make a profile from them."
+msgstr "Noch keine Profile. Stell Klang und Mikrofon ein und mach dann ein Profil daraus."
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Games (program files, comma between them)"
+msgstr "Spiele (Programmdateien, durch Komma getrennt)"
+
+msgid "Load"
+msgstr "Laden"
+
+msgid "Delete"
+msgstr "Löschen"

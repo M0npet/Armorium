@@ -883,6 +883,235 @@ component MicSlider inherits HorizontalLayout {
 
 // Armorium's sound engine on one audio endpoint: state, what the endpoint
 // uses otherwise, and the switch.
+// A one-line text field. `committed` runs on Enter and when it loses focus.
+component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> numeric;
+    callback committed(string);
+    height: 32px;
+    border-radius: 6px;
+    background: #00000040;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.text.with-alpha(0.5) : #ffffff1f;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        input := TextInput {
+            text <=> root.text;
+            color: Palette.text;
+            font-family: root.numeric ? "Tektur" : "Onest";
+            font-size: 13px;
+            single-line: true;
+            vertical-alignment: center;
+            accepted => {
+                root.committed(self.text);
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.committed(self.text);
+                }
+            }
+        }
+    }
+
+    if root.text == "" && !input.has-focus: Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: root.placeholder;
+        color: Palette.faint;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// One line in the profile menu.
+component MenuItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <color> accent;
+    callback clicked;
+    height: 32px;
+    border-radius: 5px;
+    background: ta.has-hover && root.enabled ? #ffffff14 : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.selected ? root.accent : transparent;
+        }
+
+        Text {
+            text: root.label;
+            color: !root.enabled ? Palette.faint : root.selected ? Palette.text : Palette.dim;
+            font-weight: root.selected ? 600 : 400;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The device's sound profile, at the top right: the loaded one, a dot when
+// the sound was changed since, and a menu to load, save or make one.
+component ProfilePicker inherits Rectangle {
+    in property <[string]> names;
+    in property <int> active; // -1 none
+    in property <bool> dirty;
+    in property <string> game; // the running game that loaded it, if any
+    in property <color> accent;
+    callback load(int);
+    callback save();
+    callback new-profile();
+    callback manage();
+    height: 34px;
+    width: min(320px, row.preferred-width);
+    border-radius: 6px;
+    background: ta.has-hover ? #ffffff12 : #ffffff08;
+    border-width: 1px;
+    border-color: #ffffff1a;
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: @tr("Profile");
+            color: Palette.faint;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.active >= 0 ? root.names[root.active] : @tr("None");
+            color: root.active >= 0 ? Palette.text : Palette.dim;
+            font-weight: 600;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 160px;
+        }
+
+        if root.game != "": Text {
+            text: root.game;
+            color: root.accent;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 110px;
+        }
+
+        if root.dirty: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: Palette.warn;
+        }
+
+        Path {
+            y: (parent.height - self.height) / 2;
+            width: 10px;
+            height: 6px;
+            viewbox-width: 10;
+            viewbox-height: 6;
+            commands: "M1 1 L5 5 L9 1";
+            stroke: Palette.dim;
+            stroke-width: 1.5px;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            menu.show();
+        }
+    }
+
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 280px;
+        height: list.preferred-height;
+        Rectangle {
+            border-radius: 8px;
+            background: #23262Df8;
+            border-width: 1px;
+            border-color: Palette.edge;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000090;
+        }
+
+        list := VerticalLayout {
+            padding: 6px;
+            padding-left: 6px;
+            spacing: 2px;
+            if root.names.length == 0: Text {
+                height: 32px;
+                text: @tr("No profiles yet");
+                color: Palette.faint;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            for n[i] in root.names: MenuItem {
+                label: n;
+                selected: i == root.active;
+                accent: root.accent;
+                clicked => {
+                    root.load(i);
+                }
+            }
+            Rectangle {
+                height: 9px;
+                Rectangle {
+                    height: 1px;
+                    background: Palette.edge;
+                }
+            }
+
+            MenuItem {
+                label: root.active >= 0 ? @tr("Save changes to {}", root.names[root.active]) : @tr("Save changes");
+                enabled: root.active >= 0 && root.dirty;
+                accent: root.accent;
+                clicked => {
+                    root.save();
+                }
+            }
+
+            MenuItem {
+                label: @tr("New profile from the current sound");
+                accent: root.accent;
+                clicked => {
+                    root.new-profile();
+                }
+            }
+
+            MenuItem {
+                label: @tr("Manage profiles");
+                accent: root.accent;
+                clicked => {
+                    root.manage();
+                }
+            }
+        }
+    }
+}
+
 component EnginePlate inherits Plate {
     in property <int> engine; // 0 unavailable, 1 off, 2 on, 3 working
     in property <int> effect; // 0 nothing, 1 Fortemedia, 2 other, 3 Windows
@@ -1102,6 +1331,15 @@ export component AppWindow inherits Window {
     // 0 nothing, 1 Fortemedia (ASUS AI noise cancelling), 2 something else
     in property <int> mic-effect;
 
+    // Profiles of the selected device (sound: equaliser, effects, microphone)
+    in property <bool> has-profiles;
+    in property <[string]> profile-names;
+    in property <[string]> profile-games; // per profile, "cs2.exe, valorant.exe"
+    in property <int> profile-active: -1;
+    in property <bool> profile-dirty; // the live sound differs from it
+    in property <string> profile-game; // running game that loaded it
+    in-out property <bool> profile-auto;
+
     // Settings
     in-out property <int> language: 0; // 0 system, 1 English, 2 Ukrainian, 3 German
     in-out property <bool> off-screen: true;
@@ -1147,6 +1385,13 @@ export component AppWindow inherits Window {
     callback mic-mute-toggled(bool);
     callback mic-install();
     callback mic-remove();
+    callback profile-load(int);
+    callback profile-save();
+    callback profile-new(string); // base of the new name ("Profile" -> "Profile 2")
+    callback profile-rename(int, string);
+    callback profile-delete(int);
+    callback profile-games-changed(int, string);
+    callback profile-auto-changed(bool);
     callback away-changed();
     callback reconnect();
     callback restart-admin();
@@ -1204,6 +1449,21 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 12 {
             return @tr("The sound engine wasn't changed: {}", root.toast-arg);
+        }
+        if root.toast-kind == 13 {
+            return @tr("Game profile on: {}", root.toast-arg);
+        }
+        if root.toast-kind == 14 {
+            return @tr("The game was closed: the sound from before is back.");
+        }
+        if root.toast-kind == 15 {
+            return @tr("A profile needs a name.");
+        }
+        if root.toast-kind == 16 {
+            return @tr("Another profile already has this name.");
+        }
+        if root.toast-kind == 17 {
+            return @tr("That's as many profiles as a device can keep.");
         }
         return "";
     }
@@ -1488,6 +1748,7 @@ export component AppWindow inherits Window {
                     spacing: 16px;
                     VerticalLayout {
                         spacing: 4px;
+                        horizontal-stretch: 1;
                         Text {
                             text: root.dev.name;
                             font-family: "Tektur";
@@ -1532,7 +1793,32 @@ export component AppWindow inherits Window {
                         }
                     }
 
+                    if root.has-profiles: VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        ProfilePicker {
+                            names: root.profile-names;
+                            active: root.profile-active;
+                            dirty: root.profile-dirty;
+                            game: root.profile-game;
+                            accent: root.accent;
+                            load(i) => {
+                                root.profile-load(i);
+                            }
+                            save => {
+                                root.profile-save();
+                            }
+                            new-profile => {
+                                root.profile-new(@tr("Profile"));
+                            }
+                            manage => {
+                                root.tab = 2;
+                            }
+                        }
+                    }
+
                     if root.tab == 0: HorizontalLayout {
+                        horizontal-stretch: 0;
                         spacing: 12px;
                         alignment: end;
                         Text {
@@ -2463,40 +2749,151 @@ export component AppWindow inherits Window {
             }
 
             // ---------------------------------------------- Device tab
-            if root.section == 0 && root.tab == 2: VerticalLayout {
+            if root.section == 0 && root.tab == 2: dsv := ScrollView {
                 vertical-stretch: 1;
-                padding: 32px;
-                padding-top: 18px;
-                spacing: 18px;
-                Plate {
-                    heading: @tr("About this device");
-                    accent: root.accent;
-                    for row in [
-                        { k: @tr("Status"), v: Names.state-label(root.dev.state) },
-                        { k: @tr("USB ID"), v: root.usb-id },
-                        { k: @tr("Connection"), v: root.backend-label() },
-                        { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
-                        { k: @tr("Equalizer"), v: @tr("On the PC, Armorium's own engine (the headset has none of its own)") },
-                        { k: @tr("Microphone"), v: @tr("On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor") },
-                    ]: HorizontalLayout {
-                        spacing: 16px;
-                        Text {
-                            width: 150px;
-                            text: row.k;
-                            color: Palette.dim;
+                content-width: self.visible-width;
+                content-height: device-page.preferred-height;
+                device-page := VerticalLayout {
+                    width: dsv.visible-width;
+                    padding: 32px;
+                    padding-top: 18px;
+                    spacing: 18px;
+                    alignment: start;
+                    if root.has-profiles: Plate {
+                        heading: @tr("Profiles");
+                        accent: root.accent;
+                        SettingRow {
+                            title: @tr("Switch for games");
+                            note: @tr("A profile keeps this device's equaliser, effects and microphone. While one of its games runs it is loaded by itself; when the game closes, the sound from before comes back.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.profile-auto;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.profile-auto-changed(on);
+                                    }
+                                }
+                            }
                         }
 
-                        Text {
-                            text: row.v;
-                            color: Palette.text;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
+                        Rule { }
+
+                        if root.profile-names.length == 0: Note {
+                            text: @tr("No profiles yet. Set up the sound and the microphone, then make a profile from them.");
+                        }
+                        if root.profile-names.length > 0: HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                width: 8px;
+                            }
+
+                            Text {
+                                width: 200px;
+                                text: @tr("Name");
+                                color: Palette.faint;
+                                font-size: 12px;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: @tr("Games (program files, comma between them)");
+                                color: Palette.faint;
+                                font-size: 12px;
+                            }
+                        }
+                        for n[i] in root.profile-names: HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: i == root.profile-active ? root.accent : #ffffff1f;
+                            }
+
+                            Field {
+                                width: 200px;
+                                text: n;
+                                committed(t) => {
+                                    root.profile-rename(i, t);
+                                }
+                            }
+
+                            Field {
+                                horizontal-stretch: 1;
+                                text: root.profile-games[i];
+                                placeholder: "cs2.exe, valorant.exe";
+                                committed(t) => {
+                                    root.profile-games-changed(i, t);
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                SmallButton {
+                                    label: @tr("Load");
+                                    clicked => {
+                                        root.profile-load(i);
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                SmallButton {
+                                    label: @tr("Delete");
+                                    clicked => {
+                                        root.profile-delete(i);
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            SmallButton {
+                                label: @tr("New profile from the current sound");
+                                clicked => {
+                                    root.profile-new(@tr("Profile"));
+                                }
+                            }
+
+                            if root.profile-active >= 0 && root.profile-dirty: SmallButton {
+                                label: @tr("Save changes to {}", root.profile-names[root.profile-active]);
+                                clicked => {
+                                    root.profile-save();
+                                }
+                            }
                         }
                     }
-                }
 
-                Rectangle {
-                    vertical-stretch: 1;
+                    Plate {
+                        heading: @tr("About this device");
+                        accent: root.accent;
+                        for row in [
+                            { k: @tr("Status"), v: Names.state-label(root.dev.state) },
+                            { k: @tr("USB ID"), v: root.usb-id },
+                            { k: @tr("Connection"), v: root.backend-label() },
+                            { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
+                            { k: @tr("Equalizer"), v: @tr("On the PC, Armorium's own engine (the headset has none of its own)") },
+                            { k: @tr("Microphone"), v: @tr("On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor") },
+                        ]: HorizontalLayout {
+                            spacing: 16px;
+                            Text {
+                                width: 150px;
+                                text: row.k;
+                                color: Palette.dim;
+                            }
+
+                            Text {
+                                text: row.v;
+                                color: Palette.text;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
                 }
             }
 

@@ -64,6 +64,7 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
                 save_failed(&ui, &app, &e.to_string());
             }
             show(&ui);
+            crate::profiles::changed(&ui);
         })
     };
     ui.on_mic_toggled({

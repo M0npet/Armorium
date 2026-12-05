@@ -24,7 +24,8 @@
 //! saved and given back on removal — and the settings file is
 //! `<device>-mic.txt` with a [`VoiceState`] line.
 //!
-//! [`volume`] reads and sets the level and mute of any endpoint.
+//! [`volume`] reads and sets the level and mute of any endpoint;
+//! [`profiles`] keeps named snapshots of all of it.
 
 use armorium_eq::{engine, EqState, SoundState};
 use armorium_voice::VoiceState;
@@ -39,6 +40,12 @@ mod registry;
 pub mod volume;
 #[cfg(windows)]
 mod windows;
+
+pub mod profiles;
+
+/// Tests that point `ProgramData` somewhere else take turns.
+#[cfg(test)]
+pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[cfg(windows)]
 pub use windows::{
     find_inputs, find_outputs, install, remove, restart_audio, status, Output, Status,
@@ -152,6 +159,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip_through_the_file() {
+        let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let dir = std::env::temp_dir().join(format!("armorium-engine-{}", std::process::id()));
         std::env::set_var("ProgramData", &dir);
         let mut eq = EqState {

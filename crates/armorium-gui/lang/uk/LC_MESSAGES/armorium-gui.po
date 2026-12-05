@@ -409,3 +409,63 @@ msgstr "Звуковий рушій не змінено: {}"
 
 msgid "Channels"
 msgstr "Канали"
+
+msgid "Profile"
+msgstr "Профіль"
+
+msgid "None"
+msgstr "Немає"
+
+msgid "No profiles yet"
+msgstr "Профілів ще немає"
+
+msgid "Save changes to {}"
+msgstr "Зберегти зміни в «{}»"
+
+msgid "Save changes"
+msgstr "Зберегти зміни"
+
+msgid "New profile from the current sound"
+msgstr "Новий профіль з поточного звуку"
+
+msgid "Manage profiles"
+msgstr "Керувати профілями"
+
+msgid "Game profile on: {}"
+msgstr "Увімкнено профіль гри: {}"
+
+msgid "The game was closed: the sound from before is back."
+msgstr "Гру закрито: повернуто попередній звук."
+
+msgid "A profile needs a name."
+msgstr "Профілю потрібна назва."
+
+msgid "Another profile already has this name."
+msgstr "Профіль з такою назвою вже є."
+
+msgid "That's as many profiles as a device can keep."
+msgstr "Це найбільша кількість профілів для одного пристрою."
+
+msgid "Profiles"
+msgstr "Профілі"
+
+msgid "Switch for games"
+msgstr "Перемикати для ігор"
+
+msgid "A profile keeps this device's equaliser, effects and microphone. While one of its games runs it is loaded by itself; when the game closes, the sound from before comes back."
+msgstr "Профіль зберігає еквалайзер, ефекти й мікрофон цього пристрою. Поки працює одна з його ігор, він вмикається сам; коли гру закрито, повертається попередній звук."
+
+msgid "No profiles yet. Set up the sound and the microphone, then make a profile from them."
+msgstr "Профілів ще немає. Налаштуйте звук і мікрофон, а потім створіть з них профіль."
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Games (program files, comma between them)"
+msgstr "Ігри (файли програм, через кому)"
+
+msgid "Load"
+msgstr "Завантажити"
+
+msgid "Delete"
+msgstr "Видалити"
