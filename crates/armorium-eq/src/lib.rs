@@ -157,6 +157,26 @@ impl Biquad {
         }
     }
 
+    /// Second-order high-pass at `freq` Hz with width `q` (0.707 =
+    /// Butterworth). Frequencies outside `0..Nyquist` give
+    /// [`Self::IDENTITY`].
+    pub fn high_pass(freq: f64, q: f64, rate: f64) -> Self {
+        if !(freq > 0.0 && freq < rate / 2.0) || q <= 0.0 {
+            return Self::IDENTITY;
+        }
+        let w0 = 2.0 * std::f64::consts::PI * freq / rate;
+        let (sin, cos) = w0.sin_cos();
+        let alpha = sin / (2.0 * q);
+        let a0 = 1.0 + alpha;
+        Self {
+            b0: (1.0 + cos) / 2.0 / a0,
+            b1: -(1.0 + cos) / a0,
+            b2: (1.0 + cos) / 2.0 / a0,
+            a1: -2.0 * cos / a0,
+            a2: (1.0 - alpha) / a0,
+        }
+    }
+
     /// Gain of the filter at `freq` Hz, in dB.
     pub fn response_db(&self, freq: f64, rate: f64) -> f64 {
         let w = 2.0 * std::f64::consts::PI * freq / rate;
@@ -190,6 +210,42 @@ impl Memory {
         self.z1 = f.b1 * x - f.a1 * y + self.z2;
         self.z2 = f.b2 * x - f.a2 * y;
         y
+    }
+}
+
+/// One [`Biquad`] with its memory, for a single channel.
+#[derive(Clone, Copy, Debug)]
+pub struct Filter {
+    coeffs: Biquad,
+    memory: Memory,
+}
+
+impl Filter {
+    /// A filter with empty memory.
+    pub fn new(coeffs: Biquad) -> Self {
+        Self {
+            coeffs,
+            memory: Memory::default(),
+        }
+    }
+
+    /// Changes the coefficients and keeps the memory (no click).
+    pub fn set(&mut self, coeffs: Biquad) {
+        self.coeffs = coeffs;
+    }
+
+    /// Forgets the memory.
+    pub fn reset(&mut self) {
+        self.memory = Memory::default();
+    }
+
+    /// Filters one sample.
+    #[inline]
+    pub fn run(&mut self, x: f64) -> f64 {
+        if self.coeffs == Biquad::IDENTITY {
+            return x;
+        }
+        self.memory.run(&self.coeffs, x)
     }
 }
 
@@ -428,5 +484,17 @@ pub mod engine {
     /// (`%ProgramData%\Armorium\eq`).
     pub fn settings_file(device_id: &str) -> String {
         format!("{device_id}.txt")
+    }
+
+    /// CLSID of the microphone engine (same DLL, second class): it runs
+    /// the voice chain of `armorium-voice` on a capture endpoint.
+    pub const VOICE_CLSID: &str = "{559A705E-F506-4EA4-A189-118C9D335A72}";
+    /// [`VOICE_CLSID`] as a number.
+    pub const VOICE_CLSID_U128: u128 = 0x559A705E_F506_4EA4_A189_118C9D335A72;
+    /// Name the microphone engine reports to Windows.
+    pub const VOICE_FRIENDLY_NAME: &str = "Armorium Microphone";
+    /// File name of a device's microphone settings in the engine folder.
+    pub fn voice_settings_file(device_id: &str) -> String {
+        format!("{device_id}-mic.txt")
     }
 }

@@ -16,8 +16,17 @@
 //! 4. the Windows Audio service is restarted so the output picks it up.
 //!
 //! Removing puts the saved effect back. Only the chosen output is touched.
+//!
+//! Microphones work the same way: on a capture endpoint the installer puts
+//! the microphone class of the same DLL (`VOICE_CLSID`) in the MFX slot —
+//! on the ROG Theta that slot holds Fortemedia's noise cancelling, which is
+//! saved and given back on removal — and the settings file is
+//! `<device>-mic.txt` with a [`VoiceState`] line.
+//!
+//! [`volume`] reads and sets the level and mute of any endpoint.
 
 use armorium_eq::{engine, EqState};
+use armorium_voice::VoiceState;
 use std::io;
 use std::path::PathBuf;
 
@@ -25,9 +34,14 @@ use std::path::PathBuf;
 #[allow(unsafe_code)]
 mod registry;
 #[cfg(windows)]
+#[allow(unsafe_code)]
+pub mod volume;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use windows::{find_outputs, install, remove, restart_audio, status, Output, Status};
+pub use windows::{
+    find_inputs, find_outputs, install, remove, restart_audio, status, Output, Status,
+};
 
 /// Folder of the settings files: `%ProgramData%\Armorium\eq`.
 pub fn settings_dir() -> PathBuf {
@@ -40,23 +54,48 @@ pub fn settings_path(device_id: &str) -> PathBuf {
     settings_dir().join(engine::settings_file(device_id))
 }
 
-/// Writes the settings of `device_id` for the engine. The file is replaced
-/// in one step, so the engine never reads half a line.
-pub fn write_settings(device_id: &str, eq: &EqState) -> io::Result<PathBuf> {
-    let path = settings_path(device_id);
+/// Microphone settings file of `device_id`.
+pub fn voice_settings_path(device_id: &str) -> PathBuf {
+    settings_dir().join(engine::voice_settings_file(device_id))
+}
+
+/// Replaces `path` with one line in one step, so the engine never reads
+/// half a line.
+fn write_line(path: PathBuf, line: &str) -> io::Result<PathBuf> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, format!("{}\n", eq.to_text()))?;
+    std::fs::write(&tmp, format!("{line}\n"))?;
     std::fs::rename(&tmp, &path)?;
     Ok(path)
 }
 
+/// First line of `path`, trimmed.
+fn read_line(path: PathBuf) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    Some(text.lines().next()?.trim().to_string())
+}
+
+/// Writes the equaliser settings of `device_id` for the engine.
+pub fn write_settings(device_id: &str, eq: &EqState) -> io::Result<PathBuf> {
+    write_line(settings_path(device_id), &eq.to_text())
+}
+
 /// Reads the settings of `device_id` back; `None` when missing or damaged.
 pub fn read_settings(device_id: &str) -> Option<EqState> {
-    let text = std::fs::read_to_string(settings_path(device_id)).ok()?;
-    EqState::parse(text.lines().next()?.trim())
+    EqState::parse(&read_line(settings_path(device_id))?)
+}
+
+/// Writes the microphone settings of `device_id` for the engine.
+pub fn write_voice_settings(device_id: &str, voice: &VoiceState) -> io::Result<PathBuf> {
+    write_line(voice_settings_path(device_id), &voice.to_text())
+}
+
+/// Reads the microphone settings of `device_id`; `None` when missing or
+/// damaged.
+pub fn read_voice_settings(device_id: &str) -> Option<VoiceState> {
+    VoiceState::parse(&read_line(voice_settings_path(device_id))?)
 }
 
 /// A short checksum of `bytes` (FNV-1a, 32 bit) for versioned file names.
@@ -84,8 +123,18 @@ mod tests {
             path.ends_with("Armorium/eq/test-device.txt")
                 || path.ends_with(r"Armorium\eq\test-device.txt")
         );
-        assert_eq!(read_settings("test-device"), Some(eq));
+        assert_eq!(read_settings("test-device"), Some(eq.clone()));
         assert_eq!(read_settings("missing"), None);
+        let mut voice = VoiceState {
+            on: true,
+            ..VoiceState::default()
+        };
+        voice.apply_preset(2);
+        let path = write_voice_settings("test-device", &voice).unwrap();
+        assert!(path.to_string_lossy().ends_with("test-device-mic.txt"));
+        assert_eq!(read_voice_settings("test-device"), Some(voice));
+        // The equaliser file is untouched by the microphone one.
+        assert_eq!(read_settings("test-device"), Some(eq));
         let _ = std::fs::remove_dir_all(dir);
     }
 

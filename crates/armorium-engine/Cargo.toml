@@ -10,15 +10,24 @@ rust-version.workspace = true
 
 [dependencies]
 armorium-eq.workspace = true
+armorium-voice.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_Registry",
 ] }
+# Level, mute and peak of an endpoint (Core Audio COM interfaces).
+windows = { version = "0.61", features = [
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
 
-# Registry calls need unsafe code: denied for the crate, allowed only in
-# the `registry` module.
+# Registry and COM calls need unsafe code: denied for the crate, allowed
+# only in the `registry` and `volume` modules.
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"

@@ -1,8 +1,10 @@
-//! Installing and removing the engine on a Windows audio output.
+//! Installing and removing the engine on a Windows audio endpoint: the
+//! equaliser on a playback output, the voice chain on a microphone.
 
 use crate::registry::{self, Key};
-use crate::{checksum, settings_path, write_settings};
+use crate::{checksum, settings_path, voice_settings_path, write_settings, write_voice_settings};
 use armorium_eq::{engine, EqState};
+use armorium_voice::VoiceState;
 use std::io;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -10,6 +12,8 @@ use std::process::{Command, Stdio};
 
 /// Playback outputs known to Windows.
 const RENDER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
+/// Microphones and other inputs known to Windows.
+const CAPTURE: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture";
 /// Friendly name of an output ("Speakers").
 const PKEY_NAME: &str = "{a45c254e-df1c-4efd-8020-67d146a850e0},2";
 /// Name of the device the output belongs to ("ROG Theta Ultimate 7.1 …").
@@ -37,15 +41,37 @@ fn config_value() -> String {
     format!("{},{}", engine::CONFIG_FMTID, engine::CONFIG_PID)
 }
 
-fn fx_path(output: &str) -> String {
-    format!(r"{RENDER}\{output}\FxProperties")
+/// `RENDER` or `CAPTURE`, whichever holds endpoint `id`.
+fn tree_of(id: &str) -> io::Result<&'static str> {
+    [RENDER, CAPTURE]
+        .into_iter()
+        .find(|t| registry::open(&format!(r"{t}\{id}"), false).is_ok())
+        .ok_or_else(|| not_found(format!("no audio endpoint {id}")))
+}
+
+/// Whether endpoint `id` is an input (microphone).
+pub(crate) fn is_capture(id: &str) -> io::Result<bool> {
+    Ok(tree_of(id)? == CAPTURE)
+}
+
+fn fx_path(id: &str) -> io::Result<String> {
+    Ok(format!(r"{}\{id}\FxProperties", tree_of(id)?))
+}
+
+/// The engine class for an endpoint in `tree`.
+fn clsid_for(tree: &str) -> &'static str {
+    if tree == CAPTURE {
+        engine::VOICE_CLSID
+    } else {
+        engine::CLSID
+    }
 }
 
 fn not_found(what: String) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, what)
 }
 
-/// A playback output.
+/// An audio endpoint: a playback output or an input (microphone).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Output {
     /// Endpoint id, e.g. `{57e97a6b-1c57-421a-98e1-6db525a165ec}`.
@@ -56,23 +82,35 @@ pub struct Output {
     pub device: String,
     /// Plugged in and enabled.
     pub active: bool,
+    /// An input (microphone) rather than an output.
+    pub capture: bool,
 }
 
 /// All playback outputs, active ones first.
 pub fn find_outputs() -> Vec<Output> {
-    let Ok(render) = registry::open(RENDER, false) else {
+    find_in(RENDER)
+}
+
+/// All inputs (microphones), active ones first.
+pub fn find_inputs() -> Vec<Output> {
+    find_in(CAPTURE)
+}
+
+fn find_in(tree: &str) -> Vec<Output> {
+    let Ok(root) = registry::open(tree, false) else {
         return Vec::new();
     };
-    let mut out: Vec<Output> = render
+    let mut out: Vec<Output> = root
         .subkeys()
         .into_iter()
         .filter_map(|id| {
-            let key = registry::open(&format!(r"{RENDER}\{id}"), false).ok()?;
-            let props = registry::open(&format!(r"{RENDER}\{id}\Properties"), false).ok()?;
+            let key = registry::open(&format!(r"{tree}\{id}"), false).ok()?;
+            let props = registry::open(&format!(r"{tree}\{id}\Properties"), false).ok()?;
             Some(Output {
                 active: key.get_dword("DeviceState") == Some(ACTIVE),
                 name: props.get_string(PKEY_NAME).unwrap_or_default(),
                 device: props.get_string(PKEY_DEVICE).unwrap_or_default(),
+                capture: tree == CAPTURE,
                 id,
             })
         })
@@ -81,30 +119,36 @@ pub fn find_outputs() -> Vec<Output> {
     out
 }
 
-/// What is installed on an output.
+/// What is installed on an endpoint.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Status {
-    /// The output's mode effect is the engine.
+    /// The endpoint's mode effect is the engine.
     pub installed: bool,
+    /// The mode effect that is there now (the engine's CLSID when
+    /// installed, otherwise the endpoint's own one, if any).
+    pub effect: Option<String>,
     /// Engine DLL registered with Windows.
     pub dll: Option<String>,
     /// Settings file the engine reads on this output.
     pub settings: Option<String>,
 }
 
-/// What is installed on `output`.
+/// What is installed on endpoint `output` (an output or a microphone).
 pub fn status(output: &str) -> io::Result<Status> {
-    let fx = registry::open(&fx_path(output), false)?;
+    let clsid = clsid_for(tree_of(output)?);
+    let fx = registry::open(&fx_path(output)?, false)?;
     let dll = registry::open(
-        &format!(r"SOFTWARE\Classes\CLSID\{}\InprocServer32", engine::CLSID),
+        &format!(r"SOFTWARE\Classes\CLSID\{clsid}\InprocServer32"),
         false,
     )
     .ok()
     .and_then(|k| k.get_string(""));
+    let effect = fx.get_string(MFX);
     Ok(Status {
-        installed: fx
-            .get_string(MFX)
-            .is_some_and(|c| c.eq_ignore_ascii_case(engine::CLSID)),
+        installed: effect
+            .as_deref()
+            .is_some_and(|c| c.eq_ignore_ascii_case(clsid)),
+        effect,
         dll,
         settings: fx.get_string(&config_value()),
     })
@@ -125,18 +169,23 @@ fn copy_dll(source: &Path) -> io::Result<PathBuf> {
     Ok(dest)
 }
 
-/// Registers the engine as a COM server and an APO.
+/// Registers both engine classes (equaliser and microphone) of `dll`.
 fn register(dll: &Path) -> io::Result<()> {
-    let clsid = engine::CLSID;
+    register_class(dll, engine::CLSID, engine::FRIENDLY_NAME)?;
+    register_class(dll, engine::VOICE_CLSID, engine::VOICE_FRIENDLY_NAME)
+}
+
+/// Registers one class of the engine as a COM server and an APO.
+fn register_class(dll: &Path, clsid: &str, name: &str) -> io::Result<()> {
     let com = registry::create(&format!(r"SOFTWARE\Classes\CLSID\{clsid}"))?;
-    com.set_string("", engine::FRIENDLY_NAME)?;
+    com.set_string("", name)?;
     let server = registry::create(&format!(r"SOFTWARE\Classes\CLSID\{clsid}\InprocServer32"))?;
     server.set_string("", &dll.to_string_lossy())?;
     server.set_string("ThreadingModel", "Both")?;
     let apo = registry::create(&format!(
         r"SOFTWARE\Classes\AudioEngine\AudioProcessingObjects\{clsid}"
     ))?;
-    apo.set_string("FriendlyName", engine::FRIENDLY_NAME)?;
+    apo.set_string("FriendlyName", name)?;
     apo.set_string("Copyright", "Armorium contributors, MIT licence")?;
     for (name, value) in [
         ("MajorVersion", 1),
@@ -171,24 +220,29 @@ fn backup(output: &str, fx: &Key) -> io::Result<()> {
     Ok(())
 }
 
-/// Installs the engine on `output` for the settings of `device_id`.
-/// `dll` is the freshly built `armorium_apo.dll`. Needs Administrator
-/// rights; restarts the Windows Audio service.
+/// Installs the engine on endpoint `output` for the settings of
+/// `device_id`: the equaliser on a playback output, the voice chain on a
+/// microphone. `dll` is the freshly built `armorium_apo.dll`. Needs
+/// Administrator rights; restarts the Windows Audio service.
 pub fn install(output: &str, device_id: &str, dll: &Path) -> io::Result<Status> {
-    if !find_outputs()
-        .iter()
-        .any(|o| o.id.eq_ignore_ascii_case(output))
-    {
-        return Err(not_found(format!("no audio output {output}")));
-    }
+    let tree = tree_of(output)?;
+    let capture = tree == CAPTURE;
     let dest = copy_dll(dll)?;
     register(&dest)?;
-    if crate::read_settings(device_id).is_none() {
-        write_settings(device_id, &EqState::default())?;
-    }
-    let fx = registry::open(&fx_path(output), true)?;
+    let settings = if capture {
+        if crate::read_voice_settings(device_id).is_none() {
+            write_voice_settings(device_id, &VoiceState::default())?;
+        }
+        voice_settings_path(device_id)
+    } else {
+        if crate::read_settings(device_id).is_none() {
+            write_settings(device_id, &EqState::default())?;
+        }
+        settings_path(device_id)
+    };
+    let fx = registry::open(&fx_path(output)?, true)?;
     backup(output, &fx)?;
-    fx.set_string(MFX, engine::CLSID)?;
+    fx.set_string(MFX, clsid_for(tree))?;
     if fx.get(MFX_MODES).is_none() {
         let modes: Vec<u8> = DEFAULT_MODE
             .encode_utf16()
@@ -197,17 +251,18 @@ pub fn install(output: &str, device_id: &str, dll: &Path) -> io::Result<Status> 
             .collect();
         fx.set_raw(MFX_MODES, REG_MULTI_SZ, &modes)?;
     }
-    fx.set_string(&config_value(), &settings_path(device_id).to_string_lossy())?;
+    fx.set_string(&config_value(), &settings.to_string_lossy())?;
     drop(fx);
     restart_audio()?;
     status(output)
 }
 
-/// Puts the output's own effect back. Needs Administrator rights;
-/// restarts the Windows Audio service.
+/// Puts the endpoint's own effect back (on the ROG Theta microphone:
+/// Fortemedia's noise cancelling). Needs Administrator rights; restarts
+/// the Windows Audio service.
 pub fn remove(output: &str) -> io::Result<()> {
     let path = format!(r"{BACKUP}\{output}");
-    let fx = registry::open(&fx_path(output), true)?;
+    let fx = registry::open(&fx_path(output)?, true)?;
     match registry::open(&path, false) {
         Ok(bk) => {
             for name in [MFX, MFX_MODES] {

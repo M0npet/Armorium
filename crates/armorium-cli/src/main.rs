@@ -1,6 +1,7 @@
 //! `armorium` — command-line front end.
 
 mod eq;
+mod mic;
 
 use armorium_core::{
     anim::Animation, ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId,
@@ -82,8 +83,13 @@ fn main() -> ExitCode {
                 None => return usage_error(),
             }
         }
-        ["eq", rest @ ..] => {
-            return match eq::run(rest) {
+        ["eq" | "mic", rest @ ..] => {
+            let r = if args[0] == "eq" {
+                eq::run(rest)
+            } else {
+                mic::run(rest)
+            };
+            return match r {
                 Some(Ok(())) => ExitCode::SUCCESS,
                 Some(Err(e)) => {
                     eprintln!("error: {e}");
@@ -93,7 +99,11 @@ fn main() -> ExitCode {
             };
         }
         [] | ["help" | "-h" | "--help"] => {
-            println!("{USAGE}\n\nequaliser:\n  {}", eq::USAGE);
+            println!(
+                "{USAGE}\n\nequaliser:\n  {}\n\nmicrophone:\n  {}",
+                eq::USAGE,
+                mic::USAGE
+            );
             Ok(())
         }
         _ => return usage_error(),
@@ -109,8 +119,9 @@ fn main() -> ExitCode {
 
 fn usage_error() -> ExitCode {
     eprintln!(
-        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}",
-        eq::USAGE
+        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}\n\nmicrophone:\n  {}",
+        eq::USAGE,
+        mic::USAGE
     );
     ExitCode::FAILURE
 }

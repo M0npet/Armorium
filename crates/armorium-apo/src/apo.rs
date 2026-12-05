@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use armorium_eq::{engine, EqState, Processor};
+use armorium_voice::{VoiceProcessor, VoiceState};
 use windows::core::{implement, IUnknown, Interface, Ref, Result, BOOL, GUID, HRESULT};
 use windows::Win32::Foundation::{
     CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_OUTOFMEMORY, E_POINTER, PROPERTYKEY,
@@ -33,8 +34,10 @@ use windows::Win32::System::Com::{
     CoTaskMemAlloc, CoTaskMemFree, IClassFactory, IClassFactory_Impl,
 };
 
-/// CLSID of the APO.
+/// CLSID of the equaliser APO (playback).
 const CLSID: GUID = GUID::from_u128(engine::CLSID_U128);
+/// CLSID of the microphone APO (capture).
+const VOICE_CLSID: GUID = GUID::from_u128(engine::VOICE_CLSID_U128);
 /// `APO_FLAG_SAMPLESPERFRAME_MUST_MATCH` (missing from the bindings).
 const SAMPLES_PER_FRAME_MUST_MATCH: i32 = 2;
 /// `BUFFER_SILENT` from `APO_BUFFER_FLAGS`.
@@ -43,20 +46,123 @@ const BUFFER_SILENT: i32 = 2;
 const POLL: Duration = Duration::from_millis(100);
 
 // ---------------------------------------------------------------------------
+// The two classes the DLL serves.
+// ---------------------------------------------------------------------------
+
+/// Which chain an APO runs.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    /// The equaliser, on a playback output.
+    Eq,
+    /// The voice chain, on a microphone.
+    Voice,
+}
+
+impl Kind {
+    fn clsid(self) -> GUID {
+        match self {
+            Kind::Eq => CLSID,
+            Kind::Voice => VOICE_CLSID,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Kind::Eq => engine::FRIENDLY_NAME,
+            Kind::Voice => engine::VOICE_FRIENDLY_NAME,
+        }
+    }
+
+    /// Settings file used when the installer stored none.
+    fn default_file(self) -> &'static str {
+        match self {
+            Kind::Eq => "default.txt",
+            Kind::Voice => "default-mic.txt",
+        }
+    }
+
+    /// Settings of this kind with everything off.
+    fn off(self) -> Settings {
+        match self {
+            Kind::Eq => Settings::Eq(EqState::default()),
+            Kind::Voice => Settings::Voice(VoiceState::default()),
+        }
+    }
+}
+
+/// Settings of either chain.
+#[derive(Clone, Debug, PartialEq)]
+enum Settings {
+    Eq(EqState),
+    Voice(VoiceState),
+}
+
+/// A running chain.
+enum Chain {
+    Eq(Processor),
+    Voice(Box<VoiceProcessor>),
+}
+
+impl Chain {
+    fn new(kind: Kind, rate: f64) -> Self {
+        match kind {
+            Kind::Eq => Chain::Eq(Processor::new(rate)),
+            Kind::Voice => Chain::Voice(Box::new(VoiceProcessor::new(rate))),
+        }
+    }
+
+    /// Takes new settings; settings of the other kind are ignored.
+    fn set(&mut self, s: &Settings) {
+        match (self, s) {
+            (Chain::Eq(p), Settings::Eq(e)) => p.set(e),
+            (Chain::Voice(p), Settings::Voice(v)) => p.set(v),
+            _ => {}
+        }
+    }
+
+    fn reset(&mut self) {
+        match self {
+            Chain::Eq(p) => p.reset(),
+            Chain::Voice(p) => p.reset(),
+        }
+    }
+
+    fn process(&mut self, samples: &mut [f32], channels: usize) {
+        match self {
+            Chain::Eq(p) => p.process(samples, channels),
+            Chain::Voice(p) => p.process(samples, channels),
+        }
+    }
+
+    /// Delay in frames.
+    fn latency(&self) -> usize {
+        match self {
+            Chain::Eq(_) => 0,
+            Chain::Voice(p) => p.latency(),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Settings shared between the file watcher and the audio thread.
 // ---------------------------------------------------------------------------
 
 /// Latest settings read from the file, with a counter so the audio thread
 /// can tell whether they changed.
 struct Shared {
+    kind: Kind,
     stop: AtomicBool,
-    latest: Mutex<(u64, EqState)>,
+    latest: Mutex<(u64, Settings)>,
 }
 
 /// Reads the settings file; `None` when it is missing or damaged.
-fn read_settings(path: &PathBuf) -> Option<EqState> {
+fn read_settings(kind: Kind, path: &PathBuf) -> Option<Settings> {
     let text = std::fs::read_to_string(path).ok()?;
-    EqState::parse(text.lines().next()?.trim())
+    let line = text.lines().next()?.trim();
+    match kind {
+        Kind::Eq => EqState::parse(line).map(Settings::Eq),
+        Kind::Voice => VoiceState::parse(line).map(Settings::Voice),
+    }
 }
 
 /// Watches `path` until `shared.stop` is set.
@@ -69,7 +175,7 @@ fn watch(path: PathBuf, shared: Arc<Shared>) {
             first = false;
             seen = modified;
             // A missing or broken file means "off", never a crash.
-            let state = read_settings(&path).unwrap_or_default();
+            let state = read_settings(shared.kind, &path).unwrap_or_else(|| shared.kind.off());
             if let Ok(mut latest) = shared.latest.lock() {
                 if latest.1 != state {
                     latest.0 += 1;
@@ -88,7 +194,8 @@ fn watch(path: PathBuf, shared: Arc<Shared>) {
 /// State used while processing.
 struct Engine {
     channels: usize,
-    processor: Option<Processor>,
+    rate: f64,
+    chain: Option<Chain>,
     version: u64,
 }
 
@@ -100,22 +207,26 @@ struct Engine {
     IAudioSystemEffects
 )]
 struct Apo {
+    kind: Kind,
     engine: Mutex<Engine>,
     shared: Arc<Shared>,
     watching: AtomicBool,
 }
 
 impl Apo {
-    fn new() -> Self {
+    fn new(kind: Kind) -> Self {
         Self {
+            kind,
             engine: Mutex::new(Engine {
                 channels: 0,
-                processor: None,
+                rate: 0.0,
+                chain: None,
                 version: u64::MAX,
             }),
             shared: Arc::new(Shared {
+                kind,
                 stop: AtomicBool::new(false),
-                latest: Mutex::new((0, EqState::default())),
+                latest: Mutex::new((0, kind.off())),
             }),
             watching: AtomicBool::new(false),
         }
@@ -128,7 +239,7 @@ impl Apo {
         }
         let shared = self.shared.clone();
         let _ = std::thread::Builder::new()
-            .name("armorium-eq-watch".into())
+            .name("armorium-settings-watch".into())
             .spawn(move || watch(path, shared));
     }
 }
@@ -141,7 +252,7 @@ impl Drop for Apo {
 
 /// The settings path the installer stored in the effect properties, or the
 /// default file in `%ProgramData%\Armorium\eq`.
-fn settings_path(init: Option<&APOInitSystemEffects>) -> PathBuf {
+fn settings_path(kind: Kind, init: Option<&APOInitSystemEffects>) -> PathBuf {
     let stored = init
         .and_then(|i| i.pAPOSystemEffectsProperties.as_ref())
         .and_then(|store| {
@@ -165,7 +276,7 @@ fn settings_path(init: Option<&APOInitSystemEffects>) -> PathBuf {
         PathBuf::from(base)
             .join("Armorium")
             .join("eq")
-            .join("default.txt")
+            .join(kind.default_file())
     })
 }
 
@@ -203,27 +314,35 @@ fn wide(s: &str) -> [u16; 256] {
 impl IAudioProcessingObject_Impl for Apo_Impl {
     fn Reset(&self) -> Result<()> {
         if let Ok(mut e) = self.engine.lock() {
-            if let Some(p) = e.processor.as_mut() {
-                p.reset();
+            if let Some(c) = e.chain.as_mut() {
+                c.reset();
             }
         }
         Ok(())
     }
 
     fn GetLatency(&self) -> Result<i64> {
-        Ok(0)
+        // In 100-nanosecond units.
+        let e = self
+            .engine
+            .lock()
+            .map_err(|_| windows::core::Error::from(E_POINTER))?;
+        Ok(match e.chain.as_ref() {
+            Some(c) if e.rate > 0.0 => (c.latency() as f64 / e.rate * 1e7) as i64,
+            _ => 0,
+        })
     }
 
     fn GetRegistrationProperties(&self) -> Result<*mut APO_REG_PROPERTIES> {
         let props = APO_REG_PROPERTIES {
-            clsid: CLSID,
+            clsid: self.kind.clsid(),
             Flags: APO_FLAG(
                 APO_FLAG_INPLACE.0
                     | SAMPLES_PER_FRAME_MUST_MATCH
                     | APO_FLAG_FRAMESPERSECOND_MUST_MATCH.0
                     | APO_FLAG_BITSPERSAMPLE_MUST_MATCH.0,
             ),
-            szFriendlyName: wide(engine::FRIENDLY_NAME),
+            szFriendlyName: wide(self.kind.name()),
             szCopyrightInfo: wide("Armorium contributors, MIT licence"),
             u32MajorVersion: 1,
             u32MinorVersion: 0,
@@ -259,7 +378,7 @@ impl IAudioProcessingObject_Impl for Apo_Impl {
         } else {
             None
         };
-        self.start_watching(settings_path(init));
+        self.start_watching(settings_path(self.kind, init));
         Ok(())
     }
 
@@ -307,20 +426,21 @@ impl IAudioProcessingObjectConfiguration_Impl for Apo_Impl {
             .and_then(float_format)
             .ok_or(windows::core::Error::from(APOERR_FORMAT_NOT_SUPPORTED))?;
         // The watcher normally starts in Initialize; make sure it runs.
-        self.start_watching(settings_path(None));
+        self.start_watching(settings_path(self.kind, None));
         let mut e = self
             .engine
             .lock()
             .map_err(|_| windows::core::Error::from(E_POINTER))?;
         e.channels = format.dwSamplesPerFrame as usize;
-        e.processor = Some(Processor::new(f64::from(format.fFramesPerSecond)));
+        e.rate = f64::from(format.fFramesPerSecond);
+        e.chain = Some(Chain::new(self.kind, e.rate));
         e.version = u64::MAX; // load the latest settings on the first block
         Ok(())
     }
 
     fn UnlockForProcess(&self) -> Result<()> {
         if let Ok(mut e) = self.engine.lock() {
-            e.processor = None;
+            e.chain = None;
         }
         Ok(())
     }
@@ -361,8 +481,8 @@ impl IAudioProcessingObjectRT_Impl for Apo_Impl {
             if let Ok(latest) = self.shared.latest.try_lock() {
                 if latest.0 != e.version {
                     e.version = latest.0;
-                    if let Some(p) = e.processor.as_mut() {
-                        p.set(&latest.1);
+                    if let Some(c) = e.chain.as_mut() {
+                        c.set(&latest.1);
                     }
                 }
             }
@@ -374,8 +494,8 @@ impl IAudioProcessingObjectRT_Impl for Apo_Impl {
             let samples = unsafe {
                 std::slice::from_raw_parts_mut(input.pBuffer as *mut f32, frames * channels)
             };
-            if let Some(p) = e.processor.as_mut() {
-                p.process(samples, channels);
+            if let Some(c) = e.chain.as_mut() {
+                c.process(samples, channels);
             }
             if output.pBuffer != 0 && output.pBuffer != input.pBuffer {
                 // Not in place after all: copy to the output buffer.
@@ -407,7 +527,7 @@ impl IAudioSystemEffects_Impl for Apo_Impl {}
 // ---------------------------------------------------------------------------
 
 #[implement(IClassFactory)]
-struct Factory;
+struct Factory(Kind);
 
 impl IClassFactory_Impl for Factory_Impl {
     fn CreateInstance(
@@ -424,7 +544,7 @@ impl IClassFactory_Impl for Factory_Impl {
         if outer.is_some() {
             return Err(CLASS_E_NOAGGREGATION.into());
         }
-        let apo: IUnknown = Apo::new().into();
+        let apo: IUnknown = Apo::new(self.0).into();
         // SAFETY: `iid` and `object` are valid per the COM contract.
         unsafe { apo.query(iid, object).ok() }
     }
@@ -434,7 +554,8 @@ impl IClassFactory_Impl for Factory_Impl {
     }
 }
 
-/// COM entry point: hands out the class factory for [`CLSID`].
+/// COM entry point: hands out the class factory for [`CLSID`] (equaliser)
+/// or [`VOICE_CLSID`] (microphone).
 ///
 /// # Safety
 /// Called by COM with valid pointers.
@@ -450,10 +571,14 @@ pub unsafe extern "system" fn DllGetClassObject(
     // SAFETY: checked for null above.
     unsafe {
         *object = std::ptr::null_mut();
-        if *clsid != CLSID {
+        let kind = if *clsid == CLSID {
+            Kind::Eq
+        } else if *clsid == VOICE_CLSID {
+            Kind::Voice
+        } else {
             return CLASS_E_CLASSNOTAVAILABLE;
-        }
-        let factory: IClassFactory = Factory.into();
+        };
+        let factory: IClassFactory = Factory(kind).into();
         factory.query(iid, object)
     }
 }
