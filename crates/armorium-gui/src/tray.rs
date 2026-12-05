@@ -36,7 +36,9 @@ pub enum Event {
     HotkeyNextProfile,
     /// A hotkey couldn't be registered: another program has it.
     HotkeyTaken(&'static str),
-    /// This desktop gives no hotkeys (and why).
+    /// This desktop gives no hotkeys (and why). Linux only: Windows
+    /// always has them.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     HotkeysUnavailable(String),
 }
 
