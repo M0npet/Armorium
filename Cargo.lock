@@ -302,11 +302,14 @@ dependencies = [
  "armorium-eq",
  "armorium-rtsuapx",
  "armorium-voice",
+ "ksni",
  "slint",
  "slint-build",
  "sys-locale",
  "window-vibrancy",
  "windows-sys 0.61.2",
+ "x11rb",
+ "zbus",
 ]
 
 [[package]]

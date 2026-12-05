@@ -1346,9 +1346,13 @@ export component AppWindow inherits Window {
     in-out property <bool> off-lock;
     in-out property <bool> off-sleep: true;
 
-    // Tray and startup (Windows): the tray icon exists, closing hides the
-    // window there, start with Windows (a Task Scheduler task), hotkeys.
+    // Tray and startup: the desktop shows the tray icon, closing hides the
+    // window there, start at sign-in (Windows: a Task Scheduler task;
+    // Linux: an autostart entry), hotkeys.
+    in property <int> platform; // 0 Windows, 1 Linux, 2 other
     in property <bool> can-tray;
+    in property <bool> can-autostart;
+    in property <bool> can-hotkeys;
     in-out property <bool> close-to-tray: true;
     in-out property <bool> autostart;
     in-out property <bool> hotkeys: true;
@@ -1499,6 +1503,9 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 24 {
             return @tr("This device has no profiles yet.");
+        }
+        if root.toast-kind == 25 {
+            return @tr("Hotkeys aren't available on this desktop: {}", root.toast-arg);
         }
         return "";
     }
@@ -2956,7 +2963,7 @@ export component AppWindow inherits Window {
                             spacing: 8px;
                             alignment: start;
                             // Language names stay in their own language.
-                            for l[i] in [@tr("Same as Windows"), "English", "Українська", "Deutsch"]: Chip {
+                            for l[i] in [root.platform == 0 ? @tr("Same as Windows") : @tr("Same as the system"), "English", "Українська", "Deutsch"]: Chip {
                                 width: 140px;
                                 label: l;
                                 accent: root.accent;
@@ -3041,10 +3048,10 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    if root.can-tray: Plate {
+                    if root.can-tray || root.can-autostart || root.can-hotkeys: Plate {
                         heading: @tr("Tray and startup");
                         accent: root.accent;
-                        SettingRow {
+                        if root.can-tray: SettingRow {
                             title: @tr("Close to the tray");
                             note: @tr("The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area.");
                             VerticalLayout {
@@ -3059,11 +3066,17 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Rule { }
+                        if !root.can-tray && root.platform == 1: Note {
+                            text: @tr("This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them.");
+                        }
 
-                        SettingRow {
-                            title: @tr("Start with Windows");
-                            note: @tr("Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator.");
+                        if root.can-autostart: Rule { }
+
+                        if root.can-autostart: SettingRow {
+                            title: root.platform == 0 ? @tr("Start with Windows") : @tr("Start when you sign in");
+                            note: root.platform == 0
+                                ? @tr("Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator.")
+                                : @tr("Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops).");
                             VerticalLayout {
                                 alignment: center;
                                 Toggle {
@@ -3076,11 +3089,13 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Rule { }
+                        if root.can-hotkeys: Rule { }
 
-                        SettingRow {
+                        if root.can-hotkeys: SettingRow {
                             title: @tr("Hotkeys");
-                            note: @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden.");
+                            note: root.platform == 0
+                                ? @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden.")
+                                : @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings.");
                             VerticalLayout {
                                 alignment: center;
                                 Toggle {

@@ -90,6 +90,7 @@ enum Toast {
     AutostartFailed = 22,
     MicMissing = 23,
     NoProfiles = 24,
+    HotkeysUnavailable = 25,
 }
 
 /// Device states in the window (`DeviceEntry.state`).
@@ -418,11 +419,11 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
 
     window_chrome(&ui);
     backdrop(&ui, &app);
-    tray_and_startup(&ui, &app);
+    tray_and_startup(&ui, &app, start_hidden);
 
-    // Started by the autostart task: only the tray icon until it's clicked.
-    // The window isn't drawn while hidden.
-    if !(start_hidden && app.tray.borrow().is_some()) {
+    // Started at sign-in: only the tray icon until it's clicked (if this
+    // desktop shows one). The window isn't drawn while hidden.
+    if !(start_hidden && has_icon(&app)) {
         ui.show()?;
     }
     // Hiding the window (to the tray) must not end the app.
@@ -934,17 +935,28 @@ fn window_chrome(ui: &AppWindow) {
 
 /// The tray icon and its menu, hotkeys, closing to the tray and starting
 /// with Windows (Settings → Tray and startup).
-fn tray_and_startup(ui: &AppWindow, app: &Rc<App>) {
+fn tray_and_startup(ui: &AppWindow, app: &Rc<App>, start_hidden: bool) {
     let weak = ui.as_weak();
     let t = tray::spawn(
         Arc::new(Mutex::new(tray::Shared::default())),
         mic::muted,
         app.settings.borrow().hotkeys,
+        // At sign-in the panel may come up after Armorium.
+        Duration::from_secs(if start_hidden { 20 } else { 0 }),
         move |e| {
             let _ = weak.upgrade_in_event_loop(move |ui| tray_event(&ui, e));
         },
     );
-    ui.set_can_tray(t.is_some());
+    ui.set_platform(if cfg!(windows) {
+        0
+    } else if cfg!(target_os = "linux") {
+        1
+    } else {
+        2
+    });
+    ui.set_can_tray(t.as_ref().is_some_and(|t| t.has_icon()));
+    ui.set_can_hotkeys(t.is_some());
+    ui.set_can_autostart(autostart::AVAILABLE);
     *app.tray.borrow_mut() = t;
     sync_tray(ui);
     ui.set_close_to_tray(app.settings.borrow().close_to_tray);
@@ -989,7 +1001,7 @@ fn tray_and_startup(ui: &AppWindow, app: &Rc<App>) {
     });
 
     // schtasks takes a moment: not on the UI thread.
-    if ui.get_can_tray() {
+    if autostart::AVAILABLE {
         let weak = ui.as_weak();
         std::thread::spawn(move || {
             let on = autostart::enabled();
@@ -1015,9 +1027,14 @@ fn tray_and_startup(ui: &AppWindow, app: &Rc<App>) {
     });
 }
 
+/// Whether the desktop shows Armorium's tray icon.
+fn has_icon(app: &App) -> bool {
+    app.tray.borrow().as_ref().is_some_and(|t| t.has_icon())
+}
+
 /// Whether closing the window only hides it in the tray.
 fn to_tray(app: &App) -> bool {
-    app.tray.borrow().is_some() && app.settings.borrow().close_to_tray
+    has_icon(app) && app.settings.borrow().close_to_tray
 }
 
 /// The close button: to the tray, or quit.
@@ -1092,6 +1109,9 @@ fn tray_event(ui: &AppWindow, e: tray::Event) {
         tray::Event::HotkeyMuteMic => mute_mic(ui, &app, true),
         tray::Event::HotkeyNextProfile => next_profile(ui, &app),
         tray::Event::HotkeyTaken(keys) => notify(ui, &app, Toast::HotkeyTaken, keys, true),
+        tray::Event::HotkeysUnavailable(why) => {
+            notify(ui, &app, Toast::HotkeysUnavailable, &why, true)
+        }
     }
 }
 

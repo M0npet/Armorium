@@ -2,17 +2,24 @@
 //!
 //! Windows: a hidden window on its own thread owns the icon and receives
 //! its clicks, the hotkeys (`RegisterHotKey`) and "show yourself" from a
-//! second Armorium that was started while this one runs. Everything the
-//! user asks for goes to the window as an [`Event`]; the window keeps the
-//! menu's contents up to date in [`Shared`]. Elsewhere there is no tray
+//! second Armorium that was started while this one runs. Linux: see
+//! `tray_linux.rs` (StatusNotifierItem, the GlobalShortcuts portal or an
+//! X11 key grab, notifications, a unix socket). Everything the user asks
+//! for goes to the window as an [`Event`]; the window keeps the menu's
+//! contents up to date in [`Shared`]. Elsewhere (macOS) there is no tray
 //! yet: [`spawn`] returns `None` and the window behaves as before.
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+#[cfg(target_os = "linux")]
+#[path = "tray_linux.rs"]
+mod linux;
 
 /// What the tray asks the window to do.
 // Only Windows reports events so far.
-#[cfg_attr(not(windows), allow(dead_code))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     /// Show the window (icon clicked, "Open", or a second Armorium).
     Show,
@@ -29,10 +36,15 @@ pub enum Event {
     HotkeyNextProfile,
     /// A hotkey couldn't be registered: another program has it.
     HotkeyTaken(&'static str),
+    /// This desktop gives no hotkeys (and why).
+    HotkeysUnavailable(String),
 }
 
+/// Sends an [`Event`] to the window, from any thread.
+pub type Report = Arc<dyn Fn(Event) + Send + Sync>;
+
 /// The hotkeys: id, virtual key, how it is written.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub const HOTKEYS: [(i32, u32, &str); 2] = [
     (1, b'M' as u32, "Ctrl+Alt+M"),
     (2, b'P' as u32, "Ctrl+Alt+P"),
@@ -59,10 +71,13 @@ pub struct Shared {
 /// not there). Called on the tray's thread when the menu opens.
 pub type MicMuted = fn(&str) -> Option<bool>;
 
-/// The running tray (its thread and hidden window).
+/// The running tray (its thread and hidden window on Windows, its D-Bus
+/// services on Linux).
 pub struct Tray {
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg(windows)]
     hwnd: isize,
+    #[cfg(target_os = "linux")]
+    linux: linux::Inner,
     shared: Arc<Mutex<Shared>>,
 }
 
@@ -72,12 +87,14 @@ impl Tray {
         if let Ok(mut s) = self.shared.lock() {
             f(&mut s);
         }
+        #[cfg(target_os = "linux")]
+        self.linux.refresh();
     }
 }
 
 /// The tray icon, 4x4 supersampled: a red shield plate with a dark
 /// chevron (our own drawing). Straight-alpha RGBA, row by row from the top.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn icon_pixels(size: usize) -> Vec<[u8; 4]> {
     const SHIELD: [(f32, f32); 5] = [
         (0.12, 0.08),
@@ -144,7 +161,7 @@ fn inside(poly: &[(f32, f32)], x: f32, y: f32) -> bool {
 }
 
 /// Menu text in English until the window has given its own.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 fn label(labels: &[String], i: usize) -> String {
     labels
         .get(i)
@@ -152,28 +169,72 @@ fn label(labels: &[String], i: usize) -> String {
         .unwrap_or_else(|| ["Open Armorium", "Mute microphone", "Exit", "Profiles"][i].to_string())
 }
 
-#[cfg(windows)]
-pub use win::{other_instance, spawn};
-
-/// No tray on this OS yet.
-#[cfg(not(windows))]
+/// Starts the tray. `wait`: how long to wait for a tray that isn't there
+/// yet (right after sign-in; Linux).
 pub fn spawn(
-    _shared: Arc<Mutex<Shared>>,
-    _mic_muted: MicMuted,
-    _hotkeys: bool,
-    _report: impl Fn(Event) + Send + 'static,
+    shared: Arc<Mutex<Shared>>,
+    mic_muted: MicMuted,
+    hotkeys: bool,
+    wait: Duration,
+    report: impl Fn(Event) + Send + Sync + 'static,
 ) -> Option<Tray> {
-    None
+    let report: Report = Arc::new(report);
+    #[cfg(windows)]
+    {
+        let _ = wait;
+        win::spawn(shared, mic_muted, hotkeys, report)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        Some(Tray {
+            linux: linux::spawn(shared.clone(), mic_muted, hotkeys, wait, report),
+            shared,
+        })
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = (shared, mic_muted, hotkeys, wait, report);
+        None
+    }
 }
 
+#[cfg(target_os = "linux")]
+pub use linux::other_instance;
+#[cfg(windows)]
+pub use win::other_instance;
+
 /// Without a tray there is no other instance to find.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn other_instance(_show: bool) -> bool {
     false
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 impl Tray {
+    /// Whether the desktop shows the icon (it may have no tray).
+    pub fn has_icon(&self) -> bool {
+        self.linux.has_icon()
+    }
+    /// Hotkeys on or off.
+    pub fn hotkeys(&self, on: bool) {
+        self.linux.hotkeys(on);
+    }
+    /// A desktop notification.
+    pub fn balloon(&self, text: String) {
+        self.linux.balloon(text);
+    }
+    /// Removes the icon and the instance socket.
+    pub fn close(&self) {
+        self.linux.close();
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+impl Tray {
+    /// No icon.
+    pub fn has_icon(&self) -> bool {
+        false
+    }
     /// Nothing to switch.
     pub fn hotkeys(&self, _on: bool) {}
     /// Nothing to show it in.
@@ -185,7 +246,7 @@ impl Tray {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod win {
-    use super::{label, Event, MicMuted, Shared, Tray, HOTKEYS};
+    use super::{label, Event, MicMuted, Report, Shared, Tray, HOTKEYS};
     use std::cell::RefCell;
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::Duration;
@@ -233,7 +294,7 @@ mod win {
 
     struct State {
         shared: Arc<Mutex<Shared>>,
-        report: Box<dyn Fn(Event) + Send>,
+        report: Report,
         mic_muted: MicMuted,
         icon: HICON,
         added: bool,
@@ -499,13 +560,13 @@ mod win {
         shared: Arc<Mutex<Shared>>,
         mic_muted: MicMuted,
         hotkeys: bool,
-        report: impl Fn(Event) + Send + 'static,
+        report: Report,
     ) -> Option<Tray> {
         let (tx, rx) = mpsc::channel();
         let state_shared = shared.clone();
         std::thread::Builder::new()
             .name("armorium-tray".into())
-            .spawn(move || run(state_shared, mic_muted, hotkeys, Box::new(report), tx))
+            .spawn(move || run(state_shared, mic_muted, hotkeys, report, tx))
             .ok()?;
         let hwnd = rx.recv_timeout(Duration::from_secs(3)).ok()??;
         Some(Tray { hwnd, shared })
@@ -515,7 +576,7 @@ mod win {
         shared: Arc<Mutex<Shared>>,
         mic_muted: MicMuted,
         hotkeys: bool,
-        report: Box<dyn Fn(Event) + Send>,
+        report: Report,
         ready: mpsc::Sender<Option<isize>>,
     ) {
         let class = wide(CLASS);
@@ -609,6 +670,11 @@ mod win {
     impl Tray {
         fn hwnd(&self) -> HWND {
             self.hwnd as HWND
+        }
+
+        /// The icon is always there (added as soon as the taskbar is).
+        pub fn has_icon(&self) -> bool {
+            true
         }
 
         /// Registers the hotkeys (or removes them).

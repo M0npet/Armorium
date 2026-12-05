@@ -520,3 +520,21 @@ msgstr "Tastenkürzel"
 
 msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden."
 msgstr "Strg+Alt+M schaltet das Mikrofon stumm oder wieder an, Strg+Alt+P lädt das nächste Profil. Sie funktionieren in Spielen und bei verstecktem Fenster."
+
+msgid "Hotkeys aren't available on this desktop: {}"
+msgstr "Tastenkürzel gibt es auf diesem Desktop nicht: {}"
+
+msgid "This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them."
+msgstr "Dieser Desktop zeigt keine Symbole im Infobereich, also beendet das Schließen des Fensters Armorium. Unter GNOME fügt die Erweiterung AppIndicator sie hinzu."
+
+msgid "Start when you sign in"
+msgstr "Beim Anmelden starten"
+
+msgid "Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops)."
+msgstr "Armorium startet beim Anmelden versteckt im Infobereich (ein Eintrag in ~/.config/autostart, den KDE Plasma, GNOME, Xfce und andere Desktops lesen)."
+
+msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings."
+msgstr "Strg+Alt+M schaltet das Mikrofon stumm oder wieder an, Strg+Alt+P lädt das nächste Profil. Unter Wayland fragt der Desktop einmal nach (KDE Plasma, GNOME ab 48, Hyprland), und in seinen Einstellungen kannst du die Tasten ändern."
+
+msgid "Same as the system"
+msgstr "Wie im System"

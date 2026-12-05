@@ -44,6 +44,14 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Tray icon and menu (StatusNotifierItem), without an async runtime.
+ksni = { version = "0.3.8", default-features = false, features = ["async-io", "blocking"] }
+# Hotkeys through the GlobalShortcuts portal, desktop notifications.
+zbus = "5"
+# Hotkeys on X11 (already used by winit).
+x11rb = "0.13"
+
 [build-dependencies]
 slint-build = "1.19"
 

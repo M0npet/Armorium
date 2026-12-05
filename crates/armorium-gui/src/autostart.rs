@@ -5,7 +5,12 @@
 //! A task rather than the Run key: programs from the Run key can't start
 //! elevated. The task also runs on battery and has no time limit (the
 //! defaults of `schtasks /Create` would stop it after three days or when
-//! the laptop is unplugged). Elsewhere there is no autostart yet.
+//! the laptop is unplugged).
+//!
+//! Linux: an XDG autostart entry (`~/.config/autostart/armorium.desktop`),
+//! which KDE Plasma, GNOME, Xfce, Cinnamon, MATE, LXQt and systemd's
+//! xdg-autostart generator all read. An AppImage is started from its
+//! file, not from where it is mounted. Elsewhere there is no autostart yet.
 
 /// Name of the task in Task Scheduler.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -62,6 +67,31 @@ fn task_xml(exe: &str, dir: &str, user: &str) -> String {
   </Actions>
 </Task>
 "#
+    )
+}
+
+/// The autostart entry for `exe` (Linux).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn desktop_entry(exe: &str) -> String {
+    // Exec quoting (Desktop Entry spec): inside quotes escape " ` $ \ with
+    // a backslash; then the value itself escapes backslashes; % is %%.
+    let quoted = exe
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('`', "\\`")
+        .replace('$', "\\$")
+        .replace('\\', "\\\\")
+        .replace('%', "%%");
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=Armorium\n\
+         Comment=Starts Armorium in the tray when you sign in\n\
+         Exec=\"{quoted}\" {TRAY_ARG}\n\
+         Terminal=false\n\
+         X-GNOME-Autostart-enabled=true\n\
+         X-GNOME-Autostart-Delay=2\n\
+         X-KDE-autostart-after=panel\n"
     )
 }
 
@@ -141,19 +171,68 @@ mod sys {
     }
 }
 
-#[cfg(windows)]
+#[cfg(target_os = "linux")]
+mod sys {
+    use super::desktop_entry;
+    use std::path::PathBuf;
+
+    fn path() -> Option<PathBuf> {
+        let config = match std::env::var_os("XDG_CONFIG_HOME") {
+            Some(c) if !c.is_empty() => PathBuf::from(c),
+            _ => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
+        };
+        Some(config.join("autostart").join("armorium.desktop"))
+    }
+
+    /// Whether the entry exists and isn't switched off.
+    pub fn enabled() -> bool {
+        path()
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .is_some_and(|t| {
+                !t.lines().any(|l| {
+                    let l = l.replace(' ', "");
+                    l == "Hidden=true" || l == "X-GNOME-Autostart-enabled=false"
+                })
+            })
+    }
+
+    /// Writes the entry for this program, or removes it.
+    pub fn set(on: bool) -> Result<(), String> {
+        let path = path().ok_or("HOME is not set")?;
+        if !on {
+            return match std::fs::remove_file(&path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        }
+        // An AppImage runs from a new mount each time: start the file.
+        let exe = match std::env::var_os("APPIMAGE") {
+            Some(a) => PathBuf::from(a),
+            None => std::env::current_exe().map_err(|e| e.to_string())?,
+        };
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, desktop_entry(&exe.display().to_string())).map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(any(windows, target_os = "linux"))]
 pub use sys::{enabled, set};
 
+/// Whether this OS can start Armorium at sign-in.
+pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux"));
+
 /// No autostart on this OS yet.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn enabled() -> bool {
     false
 }
 
 /// No autostart on this OS yet.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn set(_on: bool) -> Result<(), String> {
-    Err("only on Windows so far".into())
+    Err("not on this system yet".into())
 }
 
 #[cfg(test)]
@@ -170,5 +249,14 @@ mod tests {
         assert!(x.contains("<DisallowStartIfOnBatteries>false"));
         assert!(x.contains("<ExecutionTimeLimit>PT0S"));
         assert!(!x.contains("A&B"));
+    }
+
+    #[test]
+    fn desktop_entry_quotes_the_path() {
+        let e = desktop_entry("/home/mk/My Apps/armorium-gui");
+        assert!(e.contains("Exec=\"/home/mk/My Apps/armorium-gui\" --tray\n"));
+        assert!(e.starts_with("[Desktop Entry]\nType=Application\n"));
+        let e = desktop_entry("/opt/a$b\"c%");
+        assert!(e.contains(r#"Exec="/opt/a\\$b\\"c%%" --tray"#), "{e}");
     }
 }

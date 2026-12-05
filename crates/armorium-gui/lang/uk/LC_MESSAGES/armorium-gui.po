@@ -520,3 +520,21 @@ msgstr "Гарячі клавіші"
 
 msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden."
 msgstr "Ctrl+Alt+M вимикає чи вмикає мікрофон, Ctrl+Alt+P завантажує наступний профіль. Працюють в іграх і коли вікно приховане."
+
+msgid "Hotkeys aren't available on this desktop: {}"
+msgstr "Гарячі клавіші недоступні на цьому робочому столі: {}"
+
+msgid "This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them."
+msgstr "Цей робочий стіл не показує значків у треї, тож закриття вікна завершує Armorium. У GNOME їх додає розширення AppIndicator."
+
+msgid "Start when you sign in"
+msgstr "Запускати під час входу"
+
+msgid "Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops)."
+msgstr "Armorium запускається прихованим у треї, коли Ви входите в систему (запис у ~/.config/autostart, його читають KDE Plasma, GNOME, Xfce та інші робочі столи)."
+
+msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings."
+msgstr "Ctrl+Alt+M вимикає чи вмикає мікрофон, Ctrl+Alt+P завантажує наступний профіль. На Wayland робочий стіл один раз запитає дозвіл (KDE Plasma, GNOME 48 і новіші, Hyprland), а змінити клавіші можна в його налаштуваннях."
+
+msgid "Same as the system"
+msgstr "Як у системі"
