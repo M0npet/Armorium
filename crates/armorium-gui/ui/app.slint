@@ -1346,6 +1346,16 @@ export component AppWindow inherits Window {
     in-out property <bool> off-lock;
     in-out property <bool> off-sleep: true;
 
+    // Tray and startup (Windows): the tray icon exists, closing hides the
+    // window there, start with Windows (a Task Scheduler task), hotkeys.
+    in property <bool> can-tray;
+    in-out property <bool> close-to-tray: true;
+    in-out property <bool> autostart;
+    in-out property <bool> hotkeys: true;
+    // The tray menu's words, read by Rust: open, mute microphone, exit,
+    // profiles.
+    out property <[string]> tray-labels: [@tr("Open Armorium"), @tr("Mute microphone"), @tr("Exit"), @tr("Profiles")];
+
     // Connection: restarting as Administrator exists on Windows only.
     in property <bool> can-elevate;
     in property <bool> needs-admin;
@@ -1397,6 +1407,9 @@ export component AppWindow inherits Window {
     callback restart-admin();
     callback picture-reload();
     callback picture-open-folder();
+    callback close-to-tray-changed(bool);
+    callback autostart-changed(bool);
+    callback hotkeys-changed(bool);
 
     // Window chrome (we draw our own title bar).
     callback drag-window();
@@ -1413,7 +1426,8 @@ export component AppWindow inherits Window {
     property <bool> lit: root.power;
     property <length> side-width: root.sidebar-open ? 248px : 72px;
 
-    pure function toast-text() -> string {
+    // Public: Rust shows the same text next to the tray icon.
+    public pure function toast-text() -> string {
         if root.toast-kind == 1 {
             return @tr("\"{}\" is not a colour. Use six hex digits, like FF0000.", root.toast-arg);
         }
@@ -1464,6 +1478,27 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 17 {
             return @tr("That's as many profiles as a device can keep.");
+        }
+        if root.toast-kind == 18 {
+            return @tr("Microphone muted.");
+        }
+        if root.toast-kind == 19 {
+            return @tr("Microphone on.");
+        }
+        if root.toast-kind == 20 {
+            return @tr("Profile: {}", root.toast-arg);
+        }
+        if root.toast-kind == 21 {
+            return @tr("The hotkey {} is already used by another program.", root.toast-arg);
+        }
+        if root.toast-kind == 22 {
+            return @tr("Starting with Windows wasn't changed: {}", root.toast-arg);
+        }
+        if root.toast-kind == 23 {
+            return @tr("Windows doesn't have this device's microphone right now.");
+        }
+        if root.toast-kind == 24 {
+            return @tr("This device has no profiles yet.");
         }
         return "";
     }
@@ -3000,6 +3035,59 @@ export component AppWindow inherits Window {
                                         clicked => {
                                             root.picture-reload();
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.can-tray: Plate {
+                        heading: @tr("Tray and startup");
+                        accent: root.accent;
+                        SettingRow {
+                            title: @tr("Close to the tray");
+                            note: @tr("The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.close-to-tray;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.close-to-tray-changed(on);
+                                    }
+                                }
+                            }
+                        }
+
+                        Rule { }
+
+                        SettingRow {
+                            title: @tr("Start with Windows");
+                            note: @tr("Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.autostart;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.autostart-changed(on);
+                                    }
+                                }
+                            }
+                        }
+
+                        Rule { }
+
+                        SettingRow {
+                            title: @tr("Hotkeys");
+                            note: @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.hotkeys;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.hotkeys-changed(on);
                                     }
                                 }
                             }

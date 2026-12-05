@@ -197,3 +197,22 @@ fn refresh(ui: &AppWindow, device: Option<&str>) -> Option<String> {
     }
     Some(id)
 }
+
+/// Whether the microphone whose device name contains `pattern` is muted
+/// (`None`: Windows doesn't have it). Any thread (the tray menu).
+pub fn muted(pattern: &str) -> Option<bool> {
+    let id = sys::find(pattern, true)?;
+    sys::level(&id).map(|(_, mute)| mute)
+}
+
+/// Mutes or unmutes the selected device's microphone (tray and hotkey)
+/// and shows it on the tab. The new state, or `None` without a
+/// microphone.
+pub fn toggle_mute(ui: &AppWindow) -> Option<bool> {
+    let pattern = DEVICES[ui.get_device() as usize].audio?;
+    let id = sys::find(pattern, true)?;
+    let mute = !sys::level(&id)?.1;
+    sys::set_mute(&id, mute).ok()?;
+    ui.set_mic_mute(mute);
+    Some(mute)
+}

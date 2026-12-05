@@ -141,6 +141,7 @@ impl Ctl {
         let devs = self.devs.borrow();
         let Some(d) = devs.get(id) else {
             ui.set_has_profiles(false);
+            crate::sync_tray(ui);
             return;
         };
         let p = &d.profiles;
@@ -162,6 +163,7 @@ impl Ctl {
         ui.set_profile_auto(p.auto);
         ui.set_profile_game(d.game.clone().unwrap_or_default().into());
         ui.set_profile_dirty(active.is_some_and(|i| self.differs(id, &p.list[i])));
+        crate::sync_tray(ui);
     }
 
     /// Shows a profile change everywhere it matters.

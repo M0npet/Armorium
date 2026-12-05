@@ -469,3 +469,54 @@ msgstr "Завантажити"
 
 msgid "Delete"
 msgstr "Видалити"
+
+msgid "Open Armorium"
+msgstr "Відкрити Armorium"
+
+msgid "Mute microphone"
+msgstr "Вимкнути мікрофон"
+
+msgid "Exit"
+msgstr "Вийти"
+
+msgid "Microphone muted."
+msgstr "Мікрофон вимкнено."
+
+msgid "Microphone on."
+msgstr "Мікрофон увімкнено."
+
+msgid "Profile: {}"
+msgstr "Профіль: {}"
+
+msgid "The hotkey {} is already used by another program."
+msgstr "Гарячу клавішу {} уже використовує інша програма."
+
+msgid "Starting with Windows wasn't changed: {}"
+msgstr "Автозапуск із Windows не змінено: {}"
+
+msgid "Windows doesn't have this device's microphone right now."
+msgstr "Зараз у Windows немає мікрофона цього пристрою."
+
+msgid "This device has no profiles yet."
+msgstr "У цього пристрою ще немає профілів."
+
+msgid "Tray and startup"
+msgstr "Трей і автозапуск"
+
+msgid "Close to the tray"
+msgstr "Закривати в трей"
+
+msgid "The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area."
+msgstr "Кнопка закриття ховає вікно; підсвітка, профілі й гарячі клавіші працюють далі. Відкрити Armorium чи вийти — через його значок в області сповіщень."
+
+msgid "Start with Windows"
+msgstr "Запускати з Windows"
+
+msgid "Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator."
+msgstr "Armorium запускається прихованим у треї, коли Ви входите в систему, з правами адміністратора й без запиту (завдання в Планувальнику завдань). Щоб змінити це, Armorium має працювати від імені адміністратора."
+
+msgid "Hotkeys"
+msgstr "Гарячі клавіші"
+
+msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden."
+msgstr "Ctrl+Alt+M вимикає чи вмикає мікрофон, Ctrl+Alt+P завантажує наступний профіль. Працюють в іграх і коли вікно приховане."

@@ -123,6 +123,11 @@ pub struct Settings {
     /// Whether the window glow follows lighting animations (costs CPU/GPU:
     /// it repaints the whole window); off, it stays on the main colour.
     pub glow_anim: bool,
+    /// The close button hides the window in the tray (Windows) instead of
+    /// quitting.
+    pub close_to_tray: bool,
+    /// Global hotkeys (Ctrl+Alt+M microphone, Ctrl+Alt+P next profile).
+    pub hotkeys: bool,
     /// Equaliser of each device, by device id (one line per device:
     /// `eq.<id>=...`).
     pub eq: BTreeMap<String, EqState>,
@@ -229,6 +234,8 @@ impl Default for Settings {
             backdrop: Backdrop::platform_default(),
             language: Language::System,
             glow_anim: false,
+            close_to_tray: true,
+            hotkeys: true,
             eq: BTreeMap::new(),
             devices: BTreeMap::new(),
         }
@@ -256,6 +263,8 @@ impl Settings {
                     s.device_mut(LEGACY_DEVICE).set(key, value);
                 }
                 "glow.anim" => s.glow_anim = value == "1",
+                "tray.close" => s.close_to_tray = value == "1",
+                "hotkeys" => s.hotkeys = value == "1",
                 "language" => {
                     if let Some(l) = Language::from_name(value) {
                         s.language = l;
@@ -281,10 +290,12 @@ impl Settings {
     /// The file contents for these settings.
     pub fn to_text(&self) -> String {
         let mut text = format!(
-            "backdrop={}\nlanguage={}\nglow.anim={}\n",
+            "backdrop={}\nlanguage={}\nglow.anim={}\ntray.close={}\nhotkeys={}\n",
             self.backdrop.name(),
             self.language.name(),
-            u8::from(self.glow_anim)
+            u8::from(self.glow_anim),
+            u8::from(self.close_to_tray),
+            u8::from(self.hotkeys)
         );
         for (id, d) in &self.devices {
             text += &d.to_text(id);
@@ -362,6 +373,8 @@ mod tests {
         let mut s = Settings {
             backdrop: Backdrop::Mica,
             language: Language::Ukrainian,
+            close_to_tray: false,
+            hotkeys: false,
             ..Settings::default()
         };
         let mut eq = EqState::default();

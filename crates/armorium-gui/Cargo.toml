@@ -29,7 +29,8 @@ sys-locale = "0.3"
 armorium-rtsuapx.workspace = true
 # Acrylic / Mica window backdrop (Settings > Appearance).
 window-vibrancy = "0.7"
-# Screen, lock and sleep notifications (lighting off while the PC is away).
+# Screen, lock and sleep notifications (lighting off while the PC is away);
+# the tray icon, its menu and the hotkeys.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -38,6 +39,8 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Power",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemServices",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

@@ -469,3 +469,54 @@ msgstr "Laden"
 
 msgid "Delete"
 msgstr "Löschen"
+
+msgid "Open Armorium"
+msgstr "Armorium öffnen"
+
+msgid "Mute microphone"
+msgstr "Mikrofon stummschalten"
+
+msgid "Exit"
+msgstr "Beenden"
+
+msgid "Microphone muted."
+msgstr "Mikrofon stumm."
+
+msgid "Microphone on."
+msgstr "Mikrofon an."
+
+msgid "Profile: {}"
+msgstr "Profil: {}"
+
+msgid "The hotkey {} is already used by another program."
+msgstr "Das Tastenkürzel {} nutzt schon ein anderes Programm."
+
+msgid "Starting with Windows wasn't changed: {}"
+msgstr "Der Start mit Windows wurde nicht geändert: {}"
+
+msgid "Windows doesn't have this device's microphone right now."
+msgstr "Windows hat das Mikrofon dieses Geräts gerade nicht."
+
+msgid "This device has no profiles yet."
+msgstr "Dieses Gerät hat noch keine Profile."
+
+msgid "Tray and startup"
+msgstr "Infobereich und Autostart"
+
+msgid "Close to the tray"
+msgstr "In den Infobereich schließen"
+
+msgid "The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area."
+msgstr "Der Schließen-Knopf versteckt das Fenster; Beleuchtung, Profile und Tastenkürzel laufen weiter. Öffnen oder beenden kannst du Armorium über sein Symbol im Infobereich."
+
+msgid "Start with Windows"
+msgstr "Mit Windows starten"
+
+msgid "Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator."
+msgstr "Armorium startet beim Anmelden versteckt im Infobereich, mit Administratorrechten und ohne Nachfrage (eine Aufgabe in der Aufgabenplanung). Zum Umschalten muss Armorium als Administrator laufen."
+
+msgid "Hotkeys"
+msgstr "Tastenkürzel"
+
+msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden."
+msgstr "Strg+Alt+M schaltet das Mikrofon stumm oder wieder an, Strg+Alt+P lädt das nächste Profil. Sie funktionieren in Spielen und bei verstecktem Fenster."
