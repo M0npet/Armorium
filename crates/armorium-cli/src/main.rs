@@ -2,6 +2,7 @@
 
 mod eq;
 mod mic;
+mod sound;
 
 use armorium_core::{
     anim::Animation, ControlRequest, Error, Lighting, Result, Rgb, Transport, UsbId,
@@ -83,11 +84,11 @@ fn main() -> ExitCode {
                 None => return usage_error(),
             }
         }
-        ["eq" | "mic", rest @ ..] => {
-            let r = if args[0] == "eq" {
-                eq::run(rest)
-            } else {
-                mic::run(rest)
+        ["eq" | "mic" | "sound", rest @ ..] => {
+            let r = match args[0] {
+                "eq" => eq::run(rest),
+                "mic" => mic::run(rest),
+                _ => sound::run(rest),
             };
             return match r {
                 Some(Ok(())) => ExitCode::SUCCESS,
@@ -100,8 +101,9 @@ fn main() -> ExitCode {
         }
         [] | ["help" | "-h" | "--help"] => {
             println!(
-                "{USAGE}\n\nequaliser:\n  {}\n\nmicrophone:\n  {}",
+                "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}",
                 eq::USAGE,
+                sound::USAGE,
                 mic::USAGE
             );
             Ok(())
@@ -119,8 +121,9 @@ fn main() -> ExitCode {
 
 fn usage_error() -> ExitCode {
     eprintln!(
-        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}\n\nmicrophone:\n  {}",
+        "invalid arguments\n\n{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}",
         eq::USAGE,
+        sound::USAGE,
         mic::USAGE
     );
     ExitCode::FAILURE

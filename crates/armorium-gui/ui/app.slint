@@ -75,7 +75,8 @@ export global Icons {
 }
 
 // A device in the sidebar. `tabs` lists what it supports, in order:
-// 0 Lighting, 1 Equalizer, 3 Microphone, 2 Device (information).
+// 0 Lighting, 1 Sound (equaliser and effects), 3 Microphone, 2 Device
+// (information).
 export struct DeviceEntry {
     name: string,
     state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected, 4 demo
@@ -133,7 +134,7 @@ global Names {
     }
 
     public pure function tab-label(t: int) -> string {
-        return [@tr("Lighting"), @tr("Equalizer"), @tr("Device"), @tr("Microphone")][t];
+        return [@tr("Lighting"), @tr("Sound"), @tr("Device"), @tr("Microphone")][t];
     }
 }
 
@@ -832,10 +833,12 @@ component MicSlider inherits HorizontalLayout {
     in-out property <bool> on;
     callback changed(float);
     callback switched(bool);
+    in property <length> label-width: 170px;
+    in property <length> value-width: 76px;
     spacing: 16px;
     height: 30px;
     HorizontalLayout {
-        width: 170px;
+        width: root.label-width;
         spacing: 8px;
         Text {
             horizontal-stretch: 1;
@@ -869,12 +872,51 @@ component MicSlider inherits HorizontalLayout {
     }
 
     Text {
-        width: 76px;
+        width: root.value-width;
         text: Math.round(root.value * 10) / 10 + " " + root.unit;
         font-family: "Tektur";
         color: Palette.dim;
         horizontal-alignment: right;
         vertical-alignment: center;
+    }
+}
+
+// Armorium's sound engine on one audio endpoint: state, what the endpoint
+// uses otherwise, and the switch.
+component EnginePlate inherits Plate {
+    in property <int> engine; // 0 unavailable, 1 off, 2 on, 3 working
+    in property <int> effect; // 0 nothing, 1 Fortemedia, 2 other, 3 Windows
+    in property <bool> capture; // a microphone rather than an output
+    callback install();
+    callback remove();
+    heading: @tr("Sound engine");
+    Text {
+        text: root.engine == 2 ? (root.capture ? @tr("On: the microphone goes through Armorium.") : @tr("On: the sound goes through Armorium.")) : root.engine == 3 ? @tr("Working on it...") : root.engine == 1 ? @tr("Off: these settings are kept but not applied yet.") : @tr("Not available here.");
+        color: root.engine == 2 ? Palette.ok : root.engine == 1 ? Palette.warn : Palette.dim;
+        wrap: word-wrap;
+    }
+
+    if root.engine == 1: Note {
+        text: root.effect == 1 ? @tr("Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off.") : root.effect == 2 ? @tr("Now the device uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off.") : root.effect == 3 ? @tr("Now Windows' standard effects are used. Turning the engine on saves them and puts them back when you turn the engine off.") : @tr("Now there are no effects.");
+    }
+
+    if root.engine == 1 || root.engine == 2: HorizontalLayout {
+        alignment: start;
+        ActionButton {
+            width: 220px;
+            label: root.engine == 2 ? @tr("Turn the engine off") : @tr("Turn the engine on");
+            clicked => {
+                if root.engine == 2 {
+                    root.remove();
+                } else {
+                    root.install();
+                }
+            }
+        }
+    }
+
+    if root.engine == 1 || root.engine == 2: Note {
+        text: @tr("Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds.");
     }
 }
 
@@ -1020,6 +1062,23 @@ export component AppWindow inherits Window {
     in property <int> eq-preset; // -1 custom
     in property <float> eq-preamp; // dB, -12..0
 
+    // Effects after the equaliser. Fields of fx-changed(field, v): 0 bass
+    // dB, 1 clarity dB, 2 compressor %, 3 surround (0/1), 4 reverb
+    // (0 off, 1 room, 2 hall), 5 reset everything.
+    in property <float> fx-bass;
+    in property <float> fx-clarity;
+    in property <float> fx-compressor;
+    in-out property <bool> fx-surround;
+    in property <int> fx-reverb;
+    in property <[float]> fx-channels; // dB, FL FR C LFE BL BR SL SR
+    in property <[string]> fx-names;
+    // Windows' side of the output.
+    in property <bool> out-found;
+    in property <float> out-volume; // 0..1
+    in-out property <bool> out-mute;
+    in property <int> out-engine; // like mic-engine
+    in property <int> out-effect; // like mic-effect
+
     // Microphone of the selected device. Fields of mic-changed(field, v):
     // 0 noise suppression %, 1 gate on (0/1), 2 gate threshold dBFS,
     // 3 low cut (0/1), 4 clarity dB, 5 compressor %, 6 gain dB.
@@ -1075,6 +1134,12 @@ export component AppWindow inherits Window {
     callback eq-preset-picked(int);
     callback eq-toggled(bool);
     callback eq-preamp-changed(float);
+    callback fx-changed(int, float);
+    callback fx-channel-changed(int, float);
+    callback out-volume-changed(float);
+    callback out-mute-toggled(bool);
+    callback out-install();
+    callback out-remove();
     callback mic-toggled(bool);
     callback mic-preset-picked(int);
     callback mic-changed(int, float);
@@ -1132,13 +1197,13 @@ export component AppWindow inherits Window {
             return @tr("Armorium wasn't restarted: Windows didn't get permission.");
         }
         if root.toast-kind == 10 {
-            return @tr("The microphone engine is on. Windows Audio was restarted.");
+            return @tr("The sound engine is on. Windows Audio was restarted.");
         }
         if root.toast-kind == 11 {
-            return @tr("The microphone engine is off; the microphone's own effects are back.");
+            return @tr("The sound engine is off; the device's own effects are back.");
         }
         if root.toast-kind == 12 {
-            return @tr("The microphone engine wasn't changed: {}", root.toast-arg);
+            return @tr("The sound engine wasn't changed: {}", root.toast-arg);
         }
         return "";
     }
@@ -1861,136 +1926,313 @@ export component AppWindow inherits Window {
                 }
             }
 
-            // ------------------------------------------- Equalizer tab
-            if root.section == 0 && root.tab == 1: VerticalLayout {
+            // ----------------------------------------------- Sound tab
+            // The equaliser, the effects after it, the output volume and
+            // the engine on the output.
+            if root.section == 0 && root.tab == 1: ScrollView {
                 vertical-stretch: 1;
-                padding: 32px;
-                padding-top: 18px;
-                spacing: 18px;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    for p[i] in [@tr("Flat"), @tr("Bass boost"), @tr("Voice"), @tr("Treble"), @tr("Footsteps")]: Chip {
-                        width: 116px;
-                        label: p;
-                        accent: root.accent;
-                        selected: root.eq-preset == i;
-                        clicked => {
-                            root.eq-preset-picked(i);
-                        }
-                    }
-                    if root.eq-preset < 0: Chip {
-                        width: 96px;
-                        label: @tr("Custom");
-                        accent: root.accent;
-                        selected: true;
-                    }
-                    Rectangle {
-                        horizontal-stretch: 1;
-                    }
-
-                    Text {
-                        text: @tr("Equalizer");
-                        color: root.eq-on ? Palette.text : Palette.dim;
-                        vertical-alignment: center;
-                    }
-
-                    VerticalLayout {
-                        alignment: center;
-                        Toggle {
-                            on <=> root.eq-on;
-                            accent: root.accent;
-                            toggled(on) => {
-                                root.eq-toggled(on);
-                            }
-                        }
-                    }
-                }
-
-                Plate {
-                    accent: root.accent;
-                    pad: 24px;
-                    graph := Rectangle {
-                        height: 300px;
-                        property <length> top: 34px;
-                        property <length> track: 220px;
-                        property <length> band-w: self.width / root.eq-gains.length;
-
-                        // Grid: +12, +6, 0, -6, -12 dB
-                        for g in [12, 6, 0, -6, -12]: Rectangle {
-                            y: graph.top + (12 - g) / 24 * graph.track;
-                            height: 1px;
-                            background: g == 0 ? #ffffff24 : #ffffff0a;
-                        }
-                        // The response, drawn by Rust as a smooth curve.
-                        Path {
-                            x: 0;
-                            y: graph.top;
-                            width: parent.width;
-                            height: graph.track;
-                            viewbox-width: 1000;
-                            viewbox-height: 240;
-                            commands: root.eq-curve;
-                            stroke: (root.eq-on ? root.accent : Palette.faint).with-alpha(0.9);
-                            stroke-width: 2px;
-                            fill: transparent;
-                        }
-
-                        for db[i] in root.eq-gains: EqBand {
-                            x: i * graph.band-w;
-                            width: graph.band-w;
-                            height: graph.height;
-                            track-top: graph.top;
-                            track-height: graph.track;
-                            db: db;
-                            freq: root.eq-freqs[i];
-                            enabled: root.eq-on;
-                            accent: root.accent;
-                            changed(v) => {
-                                root.eq-band-changed(i, v);
-                            }
-                        }
-                    }
-
-                    Rule { }
+                VerticalLayout {
+                    padding: 32px;
+                    padding-top: 18px;
+                    spacing: 16px;
+                    alignment: start;
 
                     HorizontalLayout {
-                        spacing: 18px;
-                        Text {
-                            text: @tr("Preamp");
-                            vertical-alignment: center;
-                        }
-
-                        ValueSlider {
-                            width: 260px;
-                            y: (parent.height - self.height) / 2;
+                        spacing: 8px;
+                        for p[i] in [@tr("Flat"), @tr("Bass boost"), @tr("Voice"), @tr("Treble"), @tr("Footsteps")]: Chip {
+                            width: 116px;
+                            label: p;
                             accent: root.accent;
-                            enabled: root.eq-on;
-                            value: (root.eq-preamp + 12) / 12;
-                            changed(v) => {
-                                root.eq-preamp-changed(Math.round((v * 12 - 12) * 2) / 2);
+                            selected: root.eq-preset == i;
+                            clicked => {
+                                root.eq-preset-picked(i);
                             }
                         }
-
-                        Text {
-                            text: Math.round(root.eq-preamp * 10) / 10 + " dB";
-                            font-family: "Tektur";
-                            color: Palette.dim;
-                            vertical-alignment: center;
+                        if root.eq-preset < 0: Chip {
+                            width: 96px;
+                            label: @tr("Custom");
+                            accent: root.accent;
+                            selected: true;
                         }
-
                         Rectangle {
                             horizontal-stretch: 1;
                         }
+
+                        Text {
+                            text: @tr("Equalizer");
+                            color: root.eq-on ? Palette.text : Palette.dim;
+                            vertical-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                on <=> root.eq-on;
+                                accent: root.accent;
+                                toggled(on) => {
+                                    root.eq-toggled(on);
+                                }
+                            }
+                        }
                     }
 
-                    Note {
-                        text: @tr("This equalizer belongs to {} only. It isn't applied to the sound yet: the next version passes it to Equalizer APO for this device. Lower the preamp when you boost bands, so loud parts don't clip.", root.dev.name);
-                    }
-                }
+                    HorizontalLayout {
+                        spacing: 18px;
+                        alignment: start;
+                        VerticalLayout {
+                            horizontal-stretch: 3;
+                            spacing: 16px;
+                            alignment: start;
+                            Plate {
+                                accent: root.accent;
+                                pad: 20px;
+                                graph := Rectangle {
+                                    height: 206px;
+                                    property <length> top: 26px;
+                                    property <length> track: 150px;
+                                    property <length> band-w: self.width / root.eq-gains.length;
 
-                Rectangle {
-                    vertical-stretch: 1;
+                                    // Grid: +12, +6, 0, -6, -12 dB
+                                    for g in [12, 6, 0, -6, -12]: Rectangle {
+                                        y: graph.top + (12 - g) / 24 * graph.track;
+                                        height: 1px;
+                                        background: g == 0 ? #ffffff24 : #ffffff0a;
+                                    }
+                                    // The response, drawn by Rust as a smooth curve.
+                                    Path {
+                                        x: 0;
+                                        y: graph.top;
+                                        width: parent.width;
+                                        height: graph.track;
+                                        viewbox-width: 1000;
+                                        viewbox-height: 240;
+                                        commands: root.eq-curve;
+                                        stroke: (root.eq-on ? root.accent : Palette.faint).with-alpha(0.9);
+                                        stroke-width: 2px;
+                                        fill: transparent;
+                                    }
+
+                                    for db[i] in root.eq-gains: EqBand {
+                                        x: i * graph.band-w;
+                                        width: graph.band-w;
+                                        height: graph.height;
+                                        track-top: graph.top;
+                                        track-height: graph.track;
+                                        db: db;
+                                        freq: root.eq-freqs[i];
+                                        enabled: root.eq-on;
+                                        accent: root.accent;
+                                        changed(v) => {
+                                            root.eq-band-changed(i, v);
+                                        }
+                                    }
+                                }
+
+                                Rule { }
+
+                                HorizontalLayout {
+                                    spacing: 18px;
+                                    Text {
+                                        text: @tr("Preamp");
+                                        vertical-alignment: center;
+                                    }
+
+                                    ValueSlider {
+                                        width: 260px;
+                                        y: (parent.height - self.height) / 2;
+                                        accent: root.accent;
+                                        enabled: root.eq-on;
+                                        value: (root.eq-preamp + 12) / 12;
+                                        changed(v) => {
+                                            root.eq-preamp-changed(Math.round((v * 12 - 12) * 2) / 2);
+                                        }
+                                    }
+
+                                    Text {
+                                        text: Math.round(root.eq-preamp * 10) / 10 + " dB";
+                                        font-family: "Tektur";
+                                        color: Palette.dim;
+                                        vertical-alignment: center;
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+                            }
+
+                            Plate {
+                                heading: @tr("Effects");
+                                accent: root.accent;
+                                gap: 8px;
+                                MicSlider {
+                                    label: @tr("Bass boost");
+                                    label-width: 140px;
+                                    value: root.fx-bass;
+                                    hi: 12;
+                                    unit: "dB";
+                                    accent: root.accent;
+                                    changed(v) => {
+                                        root.fx-changed(0, Math.round(v * 2) / 2);
+                                    }
+                                }
+
+                                MicSlider {
+                                    label: @tr("Voice clarity");
+                                    label-width: 140px;
+                                    value: root.fx-clarity;
+                                    hi: 12;
+                                    unit: "dB";
+                                    accent: root.accent;
+                                    changed(v) => {
+                                        root.fx-changed(1, Math.round(v * 2) / 2);
+                                    }
+                                }
+
+                                MicSlider {
+                                    label: @tr("Compressor");
+                                    label-width: 140px;
+                                    value: root.fx-compressor;
+                                    unit: "%";
+                                    accent: root.accent;
+                                    changed(v) => {
+                                        root.fx-changed(2, Math.round(v));
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    height: 34px;
+                                    Text {
+                                        width: 140px;
+                                        text: @tr("Reverb");
+                                        vertical-alignment: center;
+                                    }
+
+                                    for r[i] in [@tr("Off"), @tr("Room"), @tr("Hall")]: Chip {
+                                        width: 84px;
+                                        label: r;
+                                        accent: root.accent;
+                                        selected: root.fx-reverb == i;
+                                        clicked => {
+                                            root.fx-changed(4, i);
+                                        }
+                                    }
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 16px;
+                                    height: 30px;
+                                    Text {
+                                        width: 140px;
+                                        text: @tr("Virtual 7.1");
+                                        vertical-alignment: center;
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Toggle {
+                                            on <=> root.fx-surround;
+                                            accent: root.accent;
+                                            toggled(on) => {
+                                                root.fx-changed(3, on ? 1 : 0);
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    SmallButton {
+                                        y: (parent.height - self.height) / 2;
+                                        label: @tr("Reset effects");
+                                        clicked => {
+                                            root.fx-changed(5, 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 2;
+                            spacing: 16px;
+                            alignment: start;
+                            Plate {
+                                heading: @tr("Output");
+                                accent: root.accent;
+                                if !root.out-found: Note {
+                                    text: @tr("Windows doesn't list the sound output of {}. Plug the headset in; volume and the engine work on Windows only.", root.dev.name);
+                                }
+                                if root.out-found: MicSlider {
+                                    label: @tr("Volume");
+                                    label-width: 110px;
+                                    value: root.out-volume * 100;
+                                    unit: "%";
+                                    accent: root.accent;
+                                    changed(v) => {
+                                        root.out-volume-changed(Math.round(v) / 100);
+                                    }
+                                }
+                                if root.out-found: SettingRow {
+                                    title: @tr("Mute");
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Toggle {
+                                            on <=> root.out-mute;
+                                            accent: root.accent;
+                                            toggled(on) => {
+                                                root.out-mute-toggled(on);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Plate {
+                                heading: @tr("Channels");
+                                accent: root.accent;
+                                gap: 8px;
+                                HorizontalLayout {
+                                    spacing: 18px;
+                                    for col in [0, 4]: VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 6px;
+                                        for k in [0, 1, 2, 3]: MicSlider {
+                                            label: root.fx-names[col + k];
+                                            label-width: 34px;
+                                            value-width: 50px;
+                                            value: root.fx-channels[col + k];
+                                            lo: -24;
+                                            hi: 6;
+                                            unit: "dB";
+                                            accent: root.accent;
+                                            changed(v) => {
+                                                root.fx-channel-changed(col + k, Math.round(v * 2) / 2);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            EnginePlate {
+                                accent: root.accent;
+                                engine: root.out-engine;
+                                effect: root.out-effect;
+                                install => {
+                                    root.out-install();
+                                }
+                                remove => {
+                                    root.out-remove();
+                                }
+                            }
+                        }
+                    }
+
                 }
             }
 
@@ -2200,36 +2442,16 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Plate {
-                            heading: @tr("Sound engine");
+                        EnginePlate {
                             accent: root.accent;
-                            Text {
-                                text: root.mic-engine == 2 ? @tr("On: the microphone goes through Armorium.") : root.mic-engine == 3 ? @tr("Working on it...") : root.mic-engine == 1 ? @tr("Off: these settings are kept but not applied yet.") : @tr("Not available here.");
-                                color: root.mic-engine == 2 ? Palette.ok : root.mic-engine == 1 ? Palette.warn : Palette.dim;
-                                wrap: word-wrap;
+                            engine: root.mic-engine;
+                            effect: root.mic-effect;
+                            capture: true;
+                            install => {
+                                root.mic-install();
                             }
-
-                            if root.mic-engine == 1: Note {
-                                text: root.mic-effect == 1 ? @tr("Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off.") : root.mic-effect == 2 ? @tr("Now the microphone uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off.") : @tr("Now the microphone has no effects.");
-                            }
-
-                            if root.mic-engine == 1 || root.mic-engine == 2: HorizontalLayout {
-                                alignment: start;
-                                ActionButton {
-                                    width: 220px;
-                                    label: root.mic-engine == 2 ? @tr("Turn the engine off") : @tr("Turn the engine on");
-                                    clicked => {
-                                        if root.mic-engine == 2 {
-                                            root.mic-remove();
-                                        } else {
-                                            root.mic-install();
-                                        }
-                                    }
-                                }
-                            }
-
-                            if root.mic-engine == 1 || root.mic-engine == 2: Note {
-                                text: @tr("Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds.");
+                            remove => {
+                                root.mic-remove();
                             }
                         }
                     }

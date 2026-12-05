@@ -6,17 +6,12 @@
 //! The meter only runs while the tab is open and the window isn't
 //! minimised; it redraws one small bar.
 
+use crate::endpoint::{self as sys, ENGINE_BUSY, ENGINE_OFF, ENGINE_ON, ENGINE_UNAVAILABLE};
 use crate::ui::AppWindow;
-use crate::{minimized, save_failed, toast, App, Toast, DEVICES, TAB_MIC};
+use crate::{minimized, save_failed, App, DEVICES, TAB_MIC};
 use armorium_voice::VoiceState;
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{cell::RefCell, rc::Rc, time::Duration};
-
-/// `mic-engine` in the window.
-const ENGINE_UNAVAILABLE: i32 = 0;
-const ENGINE_OFF: i32 = 1;
-const ENGINE_ON: i32 = 2;
-const ENGINE_BUSY: i32 = 3;
 
 /// Settings id of the selected device.
 fn device_id(ui: &AppWindow) -> &'static str {
@@ -57,7 +52,6 @@ struct Live {
 /// Wires the tab's callbacks and starts its timer.
 pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
     show(ui);
-    APP.with(|a| *a.borrow_mut() = Some(app.clone()));
     let live = Rc::new(RefCell::new(Live::default()));
 
     let edit = {
@@ -124,31 +118,10 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
                 return;
             };
             ui.set_mic_engine(ENGINE_BUSY);
-            // Restarting Windows Audio takes seconds: not on the UI thread.
-            // The meter holds the microphone open, so let it go first.
+            // The meter holds the microphone open: let it go first.
             live.borrow_mut().meter = None;
-            let device = device_id(&ui);
-            let weak = ui.as_weak();
-            let done = move |r: Result<(), String>| {
-                let _ = weak.upgrade_in_event_loop(move |ui| {
-                    APP.with(|a| {
-                        if let Some(app) = a.borrow().as_ref() {
-                            match r {
-                                Ok(()) if install => toast(&ui, app, Toast::MicOn, ""),
-                                Ok(()) => toast(&ui, app, Toast::MicOff, ""),
-                                Err(e) => toast(&ui, app, Toast::MicFailed, &e),
-                            }
-                        }
-                    });
-                    refresh(&ui, None);
-                });
-            };
-            std::thread::spawn(move || {
-                done(if install {
-                    sys::install(&id, device)
-                } else {
-                    sys::remove(&id)
-                })
+            sys::switch_engine(&ui, id, device_id(&ui), install, |ui| {
+                refresh(ui, None);
             });
         })
     };
@@ -195,18 +168,16 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
     });
 }
 
-thread_local! {
-    /// The app, for the engine thread's answer on the UI thread.
-    static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
-}
-
 /// Reads Windows' side of the selected device's microphone into the tab
 /// and returns its id. `device` limits the search to that device; `None`
 /// keeps the selected one.
 fn refresh(ui: &AppWindow, device: Option<&str>) -> Option<String> {
     let device = device.unwrap_or_else(|| device_id(ui));
-    let pattern = DEVICES.iter().find(|d| d.id == device).and_then(|d| d.mic);
-    let found = pattern.and_then(sys::find);
+    let pattern = DEVICES
+        .iter()
+        .find(|d| d.id == device)
+        .and_then(|d| d.audio);
+    let found = pattern.and_then(|p| sys::find(p, true));
     ui.set_mic_found(found.is_some());
     let Some(id) = found else {
         ui.set_mic_engine(ENGINE_UNAVAILABLE);
@@ -224,123 +195,4 @@ fn refresh(ui: &AppWindow, device: Option<&str>) -> Option<String> {
         None => ui.set_mic_engine(ENGINE_UNAVAILABLE),
     }
     Some(id)
-}
-
-/// Fortemedia's capture effect (ASUS AI noise cancelling), as installed by
-/// Armoury Crate.
-#[cfg_attr(not(windows), allow(dead_code))]
-const FORTEMEDIA: &str = "{8608AE68-1680-4050-BED3-DCFFCC63E217}";
-
-/// `mic-effect` in the window for the effect `clsid` in the slot.
-#[cfg_attr(not(windows), allow(dead_code))]
-fn effect_kind(clsid: Option<&str>) -> i32 {
-    match clsid {
-        None | Some("") => 0,
-        Some(c) if c.eq_ignore_ascii_case(FORTEMEDIA) => 1,
-        Some(_) => 2,
-    }
-}
-
-#[cfg(windows)]
-mod sys {
-    use armorium_engine::volume;
-    pub use volume::Meter;
-
-    /// The active input whose device name contains `pattern`.
-    pub fn find(pattern: &str) -> Option<String> {
-        armorium_engine::find_inputs()
-            .into_iter()
-            .find(|o| o.active && o.device.contains(pattern))
-            .map(|o| o.id)
-    }
-
-    pub fn level(id: &str) -> Option<(f32, bool)> {
-        volume::get(id).ok()
-    }
-
-    pub fn set_level(id: &str, level: f32) -> std::io::Result<()> {
-        volume::set_level(id, level)
-    }
-
-    pub fn set_mute(id: &str, mute: bool) -> std::io::Result<()> {
-        volume::set_mute(id, mute)
-    }
-
-    /// Engine installed, and what the effect slot holds otherwise.
-    pub fn engine(id: &str) -> Option<(bool, i32)> {
-        let s = armorium_engine::status(id).ok()?;
-        Some((s.installed, super::effect_kind(s.effect.as_deref())))
-    }
-
-    pub fn install(id: &str, device: &str) -> Result<(), String> {
-        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let dll = exe.with_file_name(armorium_eq::engine::DLL_NAME);
-        if !dll.exists() {
-            return Err(format!("{} not found", dll.display()));
-        }
-        armorium_engine::install(id, device, &dll)
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    }
-
-    pub fn remove(id: &str) -> Result<(), String> {
-        armorium_engine::remove(id).map_err(|e| e.to_string())
-    }
-}
-
-#[cfg(not(windows))]
-mod sys {
-    //! Other systems: no level, mute or engine yet (PipeWire later).
-
-    pub struct Meter;
-
-    impl Meter {
-        pub fn start(_: &str) -> std::io::Result<Self> {
-            Err(std::io::ErrorKind::Unsupported.into())
-        }
-        pub fn peak(&self) -> f32 {
-            0.0
-        }
-    }
-
-    pub fn find(_: &str) -> Option<String> {
-        None
-    }
-    pub fn level(_: &str) -> Option<(f32, bool)> {
-        None
-    }
-    pub fn set_level(_: &str, _: f32) -> std::io::Result<()> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
-    pub fn set_mute(_: &str, _: bool) -> std::io::Result<()> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
-    pub fn engine(_: &str) -> Option<(bool, i32)> {
-        None
-    }
-    pub fn install(_: &str, _: &str) -> Result<(), String> {
-        Err("Windows only".into())
-    }
-    pub fn remove(_: &str) -> Result<(), String> {
-        Err("Windows only".into())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn effect_kinds() {
-        assert_eq!(effect_kind(None), 0);
-        assert_eq!(effect_kind(Some("")), 0);
-        assert_eq!(
-            effect_kind(Some("{8608ae68-1680-4050-bed3-dcffcc63e217}")),
-            1
-        );
-        assert_eq!(
-            effect_kind(Some("{13AB3EBD-137E-4903-9D89-60BE8277FD17}")),
-            2
-        );
-    }
 }

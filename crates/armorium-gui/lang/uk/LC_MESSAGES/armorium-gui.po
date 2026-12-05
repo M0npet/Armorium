@@ -152,9 +152,6 @@ msgstr "Яскравість"
 msgid "Save as startup colour"
 msgstr "Зберегти як колір при запуску"
 
-msgid "Stored in the headset, so it lights up in this colour even without Armorium."
-msgstr "Зберігається в навушниках, тож вони світяться цим кольором і без Armorium."
-
 msgid "Flat"
 msgstr "Рівний"
 
@@ -175,9 +172,6 @@ msgstr "Свій"
 
 msgid "Preamp"
 msgstr "Підсилення"
-
-msgid "This equalizer belongs to {} only. It isn't applied to the sound yet: the next version passes it to Equalizer APO for this device. Lower the preamp when you boost bands, so loud parts don't clip."
-msgstr "Цей еквалайзер лише для {}. До звуку він ще не застосовується: наступна версія передаватиме його в Equalizer APO для цього пристрою. Коли піднімаєте смуги, зменшуйте підсилення, щоб гучні місця не спотворювались."
 
 msgid "About this device"
 msgstr "Про пристрій"
@@ -206,26 +200,14 @@ msgstr "Як у Windows"
 msgid "Colour correction"
 msgstr "Корекція кольору"
 
-msgid "Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does."
-msgstr "Підганяє світлодіоди Theta під вибрані кольори (налаштовано на око на справжніх навушниках). Вимкнено — кольори йдуть без змін, як у ASUS."
-
 msgid "Off while the screen is off"
 msgstr "Вимикати, коли екран вимкнено"
-
-msgid "Comes back when the screen turns on."
-msgstr "Вмикається знову, коли екран загоряється."
 
 msgid "Off while the PC is locked"
 msgstr "Вимикати, коли ПК заблоковано"
 
-msgid "Win+L; comes back after you sign in."
-msgstr "Win+L; вмикається знову після входу."
-
 msgid "Off while the PC sleeps"
 msgstr "Вимикати, коли ПК спить"
-
-msgid "After waking up Armorium sends the lighting again, in case the headset reset."
-msgstr "Після пробудження Armorium надсилає підсвітку знову — раптом навушники скинулися."
 
 msgid "Appearance"
 msgstr "Вигляд"
@@ -282,15 +264,6 @@ msgstr "Налаштування підсвітки"
 # Microphone tab
 msgid "Microphone"
 msgstr "Мікрофон"
-
-msgid "The microphone engine is on. Windows Audio was restarted."
-msgstr "Рушій мікрофона увімкнено. Windows Audio перезапущено."
-
-msgid "The microphone engine is off; the microphone's own effects are back."
-msgstr "Рушій мікрофона вимкнено; власні ефекти мікрофона повернуто."
-
-msgid "The microphone engine wasn't changed: {}"
-msgstr "Рушій мікрофона не змінено: {}"
 
 msgid "On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor"
 msgstr "На ПК, власний рушій Armorium: шумозаглушення (RNNoise), гейт, чіткість, компресор"
@@ -367,12 +340,6 @@ msgstr "Тут недоступно."
 msgid "Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off."
 msgstr "Зараз мікрофон використовує AI-шумозаглушення ASUS (Fortemedia). Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
 
-msgid "Now the microphone uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off."
-msgstr "Зараз мікрофон використовує ефект іншої програми. Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
-
-msgid "Now the microphone has no effects."
-msgstr "Зараз у мікрофона немає ефектів."
-
 msgid "Turn the engine off"
 msgstr "Вимкнути рушій"
 
@@ -381,3 +348,64 @@ msgstr "Увімкнути рушій"
 
 msgid "Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds."
 msgstr "Потрібні права адміністратора. Windows Audio перезапуститься — весь звук зникне на кілька секунд."
+
+# Sound tab
+msgid "Sound"
+msgstr "Звук"
+
+msgid "Output"
+msgstr "Вихід"
+
+msgid "Volume"
+msgstr "Гучність"
+
+msgid "Effects"
+msgstr "Ефекти"
+
+msgid "Voice clarity"
+msgstr "Чіткість голосу"
+
+msgid "Reverb"
+msgstr "Реверберація"
+
+msgid "Off"
+msgstr "Вимк."
+
+msgid "Room"
+msgstr "Кімната"
+
+msgid "Hall"
+msgstr "Зал"
+
+msgid "Virtual 7.1"
+msgstr "Віртуальний 7.1"
+
+msgid "Reset effects"
+msgstr "Скинути ефекти"
+
+msgid "Windows doesn't list the sound output of {}. Plug the headset in; volume and the engine work on Windows only."
+msgstr "Windows не бачить звуковий вихід {}. Під'єднайте гарнітуру; гучність і рушій працюють лише у Windows."
+
+msgid "On: the sound goes through Armorium."
+msgstr "Увімкнено: звук іде через Armorium."
+
+msgid "Now the device uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Зараз пристрій використовує ефект іншої програми. Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
+
+msgid "Now Windows' standard effects are used. Turning the engine on saves them and puts them back when you turn the engine off."
+msgstr "Зараз працюють стандартні ефекти Windows. Увімкнення рушія зберігає їх і повертає, коли рушій вимикають."
+
+msgid "Now there are no effects."
+msgstr "Зараз ефектів немає."
+
+msgid "The sound engine is on. Windows Audio was restarted."
+msgstr "Звуковий рушій увімкнено. Windows Audio перезапущено."
+
+msgid "The sound engine is off; the device's own effects are back."
+msgstr "Звуковий рушій вимкнено; власні ефекти пристрою повернуто."
+
+msgid "The sound engine wasn't changed: {}"
+msgstr "Звуковий рушій не змінено: {}"
+
+msgid "Channels"
+msgstr "Канали"

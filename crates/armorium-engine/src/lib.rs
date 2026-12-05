@@ -1,8 +1,9 @@
 //! Installs Armorium's sound engine (`armorium-apo`) on an audio output and
 //! hands it the equaliser settings.
 //!
-//! Settings go to `%ProgramData%\Armorium\eq\<device>.txt` as one line in
-//! the [`EqState`] text form; the engine watches that file.
+//! Settings go to `%ProgramData%\Armorium\eq\<device>.txt`: the first line
+//! is the [`EqState`], the second the [`SoundState`] (effects after the
+//! equaliser; missing = neutral). The engine watches that file.
 //!
 //! Installing (Windows, needs Administrator rights):
 //!
@@ -25,7 +26,7 @@
 //!
 //! [`volume`] reads and sets the level and mute of any endpoint.
 
-use armorium_eq::{engine, EqState};
+use armorium_eq::{engine, EqState, SoundState};
 use armorium_voice::VoiceState;
 use std::io;
 use std::path::PathBuf;
@@ -70,32 +71,61 @@ pub fn voice_settings_path(device_id: &str) -> PathBuf {
     settings_dir().join(engine::voice_settings_file(device_id))
 }
 
-/// Replaces `path` with one line in one step, so the engine never reads
-/// half a line.
-fn write_line(path: PathBuf, line: &str) -> io::Result<PathBuf> {
+/// Replaces `path` with `lines` in one step, so the engine never reads
+/// half a file.
+fn write_lines(path: PathBuf, lines: &[String]) -> io::Result<PathBuf> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, format!("{line}\n"))?;
+    let mut text = lines.join("\n");
+    text.push('\n');
+    std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, &path)?;
     Ok(path)
 }
 
-/// First line of `path`, trimmed.
-fn read_line(path: PathBuf) -> Option<String> {
+fn write_line(path: PathBuf, line: &str) -> io::Result<PathBuf> {
+    write_lines(path, &[line.to_string()])
+}
+
+/// Line `n` of `path`, trimmed.
+fn read_nth(path: PathBuf, n: usize) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
-    Some(text.lines().next()?.trim().to_string())
+    Some(text.lines().nth(n)?.trim().to_string())
 }
 
-/// Writes the equaliser settings of `device_id` for the engine.
+fn read_line(path: PathBuf) -> Option<String> {
+    read_nth(path, 0)
+}
+
+/// Writes the equaliser and the effects of `device_id` for the engine.
+pub fn write_output(device_id: &str, eq: &EqState, sound: &SoundState) -> io::Result<PathBuf> {
+    write_lines(settings_path(device_id), &[eq.to_text(), sound.to_text()])
+}
+
+/// Writes the equaliser of `device_id`; the effects stay.
 pub fn write_settings(device_id: &str, eq: &EqState) -> io::Result<PathBuf> {
-    write_line(settings_path(device_id), &eq.to_text())
+    write_output(device_id, eq, &read_sound(device_id).unwrap_or_default())
 }
 
-/// Reads the settings of `device_id` back; `None` when missing or damaged.
+/// Writes the effects of `device_id`; the equaliser stays.
+pub fn write_sound(device_id: &str, sound: &SoundState) -> io::Result<PathBuf> {
+    write_output(
+        device_id,
+        &read_settings(device_id).unwrap_or_default(),
+        sound,
+    )
+}
+
+/// Reads the equaliser of `device_id` back; `None` when missing or damaged.
 pub fn read_settings(device_id: &str) -> Option<EqState> {
     EqState::parse(&read_line(settings_path(device_id))?)
+}
+
+/// Reads the effects of `device_id`; `None` when missing or damaged.
+pub fn read_sound(device_id: &str) -> Option<SoundState> {
+    SoundState::parse(&read_nth(settings_path(device_id), 1)?)
 }
 
 /// Writes the microphone settings of `device_id` for the engine.
@@ -145,7 +175,18 @@ mod tests {
         assert!(path.to_string_lossy().ends_with("test-device-mic.txt"));
         assert_eq!(read_voice_settings("test-device"), Some(voice));
         // The equaliser file is untouched by the microphone one.
-        assert_eq!(read_settings("test-device"), Some(eq));
+        assert_eq!(read_settings("test-device"), Some(eq.clone()));
+        // Effects live on the second line; each half keeps the other.
+        assert_eq!(read_sound("test-device"), Some(SoundState::default()));
+        let mut sound = SoundState::default();
+        sound.set_bass(4.0);
+        write_sound("test-device", &sound).unwrap();
+        assert_eq!(read_settings("test-device"), Some(eq.clone()));
+        let mut eq2 = eq.clone();
+        eq2.on = false;
+        write_settings("test-device", &eq2).unwrap();
+        assert_eq!(read_sound("test-device"), Some(sound));
+        assert_eq!(read_settings("test-device"), Some(eq2));
         let _ = std::fs::remove_dir_all(dir);
     }
 

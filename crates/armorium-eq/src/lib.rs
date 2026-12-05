@@ -8,7 +8,13 @@
 //!   [`MAX_CHANNELS`] channels. It never allocates while processing, so it is
 //!   safe to call from a real-time audio thread.
 //!
+//! * [`sound`] — effects after the equaliser (bass, clarity, compressor,
+//!   surround, reverb, channel gains, limiter).
+//!
 //! No I/O and no dependencies.
+
+pub mod sound;
+pub use sound::{SoundProcessor, SoundState};
 
 /// Centre frequencies of the bands, in Hz.
 pub const FREQS: [u32; 10] = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
@@ -155,6 +161,11 @@ impl Biquad {
             a1: -2.0 * cos / a0,
             a2: (1.0 - alpha / a) / a0,
         }
+    }
+
+    /// Coefficients already normalised so `a0 == 1`.
+    pub(crate) fn from_coeffs(b0: f64, b1: f64, b2: f64, a1: f64, a2: f64) -> Self {
+        Self { b0, b1, b2, a1, a2 }
     }
 
     /// Second-order high-pass at `freq` Hz with width `q` (0.707 =

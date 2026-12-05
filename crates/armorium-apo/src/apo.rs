@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
-use armorium_eq::{engine, EqState, Processor};
+use armorium_eq::{engine, EqState, Processor, SoundProcessor, SoundState};
 use armorium_voice::{VoiceProcessor, VoiceState};
 use windows::core::{implement, IUnknown, Interface, Ref, Result, BOOL, GUID, HRESULT};
 use windows::Win32::Foundation::{
@@ -84,7 +84,7 @@ impl Kind {
     /// Settings of this kind with everything off.
     fn off(self) -> Settings {
         match self {
-            Kind::Eq => Settings::Eq(EqState::default()),
+            Kind::Eq => Settings::Eq(EqState::default(), SoundState::default()),
             Kind::Voice => Settings::Voice(VoiceState::default()),
         }
     }
@@ -93,20 +93,21 @@ impl Kind {
 /// Settings of either chain.
 #[derive(Clone, Debug, PartialEq)]
 enum Settings {
-    Eq(EqState),
+    /// Equaliser and the effects after it.
+    Eq(EqState, SoundState),
     Voice(VoiceState),
 }
 
 /// A running chain.
 enum Chain {
-    Eq(Processor),
+    Eq(Processor, Box<SoundProcessor>),
     Voice(Box<VoiceProcessor>),
 }
 
 impl Chain {
     fn new(kind: Kind, rate: f64) -> Self {
         match kind {
-            Kind::Eq => Chain::Eq(Processor::new(rate)),
+            Kind::Eq => Chain::Eq(Processor::new(rate), Box::new(SoundProcessor::new(rate))),
             Kind::Voice => Chain::Voice(Box::new(VoiceProcessor::new(rate))),
         }
     }
@@ -114,7 +115,10 @@ impl Chain {
     /// Takes new settings; settings of the other kind are ignored.
     fn set(&mut self, s: &Settings) {
         match (self, s) {
-            (Chain::Eq(p), Settings::Eq(e)) => p.set(e),
+            (Chain::Eq(p, fx), Settings::Eq(e, s)) => {
+                p.set(e);
+                fx.set(s);
+            }
             (Chain::Voice(p), Settings::Voice(v)) => p.set(v),
             _ => {}
         }
@@ -122,14 +126,20 @@ impl Chain {
 
     fn reset(&mut self) {
         match self {
-            Chain::Eq(p) => p.reset(),
+            Chain::Eq(p, fx) => {
+                p.reset();
+                fx.reset();
+            }
             Chain::Voice(p) => p.reset(),
         }
     }
 
     fn process(&mut self, samples: &mut [f32], channels: usize) {
         match self {
-            Chain::Eq(p) => p.process(samples, channels),
+            Chain::Eq(p, fx) => {
+                p.process(samples, channels);
+                fx.process(samples, channels);
+            }
             Chain::Voice(p) => p.process(samples, channels),
         }
     }
@@ -137,7 +147,7 @@ impl Chain {
     /// Delay in frames.
     fn latency(&self) -> usize {
         match self {
-            Chain::Eq(_) => 0,
+            Chain::Eq(..) => 0,
             Chain::Voice(p) => p.latency(),
         }
     }
@@ -158,9 +168,14 @@ struct Shared {
 /// Reads the settings file; `None` when it is missing or damaged.
 fn read_settings(kind: Kind, path: &PathBuf) -> Option<Settings> {
     let text = std::fs::read_to_string(path).ok()?;
-    let line = text.lines().next()?.trim();
+    let mut lines = text.lines().map(str::trim);
+    let line = lines.next()?;
     match kind {
-        Kind::Eq => EqState::parse(line).map(Settings::Eq),
+        // The effects line is optional (older files have none).
+        Kind::Eq => EqState::parse(line).map(|e| {
+            let fx = lines.next().and_then(SoundState::parse).unwrap_or_default();
+            Settings::Eq(e, fx)
+        }),
         Kind::Voice => VoiceState::parse(line).map(Settings::Voice),
     }
 }
