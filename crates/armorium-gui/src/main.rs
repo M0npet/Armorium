@@ -107,7 +107,7 @@ struct Device {
 }
 
 /// The device the Lighting tab drives (the only one with lighting so far).
-const LIGHT_DEVICE: &str = "rog-theta-71";
+pub(crate) const LIGHT_DEVICE: &str = "rog-theta-71";
 
 const DEVICES: [Device; 1] = [Device {
     id: "rog-theta-71",
@@ -227,6 +227,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             let _ = tx.send(Command::Apply(s.clone()));
             app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
             *state.borrow_mut() = s;
+            profiles::changed(&ui);
             // Slider drags change the state many times a second: save once
             // they settle.
             let (weak, app2) = (ui.as_weak(), app.clone());
@@ -307,7 +308,30 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     mic::wire(&ui, &app, &mic_timer);
     let sound_timer = Timer::default();
     sound::wire(&ui, &app, &sound_timer);
-    profiles::wire(&ui, &app);
+    profiles::wire(
+        &ui,
+        &app,
+        profiles::LightHook {
+            get: Box::new({
+                let state = state.clone();
+                move || settings::light_text(&state.borrow())
+            }),
+            // Like an edit on the Lighting tab, from a profile.
+            set: Box::new({
+                let (app, state, tx) = (app.clone(), state.clone(), tx.clone());
+                move |ui, text| {
+                    let Some(s) = settings::parse_light(text) else {
+                        return;
+                    };
+                    show_state(ui, &s);
+                    let _ = tx.send(Command::Apply(s.clone()));
+                    app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
+                    *state.borrow_mut() = s;
+                    save_settings(ui, &app);
+                }
+            }),
+        },
+    );
     away(&ui, &app, &tx);
     connection(&ui, &app, &tx);
     headset_picture(&ui);
@@ -597,11 +621,9 @@ fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             decide();
             if event == power::Event::Wake {
                 // The headset may have reset (or come back on USB) while
-                // the PC slept: send the lighting again once USB settles.
-                let tx = tx.clone();
-                Timer::single_shot(Duration::from_secs(3), move || {
-                    let _ = tx.send(Command::Refresh);
-                });
+                // the PC slept: the device thread shows the lighting at
+                // once and reopens the headset if needed.
+                let _ = tx.send(Command::Wake);
             }
         }));
     });

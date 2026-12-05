@@ -425,8 +425,8 @@ msgstr "Änderungen in „{}“ speichern"
 msgid "Save changes"
 msgstr "Änderungen speichern"
 
-msgid "New profile from the current sound"
-msgstr "Neues Profil aus dem aktuellen Klang"
+msgid "New profile from the current settings"
+msgstr "Neues Profil aus den aktuellen Einstellungen"
 
 msgid "Manage profiles"
 msgstr "Profile verwalten"
@@ -434,8 +434,8 @@ msgstr "Profile verwalten"
 msgid "Game profile on: {}"
 msgstr "Spielprofil aktiv: {}"
 
-msgid "The game was closed: the sound from before is back."
-msgstr "Das Spiel wurde beendet: Der vorherige Klang ist zurück."
+msgid "The game was closed: the settings from before are back."
+msgstr "Das Spiel wurde beendet: Die vorherigen Einstellungen sind zurück."
 
 msgid "A profile needs a name."
 msgstr "Ein Profil braucht einen Namen."
@@ -452,11 +452,11 @@ msgstr "Profile"
 msgid "Switch for games"
 msgstr "Für Spiele umschalten"
 
-msgid "A profile keeps this device's equaliser, effects and microphone. While one of its games runs it is loaded by itself; when the game closes, the sound from before comes back."
-msgstr "Ein Profil speichert Equalizer, Effekte und Mikrofon dieses Geräts. Solange eines seiner Spiele läuft, wird es von selbst geladen; wenn du das Spiel beendest, kommt der vorherige Klang zurück."
+msgid "A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back."
+msgstr "Ein Profil speichert Equalizer, Effekte, Mikrofon und Beleuchtung dieses Geräts. Solange eines seiner Spiele läuft, wird es von selbst geladen; wenn du das Spiel beendest, kommen die vorherigen Einstellungen zurück."
 
-msgid "No profiles yet. Set up the sound and the microphone, then make a profile from them."
-msgstr "Noch keine Profile. Stell Klang und Mikrofon ein und mach dann ein Profil daraus."
+msgid "No profiles yet. Set up the sound, microphone and lighting, then make a profile from them."
+msgstr "Noch keine Profile. Stell Klang, Mikrofon und Beleuchtung ein und mach dann ein Profil daraus."
 
 msgid "Name"
 msgstr "Name"

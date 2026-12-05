@@ -425,8 +425,8 @@ msgstr "Зберегти зміни в «{}»"
 msgid "Save changes"
 msgstr "Зберегти зміни"
 
-msgid "New profile from the current sound"
-msgstr "Новий профіль з поточного звуку"
+msgid "New profile from the current settings"
+msgstr "Новий профіль з поточних налаштувань"
 
 msgid "Manage profiles"
 msgstr "Керувати профілями"
@@ -434,8 +434,8 @@ msgstr "Керувати профілями"
 msgid "Game profile on: {}"
 msgstr "Увімкнено профіль гри: {}"
 
-msgid "The game was closed: the sound from before is back."
-msgstr "Гру закрито: повернуто попередній звук."
+msgid "The game was closed: the settings from before are back."
+msgstr "Гру закрито: повернуто попередні налаштування."
 
 msgid "A profile needs a name."
 msgstr "Профілю потрібна назва."
@@ -452,11 +452,11 @@ msgstr "Профілі"
 msgid "Switch for games"
 msgstr "Перемикати для ігор"
 
-msgid "A profile keeps this device's equaliser, effects and microphone. While one of its games runs it is loaded by itself; when the game closes, the sound from before comes back."
-msgstr "Профіль зберігає еквалайзер, ефекти й мікрофон цього пристрою. Поки працює одна з його ігор, він вмикається сам; коли гру закрито, повертається попередній звук."
+msgid "A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back."
+msgstr "Профіль зберігає еквалайзер, ефекти, мікрофон і підсвітку цього пристрою. Поки працює одна з його ігор, він вмикається сам; коли гру закрито, повертаються попередні налаштування."
 
-msgid "No profiles yet. Set up the sound and the microphone, then make a profile from them."
-msgstr "Профілів ще немає. Налаштуйте звук і мікрофон, а потім створіть з них профіль."
+msgid "No profiles yet. Set up the sound, microphone and lighting, then make a profile from them."
+msgstr "Профілів ще немає. Налаштуйте звук, мікрофон і підсвітку, а потім створіть з них профіль."
 
 msgid "Name"
 msgstr "Назва"

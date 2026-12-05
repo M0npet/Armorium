@@ -1,6 +1,6 @@
 //! Profiles: named snapshots of a device's sound — equaliser, effects and
-//! microphone — that can be loaded by hand or switched to automatically
-//! while a game runs.
+//! microphone — and, if the app adds it, its lighting; loaded by hand or
+//! switched to automatically while a game runs.
 //!
 //! The live settings stay where the engine reads them (see the crate
 //! docs); a profile is only a copy. Loading one writes its copy back into
@@ -15,7 +15,11 @@
 //! eq=1,0,4,3,...
 //! sound=2,4,30,0,0,...
 //! voice=1,80,1,-50,...
+//! light=0,FF0000,0000FF,0.5,1,1
 //! ```
+//!
+//! `light=` belongs to the app (its own lighting format); this crate only
+//! keeps it.
 //!
 //! Unknown lines and damaged values are skipped, so a hand-edited file
 //! never stops the app.
@@ -48,6 +52,9 @@ pub struct Profile {
     pub sound: SoundState,
     /// Microphone voice chain.
     pub voice: VoiceState,
+    /// The app's lighting, in its own text form (`None`: the profile
+    /// leaves the lighting alone).
+    pub light: Option<String>,
 }
 
 /// The live sound settings of a device (what the engine uses now).
@@ -251,6 +258,7 @@ impl Profiles {
                 (Some(p), "eq") => p.eq = EqState::parse(value).unwrap_or_default(),
                 (Some(p), "sound") => p.sound = SoundState::parse(value).unwrap_or_default(),
                 (Some(p), "voice") => p.voice = VoiceState::parse(value).unwrap_or_default(),
+                (Some(p), "light") if !value.is_empty() => p.light = Some(value.to_string()),
                 _ => {}
             }
         }
@@ -274,6 +282,9 @@ impl Profiles {
                 p.sound.to_text(),
                 p.voice.to_text()
             );
+            if let Some(l) = &p.light {
+                t += &format!("light={}\n", l.replace(['\n', '\r'], " "));
+            }
         }
         t
     }
@@ -429,6 +440,7 @@ mod tests {
         s.add("Shooters [night]", live(8.0)).unwrap();
         s.list[1].games = parse_games("cs2.exe, valorant");
         s.list[0].games = parse_games("spotify.exe, cs2.exe");
+        s.list[0].light = Some("0,FF0000,0000FF,0.5,1,1".into());
         let back = Profiles::parse(&s.to_text());
         assert_eq!(back, s);
         // The first profile in the list wins when both games run.

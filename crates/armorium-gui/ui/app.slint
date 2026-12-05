@@ -1094,7 +1094,7 @@ component ProfilePicker inherits Rectangle {
             }
 
             MenuItem {
-                label: @tr("New profile from the current sound");
+                label: @tr("New profile from the current settings");
                 accent: root.accent;
                 clicked => {
                     root.new-profile();
@@ -1454,7 +1454,7 @@ export component AppWindow inherits Window {
             return @tr("Game profile on: {}", root.toast-arg);
         }
         if root.toast-kind == 14 {
-            return @tr("The game was closed: the sound from before is back.");
+            return @tr("The game was closed: the settings from before are back.");
         }
         if root.toast-kind == 15 {
             return @tr("A profile needs a name.");
@@ -2764,7 +2764,7 @@ export component AppWindow inherits Window {
                         accent: root.accent;
                         SettingRow {
                             title: @tr("Switch for games");
-                            note: @tr("A profile keeps this device's equaliser, effects and microphone. While one of its games runs it is loaded by itself; when the game closes, the sound from before comes back.");
+                            note: @tr("A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back.");
                             VerticalLayout {
                                 alignment: center;
                                 Toggle {
@@ -2780,7 +2780,7 @@ export component AppWindow inherits Window {
                         Rule { }
 
                         if root.profile-names.length == 0: Note {
-                            text: @tr("No profiles yet. Set up the sound and the microphone, then make a profile from them.");
+                            text: @tr("No profiles yet. Set up the sound, microphone and lighting, then make a profile from them.");
                         }
                         if root.profile-names.length > 0: HorizontalLayout {
                             spacing: 10px;
@@ -2853,7 +2853,7 @@ export component AppWindow inherits Window {
                             spacing: 8px;
                             alignment: start;
                             SmallButton {
-                                label: @tr("New profile from the current sound");
+                                label: @tr("New profile from the current settings");
                                 clicked => {
                                     root.profile-new(@tr("Profile"));
                                 }

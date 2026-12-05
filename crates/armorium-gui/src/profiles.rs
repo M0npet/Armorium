@@ -1,29 +1,45 @@
-//! Profiles of the selected device (equaliser + effects + microphone, see
-//! [`armorium_engine::profiles`]): the picker at the top of the device, the
-//! Profiles plate on its Device tab, and switching while a game runs.
+//! Profiles of the selected device (equaliser + effects + microphone, and
+//! the lighting on a device that has it; see [`armorium_engine::profiles`]):
+//! the picker at the top of the device, the Profiles plate on its Device
+//! tab, and switching while a game runs.
 //!
-//! Edits on the Sound and Microphone tabs change the live settings only;
-//! the picker then shows that they differ from the loaded profile until it
-//! is saved (or another one is loaded).
+//! Edits on the Lighting, Sound and Microphone tabs change the live
+//! settings only; the picker then shows that they differ from the loaded
+//! profile until it is saved (or another one is loaded).
 //!
 //! While a game of a profile runs, that profile is loaded; when the last
 //! such game closes, the settings from before come back.
 
 use crate::games::{self, Watch};
 use crate::ui::AppWindow;
-use crate::{save_failed, show_audio, toast, App, Toast, DEVICES};
+use crate::{save_failed, show_audio, toast, App, Toast, DEVICES, LIGHT_DEVICE};
 use armorium_engine::profiles::{parse_games, Error, Live, Profiles};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::BTreeMap;
 use std::{cell::RefCell, rc::Rc};
+
+/// The app's lighting, for profiles of [`LIGHT_DEVICE`]: read it as text
+/// and show a text again (format of [`crate::settings::light_text`]).
+pub struct LightHook {
+    /// The lighting now.
+    pub get: Box<dyn Fn() -> String>,
+    /// Show and keep this lighting (ignored when it doesn't parse).
+    pub set: SetLight,
+}
+
+/// Shows and keeps a lighting text.
+pub type SetLight = Box<dyn Fn(&AppWindow, &str)>;
+
+/// What was loaded before a game: profile name, live sound, lighting.
+type Before = (Option<String>, Live, Option<String>);
 
 /// What a device's profiles need between events.
 struct Dev {
     profiles: Profiles,
     /// The game that loaded the current profile, while it runs.
     game: Option<String>,
-    /// What was loaded before the game: profile name and live settings.
-    before: Option<(Option<String>, Live)>,
+    /// What was loaded before the game.
+    before: Option<Before>,
 }
 
 impl Dev {
@@ -39,6 +55,7 @@ impl Dev {
 /// The profiles of every device with sound, and the game watcher.
 struct Ctl {
     app: Rc<App>,
+    light: LightHook,
     devs: RefCell<BTreeMap<&'static str, Dev>>,
     watch: Watch,
     /// Watched programs running now.
@@ -63,6 +80,16 @@ fn audio_devices() -> impl Iterator<Item = &'static str> {
 }
 
 impl Ctl {
+    /// The lighting of `id` as profile text, if it has lighting.
+    fn light_of(&self, id: &str) -> Option<String> {
+        (id == LIGHT_DEVICE).then(|| (self.light.get)())
+    }
+
+    /// Whether the live settings of `id` differ from profile `p`.
+    fn differs(&self, id: &str, p: &armorium_engine::profiles::Profile) -> bool {
+        p.live() != Live::read(id) || (p.light.is_some() && p.light != self.light_of(id))
+    }
+
     /// Saves the profiles of `id`, or says why not.
     fn save(&self, ui: &AppWindow, id: &str) {
         if let Some(d) = self.devs.borrow().get(id) {
@@ -86,16 +113,19 @@ impl Ctl {
 
     /// Writes profile `i` of `id` as the live settings and marks it active.
     fn apply(&self, ui: &AppWindow, id: &str, i: usize) -> bool {
-        let live = {
+        let (live, light) = {
             let devs = self.devs.borrow();
             let Some(p) = devs.get(id).and_then(|d| d.profiles.list.get(i)) else {
                 return false;
             };
-            p.live()
+            (p.live(), p.light.clone())
         };
         if let Err(e) = live.write(id) {
             save_failed(ui, &self.app, &e.to_string());
             return false;
+        }
+        if let (Some(l), true) = (light, id == LIGHT_DEVICE) {
+            (self.light.set)(ui, &l);
         }
         if let Some(d) = self.devs.borrow_mut().get_mut(id) {
             d.profiles.active = Some(d.profiles.list[i].name.clone());
@@ -131,7 +161,7 @@ impl Ctl {
         ui.set_profile_active(active.map_or(-1, |i| i as i32));
         ui.set_profile_auto(p.auto);
         ui.set_profile_game(d.game.clone().unwrap_or_default().into());
-        ui.set_profile_dirty(active.is_some_and(|i| p.list[i].live() != Live::read(id)));
+        ui.set_profile_dirty(active.is_some_and(|i| self.differs(id, &p.list[i])));
     }
 
     /// Shows a profile change everywhere it matters.
@@ -171,6 +201,7 @@ impl Ctl {
                         let before = (
                             self.devs.borrow()[id].profiles.active.clone(),
                             Live::read(id),
+                            self.light_of(id),
                         );
                         if let Some(d) = self.devs.borrow_mut().get_mut(id) {
                             d.before = Some(before);
@@ -197,9 +228,12 @@ impl Ctl {
                         d.game = None;
                         d.before.take()
                     });
-                    if let Some((name, live)) = before {
+                    if let Some((name, live, light)) = before {
                         if let Err(e) = live.write(id) {
                             save_failed(ui, &self.app, &e.to_string());
+                        }
+                        if let Some(l) = light {
+                            (self.light.set)(ui, &l);
                         }
                         if let Some(d) = self.devs.borrow_mut().get_mut(id) {
                             d.profiles.active = name.filter(|n| d.profiles.index(n).is_some());
@@ -254,18 +288,16 @@ pub fn changed(ui: &AppWindow) {
     let devs = c.devs.borrow();
     if let Some(d) = devs.get(id) {
         let p = &d.profiles;
-        ui.set_profile_dirty(
-            p.active_index()
-                .is_some_and(|i| p.list[i].live() != Live::read(id)),
-        );
+        ui.set_profile_dirty(p.active_index().is_some_and(|i| c.differs(id, &p.list[i])));
     }
 }
 
 /// Loads the profiles, wires the picker and the Profiles plate and starts
 /// the game watcher.
-pub fn wire(ui: &AppWindow, app: &Rc<App>) {
+pub fn wire(ui: &AppWindow, app: &Rc<App>, light: LightHook) {
     let c = Rc::new(Ctl {
         app: app.clone(),
+        light,
         devs: RefCell::new(audio_devices().map(|id| (id, Dev::load(id))).collect()),
         watch: Watch::default(),
         running: RefCell::new(Vec::new()),
@@ -293,9 +325,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>) {
         let (weak, c) = (ui.as_weak(), c.clone());
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            let light = c.light_of(device_id(&ui));
             c.edit(&ui, |d, id| {
                 let i = d.profiles.active_index().ok_or(Error::Missing)?;
                 d.profiles.list[i].take(Live::read(id));
+                d.profiles.list[i].light = light;
                 Ok(())
             });
         }
@@ -304,9 +338,12 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>) {
         let (weak, c) = (ui.as_weak(), c.clone());
         move |base| {
             let Some(ui) = weak.upgrade() else { return };
+            let light = c.light_of(device_id(&ui));
             c.edit(&ui, |d, id| {
                 let name = d.profiles.free_name(&base);
-                d.profiles.add(&name, Live::read(id)).map(|_| ())
+                let i = d.profiles.add(&name, Live::read(id))?;
+                d.profiles.list[i].light = light;
+                Ok(())
             });
         }
     });

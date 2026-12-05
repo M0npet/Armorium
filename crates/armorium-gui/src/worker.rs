@@ -8,7 +8,7 @@
 use crate::model::{LightState, Mode};
 use armorium_core::{ControlRequest, Error, Lighting, Result, Rgb, Transport};
 use armorium_devices::rog_theta71::{ColorCorrection, ThetaLighting, LED_COUNT, LED_POSITIONS};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,10 +27,25 @@ pub enum Command {
     /// Keep the lighting dark (screen off, PC locked or asleep) without
     /// changing the state; `false` shows the state again.
     Blank(bool),
-    /// Send the current state again, e.g. after the PC wakes up and the
-    /// headset may have reset. Without an open headset, try to open it.
+    /// Send the current state again. Without an open headset, try to open
+    /// it.
     Refresh,
+    /// The PC woke up: show the state at once, reopening the headset if
+    /// it came back on USB (retried for a while), and send it again a
+    /// little later in case the headset was still starting.
+    Wake,
+    /// Send the state again as it is (the thread's own follow-up after a
+    /// wake; nothing is stored in the headset).
+    Resend,
 }
+
+/// How long to keep trying to reopen the headset after a wake.
+const WAKE_RETRY: Duration = Duration::from_secs(15);
+/// Pause between those tries.
+const WAKE_STEP: Duration = Duration::from_millis(250);
+/// After a wake the state is sent again at these delays: the headset may
+/// still have been starting (and loading its stored colour) at first.
+const WAKE_RESEND: [Duration; 2] = [Duration::from_millis(1500), Duration::from_secs(4)];
 
 /// What the device thread reports back.
 #[derive(Debug)]
@@ -78,20 +93,35 @@ fn run(
             None
         }
     };
+    // The colour correction asked for, applied again to a reopened headset.
+    let mut correction: Option<bool> = None;
     let mut device = connect();
     let mut state: Option<LightState> = None;
     let mut blank = false;
+    // Times to send the state again (after a wake).
+    let mut resend: Vec<Instant> = Vec::new();
     let dt = Duration::from_secs_f64(1.0 / f64::from(FPS));
     let mut next = Instant::now();
     loop {
         let animated =
             device.is_some() && !blank && state.as_ref().is_some_and(LightState::is_animated);
-        // Wait for work: block when idle, poll between frames otherwise.
+        // Wait for work: block when idle (until the next resend, if any),
+        // poll between frames otherwise.
         let first = if animated {
+            resend.clear(); // frames go out anyway
             match rx.try_recv() {
                 Ok(c) => Some(c),
                 Err(TryRecvError::Empty) => None,
                 Err(TryRecvError::Disconnected) => return,
+            }
+        } else if let Some(&at) = resend.first() {
+            match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(c) => Some(c),
+                Err(RecvTimeoutError::Timeout) => {
+                    resend.remove(0);
+                    Some(Command::Resend)
+                }
+                Err(RecvTimeoutError::Disconnected) => return,
             }
         } else {
             match rx.recv() {
@@ -101,6 +131,7 @@ fn run(
         };
         if let Some(first) = first {
             let mut apply = None;
+            let mut wake = false;
             for cmd in std::iter::once(first).chain(rx.try_iter()) {
                 match cmd {
                     Command::Apply(s) => apply = Some(s),
@@ -111,9 +142,23 @@ fn run(
                     Command::Refresh => {
                         match device.as_mut() {
                             Some(d) => d.hardware = None,
-                            None => device = connect(),
+                            None => {
+                                device = connect();
+                                restore(&mut device, correction);
+                            }
                         }
                         apply = apply.or_else(|| state.clone());
+                    }
+                    Command::Resend => apply = apply.or_else(|| state.clone()),
+                    Command::Wake => {
+                        wake = true;
+                        apply = apply.or_else(|| state.clone());
+                    }
+                    Command::Correction(on) => {
+                        correction = Some(on);
+                        if let Some(d) = device.as_mut() {
+                            d.lighting.set_correction(curve(on));
+                        }
                     }
                     other => {
                         if let Some(d) = device.as_mut() {
@@ -125,22 +170,37 @@ fn run(
                     }
                 }
             }
-            if let Some(s) = apply {
+            if wake {
+                // The headset may have reset while the PC slept: select its
+                // effect again, and if the old handle is gone, reopen it.
                 if let Some(d) = device.as_mut() {
-                    // Dark: the same as the state with its lighting off,
-                    // sent as a frame (nothing is stored in the headset).
-                    let shown = if blank {
-                        LightState {
-                            power: false,
-                            ..s.clone()
-                        }
-                    } else {
-                        s.clone()
-                    };
-                    if let Err(e) = d.apply(&shown) {
-                        report(Status::Failed(e.to_string()));
-                        device = None;
+                    d.hardware = None;
+                }
+                let now = Instant::now();
+                resend = WAKE_RESEND.iter().map(|d| now + *d).collect();
+            }
+            if let Some(s) = apply {
+                // Dark: the same as the state with its lighting off, sent
+                // as a frame (nothing is stored in the headset).
+                let shown = if blank {
+                    LightState {
+                        power: false,
+                        ..s.clone()
                     }
+                } else {
+                    s.clone()
+                };
+                let mut sent = device.as_mut().map(|d| d.apply(&shown));
+                if wake && !matches!(sent, Some(Ok(()))) {
+                    // Old handle dead or none: retry quietly while the
+                    // headset comes back on USB.
+                    device = reopen(&open, &report);
+                    restore(&mut device, correction);
+                    sent = device.as_mut().map(|d| d.apply(&shown));
+                }
+                if let Some(Err(e)) = sent {
+                    report(Status::Failed(e.to_string()));
+                    device = None;
                 }
                 state = Some(s);
                 next = Instant::now();
@@ -163,6 +223,41 @@ fn run(
             next = now;
         } else {
             wait_until(next);
+        }
+    }
+}
+
+/// Correction curve for the setting.
+fn curve(on: bool) -> ColorCorrection {
+    if on {
+        ColorCorrection::THETA
+    } else {
+        ColorCorrection::NONE
+    }
+}
+
+/// Gives a newly opened headset the colour correction asked for.
+fn restore(device: &mut Option<Device>, correction: Option<bool>) {
+    if let (Some(d), Some(on)) = (device.as_mut(), correction) {
+        d.lighting.set_correction(curve(on));
+    }
+}
+
+/// Opens the headset again after a wake, trying every [`WAKE_STEP`] for up
+/// to [`WAKE_RETRY`]; only the outcome is reported.
+fn reopen(open: &impl Fn() -> Result<ThetaLighting>, report: &impl Fn(Status)) -> Option<Device> {
+    let until = Instant::now() + WAKE_RETRY;
+    loop {
+        match open() {
+            Ok(l) => {
+                report(Status::Connected);
+                return Some(Device::new(l));
+            }
+            Err(e) if Instant::now() >= until => {
+                report(Status::Unavailable(e.to_string()));
+                return None;
+            }
+            Err(_) => thread::sleep(WAKE_STEP),
         }
     }
 }
@@ -223,12 +318,12 @@ impl Device {
                 self.lighting.set_color(c, true)?;
                 report(Status::Saved);
             }
-            Command::Correction(on) => self.lighting.set_correction(if on {
-                ColorCorrection::THETA
-            } else {
-                ColorCorrection::NONE
-            }),
-            Command::Apply(_) | Command::Blank(_) | Command::Refresh => {
+            Command::Apply(_)
+            | Command::Blank(_)
+            | Command::Refresh
+            | Command::Wake
+            | Command::Resend
+            | Command::Correction(_) => {
                 unreachable!("handled by the loop")
             }
         }
@@ -339,6 +434,54 @@ mod tests {
         tx.send(Command::Blank(false)).unwrap();
         thread::sleep(Duration::from_millis(200));
         assert!(*writes.0.lock().unwrap() > dark + 3, "animation resumes");
+    }
+
+    #[test]
+    fn wake_reopens_a_headset_that_came_back() {
+        // The first handle dies with the sleep; opening works again only
+        // after a few tries (the headset coming back on USB).
+        let opens = Arc::new(Mutex::new(0));
+        let writes = Counter::default();
+        let (o, w) = (opens.clone(), writes.clone());
+        let (stx, srx) = mpsc::channel();
+        let tx = spawn(
+            move || {
+                let mut n = o.lock().unwrap();
+                *n += 1;
+                match *n {
+                    1 => Ok(ThetaLighting::new(Box::new(Dead))),
+                    2 | 3 => Err(Error::Transport("not there yet".into())),
+                    _ => Ok(ThetaLighting::new(Box::new(w.clone()))),
+                }
+            },
+            move |s| stx.send(format!("{s:?}")).unwrap(),
+            Instant::now(),
+        );
+        wait_for(&srx, "Connected");
+        tx.send(Command::Wake).unwrap();
+        tx.send(Command::Apply(LightState::default())).unwrap();
+        // Quiet retries, then one report and the state shown.
+        wait_for(&srx, "Connected");
+        assert_eq!(*opens.lock().unwrap(), 4);
+        thread::sleep(Duration::from_millis(100));
+        let shown = *writes.0.lock().unwrap();
+        assert!(shown > 0, "state shown after the reopen");
+        // Sent again a little later, with no further status.
+        thread::sleep(WAKE_RESEND[0] + Duration::from_millis(300));
+        assert!(*writes.0.lock().unwrap() > shown);
+        assert!(srx.try_recv().is_err());
+    }
+
+    /// A headset handle that stopped working.
+    struct Dead;
+
+    impl Transport for Dead {
+        fn control_out(&mut self, _req: ControlRequest, _data: &[u8]) -> Result<()> {
+            Err(Error::Transport("device gone".into()))
+        }
+        fn control_in(&mut self, _req: ControlRequest, _buf: &mut [u8]) -> Result<usize> {
+            Err(Error::Transport("device gone".into()))
+        }
     }
 
     #[test]

@@ -190,7 +190,7 @@ impl DeviceSettings {
 const LEGACY_DEVICE: &str = "rog-theta-71";
 
 /// `light=` value: mode index, colour 1, colour 2, speed, brightness, on.
-fn light_text(l: &LightState) -> String {
+pub(crate) fn light_text(l: &LightState) -> String {
     format!(
         "{},{},{},{},{},{}",
         l.mode.index(),
@@ -202,7 +202,7 @@ fn light_text(l: &LightState) -> String {
     )
 }
 
-fn parse_light(text: &str) -> Option<LightState> {
+pub(crate) fn parse_light(text: &str) -> Option<LightState> {
     let p: Vec<&str> = text.split(',').map(str::trim).collect();
     let [mode, c1, c2, speed, bright, on] = p.as_slice() else {
         return None;
@@ -389,6 +389,19 @@ mod tests {
         assert_eq!(Settings::parse(&s.to_text()), s);
         assert_eq!(Settings::parse("dev.x.nope=1"), Settings::default());
         assert_eq!(Settings::parse(""), Settings::default());
+    }
+
+    #[test]
+    fn lighting_text_round_trips() {
+        // Profiles compare lighting as text: the same state, the same text.
+        for t in ["0,FF0000,0000FF,0.5,1,1", "3,00FF80,102030,0.25,0.7,0"] {
+            let l = parse_light(t).unwrap();
+            assert_eq!(parse_light(&light_text(&l)), Some(l.clone()));
+            assert_eq!(
+                light_text(&parse_light(&light_text(&l)).unwrap()),
+                light_text(&l)
+            );
+        }
     }
 
     #[test]
