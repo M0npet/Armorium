@@ -194,8 +194,8 @@ msgstr "Підключення"
 msgid "{} LEDs in 2 zones, the left and right ear cups"
 msgstr "{} світлодіоди у 2 зонах — ліва і права чашки"
 
-msgid "On the PC, through Equalizer APO (the headset has none of its own)"
-msgstr "На ПК, через Equalizer APO (власного в навушниках немає)"
+msgid "On the PC, Armorium's own engine (the headset has none of its own)"
+msgstr "На ПК, власний рушій Armorium (у навушниках свого немає)"
 
 msgid "Language"
 msgstr "Мова"

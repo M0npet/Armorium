@@ -123,8 +123,17 @@ pub struct Settings {
     /// Equaliser of each device, by device id (one line per device:
     /// `eq.<id>=...`).
     pub eq: BTreeMap<String, EqState>,
+    /// Settings of each device, by device id (lines `dev.<id>.<key>=...`).
+    pub devices: BTreeMap<String, DeviceSettings>,
+}
+
+/// What each device keeps for itself (its Device tab).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeviceSettings {
     /// The last lighting, shown again at the next start.
     pub light: Option<LightState>,
+    /// Colour correction for the device's LEDs.
+    pub correction: bool,
     /// Turn the lighting off while the screen is off.
     pub off_screen: bool,
     /// Turn the lighting off while the PC is locked.
@@ -132,6 +141,50 @@ pub struct Settings {
     /// Turn the lighting off while the PC sleeps.
     pub off_sleep: bool,
 }
+
+impl Default for DeviceSettings {
+    fn default() -> Self {
+        Self {
+            light: None,
+            correction: true,
+            off_screen: true,
+            off_lock: false,
+            off_sleep: true,
+        }
+    }
+}
+
+impl DeviceSettings {
+    /// Sets one `key=value` of a device; `false` when the key is unknown.
+    fn set(&mut self, key: &str, value: &str) -> bool {
+        match key {
+            "light" => self.light = parse_light(value),
+            "correction" => self.correction = value == "1",
+            "off.screen" => self.off_screen = value == "1",
+            "off.lock" => self.off_lock = value == "1",
+            "off.sleep" => self.off_sleep = value == "1",
+            _ => return false,
+        }
+        true
+    }
+
+    fn to_text(&self, id: &str) -> String {
+        let mut text = format!(
+            "dev.{id}.correction={}\ndev.{id}.off.screen={}\ndev.{id}.off.lock={}\ndev.{id}.off.sleep={}\n",
+            u8::from(self.correction),
+            u8::from(self.off_screen),
+            u8::from(self.off_lock),
+            u8::from(self.off_sleep)
+        );
+        if let Some(l) = &self.light {
+            text += &format!("dev.{id}.light={}\n", light_text(l));
+        }
+        text
+    }
+}
+
+/// The device that older files (one global lighting) belonged to.
+const LEGACY_DEVICE: &str = "rog-theta-71";
 
 /// `light=` value: mode index, colour 1, colour 2, speed, brightness, on.
 fn light_text(l: &LightState) -> String {
@@ -173,10 +226,7 @@ impl Default for Settings {
             backdrop: Backdrop::platform_default(),
             language: Language::System,
             eq: BTreeMap::new(),
-            light: None,
-            off_screen: true,
-            off_lock: false,
-            off_sleep: true,
+            devices: BTreeMap::new(),
         }
     }
 }
@@ -197,10 +247,10 @@ impl Settings {
                         s.backdrop = b;
                     }
                 }
-                "light" => s.light = parse_light(value),
-                "off.screen" => s.off_screen = value == "1",
-                "off.lock" => s.off_lock = value == "1",
-                "off.sleep" => s.off_sleep = value == "1",
+                // Files from before per-device settings.
+                "light" | "off.screen" | "off.lock" | "off.sleep" => {
+                    s.device_mut(LEGACY_DEVICE).set(key, value);
+                }
                 "language" => {
                     if let Some(l) = Language::from_name(value) {
                         s.language = l;
@@ -209,6 +259,13 @@ impl Settings {
                 _ => {
                     if let (Some(id), Some(eq)) = (key.strip_prefix("eq."), EqState::parse(value)) {
                         s.eq.insert(id.to_string(), eq);
+                    } else if let Some((id, k)) =
+                        key.strip_prefix("dev.").and_then(|r| r.split_once('.'))
+                    {
+                        let mut d = s.device(id);
+                        if d.set(k, value) {
+                            s.devices.insert(id.to_string(), d);
+                        }
                     }
                 }
             }
@@ -223,19 +280,23 @@ impl Settings {
             self.backdrop.name(),
             self.language.name()
         );
-        text += &format!(
-            "off.screen={}\noff.lock={}\noff.sleep={}\n",
-            u8::from(self.off_screen),
-            u8::from(self.off_lock),
-            u8::from(self.off_sleep)
-        );
-        if let Some(l) = &self.light {
-            text += &format!("light={}\n", light_text(l));
+        for (id, d) in &self.devices {
+            text += &d.to_text(id);
         }
         for (id, eq) in &self.eq {
             text += &format!("eq.{id}={}\n", eq.to_text());
         }
         text
+    }
+
+    /// The settings of a device (the defaults if it has none yet).
+    pub fn device(&self, id: &str) -> DeviceSettings {
+        self.devices.get(id).cloned().unwrap_or_default()
+    }
+
+    /// The settings of a device, to change them.
+    pub fn device_mut(&mut self, id: &str) -> &mut DeviceSettings {
+        self.devices.entry(id.to_string()).or_default()
     }
 
     /// Where the settings live, if the platform says.
@@ -300,9 +361,11 @@ mod tests {
         let mut eq = EqState::default();
         eq.apply_preset(2);
         s.eq.insert("rog-theta-71".into(), eq);
-        s.off_lock = true;
-        s.off_screen = false;
-        s.light = Some(LightState {
+        let d = s.device_mut("rog-theta-71");
+        d.off_lock = true;
+        d.off_screen = false;
+        d.correction = false;
+        d.light = Some(LightState {
             mode: Mode::from_index(12),
             primary: armorium_core::Rgb::new(1, 2, 3),
             speed: 0.25,
@@ -316,6 +379,18 @@ mod tests {
             Backdrop::Acrylic
         );
         assert_eq!(Settings::parse("backdrop=glass"), Settings::default());
+        s.device_mut("other").off_sleep = false;
+        assert_eq!(Settings::parse(&s.to_text()), s);
+        assert_eq!(Settings::parse("dev.x.nope=1"), Settings::default());
         assert_eq!(Settings::parse(""), Settings::default());
+    }
+
+    #[test]
+    fn old_global_lighting_goes_to_the_theta() {
+        let s = Settings::parse("off.lock=1\noff.screen=0\nlight=0,FF0000,0000FF,0.5,1,1\n");
+        let d = s.device("rog-theta-71");
+        assert!(d.off_lock && !d.off_screen && d.off_sleep && d.correction);
+        assert!(d.light.is_some());
+        assert_eq!(s.device("other"), DeviceSettings::default());
     }
 }

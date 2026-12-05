@@ -89,6 +89,9 @@ struct Device {
     tabs: &'static [i32],
 }
 
+/// The device the Lighting tab drives (the only one with lighting so far).
+const LIGHT_DEVICE: &str = "rog-theta-71";
+
 const DEVICES: [Device; 1] = [Device {
     id: "rog-theta-71",
     name: "ROG Theta 7.1",
@@ -156,7 +159,12 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     show_eq(&ui, &app);
 
     // The lighting from last time; the headset shows it as soon as it opens.
-    let saved = app.settings.borrow().light.clone().unwrap_or_default();
+    let saved = app
+        .settings
+        .borrow()
+        .device(LIGHT_DEVICE)
+        .light
+        .unwrap_or_default();
     let state = Rc::new(RefCell::new(saved));
     show_state(&ui, &state.borrow());
 
@@ -169,6 +177,9 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         },
         epoch,
     );
+    let _ = tx.send(Command::Correction(
+        app.settings.borrow().device(LIGHT_DEVICE).correction,
+    ));
     let _ = tx.send(Command::Apply(state.borrow().clone()));
 
     ui.on_device_picked({
@@ -183,6 +194,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
                 ui.set_tab(dev.tabs[0]);
             }
             show_eq(&ui, &app);
+            show_device_settings(&ui, &app);
         }
     });
 
@@ -194,7 +206,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             let s = read_state(&ui);
             sync_color_widgets(&ui, &s);
             let _ = tx.send(Command::Apply(s.clone()));
-            app.settings.borrow_mut().light = Some(s.clone());
+            app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
             *state.borrow_mut() = s;
             // Slider drags change the state many times a second: save once
             // they settle.
@@ -259,9 +271,15 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         }
     });
     ui.on_correction_changed({
-        let tx = tx.clone();
+        let (weak, app, tx) = (ui.as_weak(), app.clone(), tx.clone());
         move |on| {
-            let _ = tx.send(Command::Correction(on));
+            let Some(ui) = weak.upgrade() else { return };
+            let id = DEVICES[ui.get_device() as usize].id;
+            app.settings.borrow_mut().device_mut(id).correction = on;
+            save_settings(&ui, &app);
+            if id == LIGHT_DEVICE {
+                let _ = tx.send(Command::Correction(on));
+            }
         }
     });
 
@@ -427,21 +445,16 @@ fn equalizer(ui: &AppWindow, app: &Rc<App>) {
     ui.on_eq_preamp_changed(move |db| edit(&|e| e.set_preamp(db)));
 }
 
-/// Turns the lighting off while nobody can see it (Settings > Lighting):
+/// Turns the lighting off while nobody can see it (the device's Device tab):
 /// screen off, PC locked or asleep. The state itself doesn't change, and
 /// nothing is stored in the headset for it.
 fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
-    {
-        let s = app.settings.borrow();
-        ui.set_off_screen(s.off_screen);
-        ui.set_off_lock(s.off_lock);
-        ui.set_off_sleep(s.off_sleep);
-    }
+    show_device_settings(ui, app);
     // Tell the device thread when the answer to "dark?" changes.
     let decide = {
         let (app, tx) = (app.clone(), tx.clone());
         Rc::new(move || {
-            let s = app.settings.borrow();
+            let s = app.settings.borrow().device(LIGHT_DEVICE);
             let mut a = app.away.borrow_mut();
             let dark = (s.off_screen && a.screen_off)
                 || (s.off_lock && a.locked)
@@ -457,7 +470,9 @@ fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             {
-                let mut s = app.settings.borrow_mut();
+                let id = DEVICES[ui.get_device() as usize].id;
+                let mut all = app.settings.borrow_mut();
+                let s = all.device_mut(id);
                 s.off_screen = ui.get_off_screen();
                 s.off_lock = ui.get_off_lock();
                 s.off_sleep = ui.get_off_sleep();
@@ -501,6 +516,18 @@ fn away(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             }
         }));
     });
+}
+
+/// Shows the selected device's own settings (its Device tab).
+fn show_device_settings(ui: &AppWindow, app: &App) {
+    let s = app
+        .settings
+        .borrow()
+        .device(DEVICES[ui.get_device() as usize].id);
+    ui.set_correction(s.correction);
+    ui.set_off_screen(s.off_screen);
+    ui.set_off_lock(s.off_lock);
+    ui.set_off_sleep(s.off_sleep);
 }
 
 /// Handles a [`power::Event`] on the UI thread.

@@ -194,8 +194,8 @@ msgstr "Verbindung"
 msgid "{} LEDs in 2 zones, the left and right ear cups"
 msgstr "{} LEDs in 2 Zonen, linke und rechte Ohrmuschel"
 
-msgid "On the PC, through Equalizer APO (the headset has none of its own)"
-msgstr "Auf dem PC über Equalizer APO (das Headset hat keinen eigenen)"
+msgid "On the PC, Armorium's own engine (the headset has none of its own)"
+msgstr "Auf dem PC, Armoriums eigene Engine (das Headset hat keinen eigenen)"
 
 msgid "Language"
 msgstr "Sprache"

@@ -1418,10 +1418,10 @@ export component AppWindow inherits Window {
                         alignment: start;
 
                         preview := Rectangle {
-                            height: 290px;
+                            height: 400px;
                             HeadsetArt {
-                                width: 262px;
-                                height: 262px;
+                                width: min(parent.width, 370px);
+                                height: self.width;
                                 x: (parent.width - self.width) / 2;
                                 y: 0;
                                 glow-l: root.zone-l;
@@ -1827,6 +1827,7 @@ export component AppWindow inherits Window {
                 vertical-stretch: 1;
                 padding: 32px;
                 padding-top: 18px;
+                spacing: 18px;
                 Plate {
                     heading: @tr("About this device");
                     accent: root.accent;
@@ -1835,7 +1836,7 @@ export component AppWindow inherits Window {
                         { k: @tr("USB ID"), v: root.usb-id },
                         { k: @tr("Connection"), v: root.backend-label() },
                         { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
-                        { k: @tr("Equalizer"), v: @tr("On the PC, through Equalizer APO (the headset has none of its own)") },
+                        { k: @tr("Equalizer"), v: @tr("On the PC, Armorium's own engine (the headset has none of its own)") },
                     ]: HorizontalLayout {
                         spacing: 16px;
                         Text {
@@ -1849,6 +1850,53 @@ export component AppWindow inherits Window {
                             color: Palette.text;
                             wrap: word-wrap;
                             horizontal-stretch: 1;
+                        }
+                    }
+                }
+
+                Plate {
+                    heading: @tr("Lighting");
+                    accent: root.accent;
+                    SettingRow {
+                        title: @tr("Colour correction");
+                        note: @tr("Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does.");
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                on <=> root.correction;
+                                accent: root.accent;
+                                toggled(on) => {
+                                    root.correction-changed(on);
+                                }
+                            }
+                        }
+                    }
+
+                    Rule { }
+
+                    for o[i] in [
+                        { t: @tr("Off while the screen is off"), n: @tr("Comes back when the screen turns on.") },
+                        { t: @tr("Off while the PC is locked"), n: @tr("Win+L; comes back after you sign in.") },
+                        { t: @tr("Off while the PC sleeps"), n: @tr("After waking up Armorium sends the lighting again, in case the headset reset.") },
+                    ]: SettingRow {
+                        title: o.t;
+                        note: o.n;
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                on: i == 0 ? root.off-screen : i == 1 ? root.off-lock : root.off-sleep;
+                                accent: root.accent;
+                                toggled(on) => {
+                                    if i == 0 {
+                                        root.off-screen = on;
+                                    } else if i == 1 {
+                                        root.off-lock = on;
+                                    } else {
+                                        root.off-sleep = on;
+                                    }
+                                    root.away-changed();
+                                }
+                            }
                         }
                     }
                 }
@@ -1890,53 +1938,6 @@ export component AppWindow inherits Window {
                                 clicked => {
                                     root.language = i;
                                     root.language-changed(i);
-                                }
-                            }
-                        }
-                    }
-
-                    Plate {
-                        heading: @tr("Lighting");
-                        accent: root.accent;
-                        SettingRow {
-                            title: @tr("Colour correction");
-                            note: @tr("Matches the Theta's LEDs to the colours you pick (tuned by eye on a real headset). Off sends colours unchanged, like ASUS does.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.correction;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.correction-changed(on);
-                                    }
-                                }
-                            }
-                        }
-
-                        Rule { }
-
-                        for o[i] in [
-                            { t: @tr("Off while the screen is off"), n: @tr("Comes back when the screen turns on.") },
-                            { t: @tr("Off while the PC is locked"), n: @tr("Win+L; comes back after you sign in.") },
-                            { t: @tr("Off while the PC sleeps"), n: @tr("After waking up Armorium sends the lighting again, in case the headset reset.") },
-                        ]: SettingRow {
-                            title: o.t;
-                            note: o.n;
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on: i == 0 ? root.off-screen : i == 1 ? root.off-lock : root.off-sleep;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        if i == 0 {
-                                            root.off-screen = on;
-                                        } else if i == 1 {
-                                            root.off-lock = on;
-                                        } else {
-                                            root.off-sleep = on;
-                                        }
-                                        root.away-changed();
-                                    }
                                 }
                             }
                         }
