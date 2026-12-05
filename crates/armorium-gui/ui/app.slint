@@ -1418,13 +1418,22 @@ export component AppWindow inherits Window {
                         alignment: start;
 
                         preview := Rectangle {
-                            height: 580px;
+                            height: art.height + 44px;
                             // Your own picture keeps its own proportions (crop
                             // its empty margins to make the headset bigger);
                             // the drawn headset is square.
                             property <float> aspect: HeadsetPicture.status == 1 && HeadsetPicture.photo.height > 0
                                 ? HeadsetPicture.photo.width / HeadsetPicture.photo.height : 1;
-                            HeadsetArt {
+                            // A soft light behind the headset, so dark cups stand
+                            // out from the dark window.
+                            Rectangle {
+                                width: art.width * 1.15;
+                                height: art.height * 1.15;
+                                x: art.x - art.width * 0.075;
+                                y: art.y - art.height * 0.075;
+                                background: @radial-gradient(circle, #ffffff2e 0%, #ffffff14 40%, #ffffff00 70%);
+                            }
+                            art := HeadsetArt {
                                 height: min(540px, parent.width / parent.aspect);
                                 width: self.height * parent.aspect;
                                 x: (parent.width - self.width) / 2;
