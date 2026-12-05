@@ -87,4 +87,7 @@ Realtek's own software gets around this with **RtsUapx**, a filter driver
 that accepts URBs from user space. It is signed by Microsoft (loads with
 Secure Boot, no test-signing) and stays installed as the `RtsUapx` service
 once Armoury Crate has been on the machine. `armorium-rtsuapx` uses it as a
-`Transport`; Armorium does not ship or install the driver.
+`Transport`. Armorium does not ship the driver; `armorium-setup` can
+install it as a service from the copy inside Armoury Crate's
+`R2Clib64*.dll` (or a file the user picks), after checking its signature.
+(ROG Armoury II's older `RtsUpx` is a different driver and is not used.)

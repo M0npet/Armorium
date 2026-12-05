@@ -1357,6 +1357,24 @@ export component AppWindow inherits Window {
     // window there, start at sign-in (Windows: a Task Scheduler task;
     // Linux: an autostart entry), hotkeys.
     in property <int> platform; // 0 Windows, 1 Linux, 2 other
+    // Device > Driver and firmware.
+    in property <int> drv-state; // 0 not on this system, 1 missing, 2 stopped, 3 running, 4 working
+    in property <string> drv-version; // "" if not a known build
+    in property <bool> drv-ours; // installed by Armorium (may be removed)
+    in property <bool> drv-found; // found in Armoury Crate on this PC
+    in property <string> fw-version; // "" without the headset
+    in property <int> fw-state; // 0 idle, 1 asking, 2 writing
+    in property <string> fw-new; // version of the package waiting for a yes
+    in property <int> fw-step; // 0 starting, 1 backup, 2 write, 3 reconnect, 4 verify
+    callback setup-refresh();
+    callback drv-install();
+    callback drv-start();
+    callback drv-install-file();
+    callback drv-remove();
+    callback drv-armoury-page();
+    callback fw-update();
+    callback fw-confirm();
+    callback fw-cancel();
     in property <bool> can-tray;
     in property <bool> can-autostart;
     in property <bool> can-hotkeys;
@@ -1514,6 +1532,30 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 25 {
             return @tr("Hotkeys aren't available on this desktop: {}", root.toast-arg);
+        }
+        if root.toast-kind == 26 {
+            return @tr("The RtsUapx driver is running (version {}).", root.toast-arg);
+        }
+        if root.toast-kind == 27 {
+            return @tr("The driver wasn't changed: {}", root.toast-arg);
+        }
+        if root.toast-kind == 28 {
+            return @tr("The RtsUapx driver was removed.");
+        }
+        if root.toast-kind == 29 {
+            return @tr("RtsUapx wasn't found in ASUS Armoury Crate on this PC.");
+        }
+        if root.toast-kind == 30 {
+            return @tr("RtsUapx isn't in {}.", root.toast-arg);
+        }
+        if root.toast-kind == 31 {
+            return @tr("The headset now has firmware {}. The old firmware was backed up.", root.toast-arg);
+        }
+        if root.toast-kind == 32 {
+            return @tr("The firmware wasn't updated: {}", root.toast-arg);
+        }
+        if root.toast-kind == 33 {
+            return @tr("Not an ASUS firmware package Armorium can use: {}", root.toast-arg);
         }
         return "";
     }
@@ -2917,6 +2959,158 @@ export component AppWindow inherits Window {
                                     root.profile-save();
                                 }
                             }
+                        }
+                    }
+
+                    Plate {
+                        heading: @tr("Driver and firmware");
+                        accent: root.accent;
+                        if root.drv-state != 0: HorizontalLayout {
+                            spacing: 16px;
+                            Text {
+                                width: 150px;
+                                text: @tr("RtsUapx driver");
+                                color: Palette.dim;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                text: root.drv-state == 3 ? (root.drv-version == "" ? @tr("Running, a build Armorium doesn't know yet") : @tr("Running, version {}", root.drv-version)) : root.drv-state == 2 ? @tr("Installed, but not running") : root.drv-state == 4 ? @tr("Working on it...") : @tr("Not installed");
+                                color: root.drv-state == 3 ? Palette.ok : root.drv-state == 4 ? Palette.dim : Palette.warn;
+                            }
+                        }
+
+                        if root.drv-state == 1: Note {
+                            text: root.drv-found ? @tr("Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing.") : @tr("The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it.");
+                        }
+
+                        if root.drv-state == 3 && !root.drv-ours: Note {
+                            text: @tr("Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it.");
+                        }
+
+                        if root.drv-state == 1 || root.drv-state == 2 || (root.drv-state == 3 && root.drv-ours): HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            if root.drv-state == 1 && root.drv-found: ActionButton {
+                                width: 240px;
+                                label: @tr("Install from Armoury Crate");
+                                clicked => {
+                                    root.drv-install();
+                                }
+                            }
+                            if root.drv-state == 1 && !root.drv-found: ActionButton {
+                                width: 240px;
+                                label: @tr("Get Armoury Crate from ASUS");
+                                clicked => {
+                                    root.drv-armoury-page();
+                                }
+                            }
+                            if root.drv-state == 1: Chip {
+                                width: 170px;
+                                label: @tr("Choose a file...");
+                                clicked => {
+                                    root.drv-install-file();
+                                }
+                            }
+                            if root.drv-state == 2: ActionButton {
+                                width: 240px;
+                                label: @tr("Start the driver");
+                                clicked => {
+                                    root.drv-start();
+                                }
+                            }
+                            if root.drv-state == 3 && root.drv-ours: Chip {
+                                width: 190px;
+                                label: @tr("Remove the driver");
+                                clicked => {
+                                    root.drv-remove();
+                                }
+                            }
+                            if root.drv-state != 3: Chip {
+                                width: 150px;
+                                label: @tr("Check again");
+                                clicked => {
+                                    root.setup-refresh();
+                                }
+                            }
+                        }
+
+                        if root.drv-state == 1 || root.drv-state == 2: Note {
+                            text: @tr("Needs Administrator.");
+                        }
+
+                        if root.drv-state != 0: Rule { }
+
+                        HorizontalLayout {
+                            spacing: 16px;
+                            Text {
+                                width: 150px;
+                                text: @tr("Firmware");
+                                color: Palette.dim;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                text: root.fw-version == "" ? @tr("The headset isn't plugged in") : root.fw-version;
+                                color: root.fw-version == "" ? Palette.dim : Palette.text;
+                                font-family: root.fw-version == "" ? "Onest" : "Tektur";
+                            }
+                        }
+
+                        if root.platform == 0 && root.fw-state == 0 && root.fw-version != "": HorizontalLayout {
+                            alignment: start;
+                            Chip {
+                                width: 260px;
+                                label: @tr("Update from an ASUS file...");
+                                clicked => {
+                                    root.fw-update();
+                                }
+                            }
+                        }
+
+                        if root.platform == 0 && root.fw-state == 0: Note {
+                            text: @tr("Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing.");
+                        }
+
+                        if root.fw-state == 1: VerticalLayout {
+                            spacing: 10px;
+                            Text {
+                                text: @tr("Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first.", root.fw-new);
+                                color: Palette.warn;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 10px;
+                                ActionButton {
+                                    width: 240px;
+                                    label: @tr("Write firmware {}", root.fw-new);
+                                    clicked => {
+                                        root.fw-confirm();
+                                    }
+                                }
+
+                                Chip {
+                                    width: 120px;
+                                    label: @tr("Cancel");
+                                    clicked => {
+                                        root.fw-cancel();
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.fw-state == 2: Text {
+                            text: [@tr("Getting ready..."), @tr("Backing up the current firmware..."), @tr("Writing... Don't unplug the headset."), @tr("Waiting for the headset to come back..."), @tr("Checking what was written...")][root.fw-step];
+                            color: Palette.warn;
+                            wrap: word-wrap;
+                        }
+
+                        if root.platform == 1: Note {
+                            text: @tr("Updating the firmware uses ASUS's tool and needs Windows.");
                         }
                     }
 

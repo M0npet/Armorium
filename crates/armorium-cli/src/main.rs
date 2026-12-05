@@ -3,6 +3,7 @@
 mod eq;
 mod mic;
 mod profile;
+mod setup;
 mod sound;
 
 use armorium_core::{
@@ -58,7 +59,8 @@ yellow); --raw sends them unchanged, as ASUS does.
 
 --dry-run prints the USB requests instead of sending them (no device and
 no Administrator rights needed). Without it, Windows needs an elevated
-prompt and the RtsUapx service (installed by ASUS Armoury Crate).";
+prompt and the RtsUapx service: `armorium setup install` takes it from ASUS
+Armoury Crate on this PC (see `setup` below).";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -85,9 +87,11 @@ fn main() -> ExitCode {
                 None => return usage_error(),
             }
         }
-        ["eq" | "mic" | "sound" | "profile", rest @ ..] => {
+        ["eq" | "mic" | "sound" | "profile" | "setup" | "firmware", rest @ ..] => {
             let r = match args[0] {
                 "eq" => eq::run(rest),
+                "setup" => setup::run_setup(rest),
+                "firmware" => setup::run_firmware(rest),
                 "mic" => mic::run(rest),
                 "profile" => profile::run(rest),
                 _ => sound::run(rest),
@@ -103,11 +107,12 @@ fn main() -> ExitCode {
         }
         [] | ["help" | "-h" | "--help"] => {
             println!(
-                "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}\n\nprofiles:\n  {}",
+                "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}\n\nprofiles:\n  {}\n\ndriver:\n  {}",
                 eq::USAGE,
                 sound::USAGE,
                 mic::USAGE,
-                profile::USAGE
+                profile::USAGE,
+                setup::USAGE
             );
             Ok(())
         }

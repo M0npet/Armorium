@@ -37,6 +37,9 @@ pub enum Command {
     /// Send the state again as it is (the thread's own follow-up after a
     /// wake; nothing is stored in the headset).
     Resend,
+    /// `true`: close the headset and leave it alone (a firmware update is
+    /// using it); `false`: open it again and show the state.
+    Hold(bool),
 }
 
 /// How long to keep trying to reopen the headset after a wake.
@@ -98,6 +101,8 @@ fn run(
     let mut device = connect();
     let mut state: Option<LightState> = None;
     let mut blank = false;
+    // A firmware update owns the headset.
+    let mut held = false;
     // Times to send the state again (after a wake).
     let mut resend: Vec<Instant> = Vec::new();
     let dt = Duration::from_secs_f64(1.0 / f64::from(FPS));
@@ -139,6 +144,17 @@ fn run(
                         blank = b;
                         apply = apply.or_else(|| state.clone());
                     }
+                    Command::Hold(on) => {
+                        held = on;
+                        resend.clear();
+                        device = None;
+                        if !on {
+                            device = connect();
+                            restore(&mut device, correction);
+                            apply = apply.or_else(|| state.clone());
+                        }
+                    }
+                    Command::Refresh if held => {}
                     Command::Refresh => {
                         match device.as_mut() {
                             Some(d) => d.hardware = None,
@@ -150,6 +166,7 @@ fn run(
                         apply = apply.or_else(|| state.clone());
                     }
                     Command::Resend => apply = apply.or_else(|| state.clone()),
+                    Command::Wake if held => {}
                     Command::Wake => {
                         wake = true;
                         apply = apply.or_else(|| state.clone());
@@ -327,7 +344,8 @@ impl Device {
             | Command::Refresh
             | Command::Wake
             | Command::Resend
-            | Command::Correction(_) => {
+            | Command::Correction(_)
+            | Command::Hold(_) => {
                 unreachable!("handled by the loop")
             }
         }

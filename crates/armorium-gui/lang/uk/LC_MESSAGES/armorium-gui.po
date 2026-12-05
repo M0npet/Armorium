@@ -547,3 +547,114 @@ msgstr "Реакція"
 
 msgid "Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2."
 msgstr "Іде за тим, що грає на ПК: ліва чашка — лівий канал, права — правий. Тихо — колір 1, гучно — колір 2."
+
+msgid "The RtsUapx driver is running (version {})."
+msgstr "Драйвер RtsUapx працює (версія {})."
+
+msgid "The driver wasn't changed: {}"
+msgstr "Драйвер не змінено: {}"
+
+msgid "The RtsUapx driver was removed."
+msgstr "Драйвер RtsUapx видалено."
+
+msgid "RtsUapx wasn't found in ASUS Armoury Crate on this PC."
+msgstr "RtsUapx не знайдено в ASUS Armoury Crate на цьому ПК."
+
+msgid "RtsUapx isn't in {}."
+msgstr "У {} немає RtsUapx."
+
+msgid "The headset now has firmware {}. The old firmware was backed up."
+msgstr "Тепер у гарнітурі прошивка {}. Стару прошивку збережено."
+
+msgid "The firmware wasn't updated: {}"
+msgstr "Прошивку не оновлено: {}"
+
+msgid "Not an ASUS firmware package Armorium can use: {}"
+msgstr "Це не пакет прошивки ASUS, який Armorium може використати: {}"
+
+msgid "Driver and firmware"
+msgstr "Драйвер і прошивка"
+
+msgid "RtsUapx driver"
+msgstr "Драйвер RtsUapx"
+
+msgid "Running, a build Armorium doesn't know yet"
+msgstr "Працює, збірка, якої Armorium ще не знає"
+
+msgid "Running, version {}"
+msgstr "Працює, версія {}"
+
+msgid "Installed, but not running"
+msgstr "Встановлено, але не працює"
+
+msgid "Not installed"
+msgstr "Не встановлено"
+
+msgid "Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing."
+msgstr "Знайдено в ASUS Armoury Crate на цьому ПК. Armorium встановить його звідти: сам він не містить файлів ASUS чи Realtek і нічого не завантажує."
+
+msgid "The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it."
+msgstr "Для підсвітки потрібен драйвер Realtek RtsUapx, який постачається з ASUS Armoury Crate (AURA Headset Component). Встановіть Armoury Crate, потім встановіть драйвер тут; після цього Armoury Crate можна видалити. Або виберіть R2Clib64.dll, скопійований з ПК, де він є."
+
+msgid "Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it."
+msgstr "Встановлено ASUS Armoury Crate. Перед видаленням Armoury Crate збережіть копію R2Clib64.dll з C:\\Program Files\\ASUS\\AacHeadSet: драйвер зникне разом із ним."
+
+msgid "Install from Armoury Crate"
+msgstr "Встановити з Armoury Crate"
+
+msgid "Get Armoury Crate from ASUS"
+msgstr "Завантажити Armoury Crate з ASUS"
+
+msgid "Choose a file..."
+msgstr "Вибрати файл..."
+
+msgid "Start the driver"
+msgstr "Запустити драйвер"
+
+msgid "Remove the driver"
+msgstr "Видалити драйвер"
+
+msgid "Check again"
+msgstr "Перевірити ще раз"
+
+msgid "Needs Administrator."
+msgstr "Потрібні права адміністратора."
+
+msgid "Firmware"
+msgstr "Прошивка"
+
+msgid "The headset isn't plugged in"
+msgstr "Гарнітуру не підключено"
+
+msgid "Update from an ASUS file..."
+msgstr "Оновити з файлу ASUS..."
+
+msgid "Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing."
+msgstr "Приймається лише офіційний пакет ASUS (наприклад, Theta_v0034.zip), його перевіряють за відбитком. Armorium нічого не завантажує."
+
+msgid "Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first."
+msgstr "Записати прошивку {} у гарнітуру? Підключіть її напряму до ПК і не від'єднуйте, доки все не завершиться. Спершу буде збережено поточну прошивку."
+
+msgid "Write firmware {}"
+msgstr "Записати прошивку {}"
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Getting ready..."
+msgstr "Підготовка..."
+
+msgid "Backing up the current firmware..."
+msgstr "Збереження поточної прошивки..."
+
+msgid "Writing... Don't unplug the headset."
+msgstr "Запис... Не від'єднуйте гарнітуру."
+
+msgid "Waiting for the headset to come back..."
+msgstr "Очікування, поки гарнітура повернеться..."
+
+msgid "Checking what was written..."
+msgstr "Перевірка записаного..."
+
+msgid "Updating the firmware uses ASUS's tool and needs Windows."
+msgstr "Оновлення прошивки використовує інструмент ASUS і потребує Windows."

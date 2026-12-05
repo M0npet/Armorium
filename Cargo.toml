@@ -10,6 +10,8 @@
 #   armorium-devices  – one module per supported device + the driver registry.
 #   armorium-rtsuapx  – Windows back end (USB control requests through
 #                      Realtek's RtsUapx driver).
+#   armorium-setup    – driver and firmware setup (RtsUapx from the PC's
+#                      own ASUS files, official ASUS firmware packages).
 #   armorium-cli      – command-line front end.
 #   armorium-gui      – desktop app (Slint).
 #
@@ -29,6 +31,7 @@ members = [
     "crates/armorium-apo",
     "crates/armorium-engine",
     "crates/armorium-voice",
+    "crates/armorium-setup",
 ]
 
 [workspace.package]
@@ -47,6 +50,7 @@ armorium-rtsuapx = { path = "crates/armorium-rtsuapx" }
 armorium-eq = { path = "crates/armorium-eq" }
 armorium-engine = { path = "crates/armorium-engine" }
 armorium-voice = { path = "crates/armorium-voice" }
+armorium-setup = { path = "crates/armorium-setup" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

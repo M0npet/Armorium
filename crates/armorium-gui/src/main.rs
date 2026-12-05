@@ -33,6 +33,7 @@ mod picture;
 mod power;
 mod profiles;
 mod settings;
+mod setup;
 mod sound;
 mod tray;
 mod worker;
@@ -92,6 +93,14 @@ enum Toast {
     MicMissing = 23,
     NoProfiles = 24,
     HotkeysUnavailable = 25,
+    DriverInstalled = 26,
+    DriverFailed = 27,
+    DriverRemoved = 28,
+    DriverNotFound = 29,
+    DriverNotInFile = 30,
+    FirmwareUpdated = 31,
+    FirmwareFailed = 32,
+    NotAPackage = 33,
 }
 
 /// Device states in the window (`DeviceEntry.state`).
@@ -366,6 +375,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     );
     away(&ui, &app, &tx);
     connection(&ui, &app, &tx);
+    setup::setup(&ui, &app, &tx);
     headset_picture(&ui);
 
     // The live preview follows the same animation as the headset at 30 fps;
@@ -469,7 +479,7 @@ fn toast(ui: &AppWindow, app: &App, kind: Toast, arg: &str) {
     ui.set_toast_kind(kind as i32);
     ui.set_toast_arg(arg.into());
     let secs = match kind {
-        Toast::Saving => 30,
+        Toast::Saving | Toast::FirmwareFailed => 30,
         Toast::Saved | Toast::BadHex => 5,
         _ => 12,
     };

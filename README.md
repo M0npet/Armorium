@@ -44,6 +44,15 @@ Microsoft), which ASUS Armoury Crate installs as the `RtsUapx` service;
 Armoury Crate itself does not need to run. See
 [`crates/armorium-rtsuapx`](crates/armorium-rtsuapx/src/lib.rs).
 
+Armorium ships no ASUS or Realtek files and downloads nothing. If the
+service is missing but Armoury Crate's AURA Headset Component is on the PC
+(or you have its `R2Clib64.dll`), `armorium setup install [FILE]` (or
+Device > Driver and firmware in the app) takes RtsUapx out of it, checks
+its Microsoft signature and installs it; Armoury Crate can be removed
+afterwards. `armorium firmware update Theta_v0034.zip` writes ASUS's
+official firmware package with ASUS's own tool, after backing up the flash
+(see [`crates/armorium-setup`](crates/armorium-setup/src/lib.rs)).
+
 ### Desktop app
 
 ```sh
@@ -65,6 +74,7 @@ crates/
   armorium-proto    reusable chip protocols (ENE RGB, ...) + mock buses
   armorium-devices  one module per device + the driver registry
   armorium-rtsuapx  Windows back end (Realtek RtsUapx driver)
+  armorium-setup    RtsUapx from the PC's ASUS files, firmware packages
   armorium-cli      the `armorium` command
   armorium-gui      the desktop app (Slint)
 docs/

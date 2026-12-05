@@ -547,3 +547,114 @@ msgstr "Reaktion"
 
 msgid "Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2."
 msgstr "Folgt dem, was der PC abspielt: linke Muschel der linke Kanal, rechte der rechte. Leise ist Farbe 1, laut Farbe 2."
+
+msgid "The RtsUapx driver is running (version {})."
+msgstr "Der RtsUapx-Treiber läuft (Version {})."
+
+msgid "The driver wasn't changed: {}"
+msgstr "Der Treiber wurde nicht geändert: {}"
+
+msgid "The RtsUapx driver was removed."
+msgstr "Der RtsUapx-Treiber wurde entfernt."
+
+msgid "RtsUapx wasn't found in ASUS Armoury Crate on this PC."
+msgstr "RtsUapx wurde in ASUS Armoury Crate auf diesem PC nicht gefunden."
+
+msgid "RtsUapx isn't in {}."
+msgstr "In {} ist kein RtsUapx."
+
+msgid "The headset now has firmware {}. The old firmware was backed up."
+msgstr "Das Headset hat jetzt Firmware {}. Die alte Firmware wurde gesichert."
+
+msgid "The firmware wasn't updated: {}"
+msgstr "Die Firmware wurde nicht aktualisiert: {}"
+
+msgid "Not an ASUS firmware package Armorium can use: {}"
+msgstr "Kein ASUS-Firmwarepaket, das Armorium verwenden kann: {}"
+
+msgid "Driver and firmware"
+msgstr "Treiber und Firmware"
+
+msgid "RtsUapx driver"
+msgstr "RtsUapx-Treiber"
+
+msgid "Running, a build Armorium doesn't know yet"
+msgstr "Läuft, eine Version, die Armorium noch nicht kennt"
+
+msgid "Running, version {}"
+msgstr "Läuft, Version {}"
+
+msgid "Installed, but not running"
+msgstr "Installiert, läuft aber nicht"
+
+msgid "Not installed"
+msgstr "Nicht installiert"
+
+msgid "Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing."
+msgstr "In ASUS Armoury Crate auf diesem PC gefunden. Armorium installiert ihn von dort: Es bringt keine Dateien von ASUS oder Realtek mit und lädt nichts herunter."
+
+msgid "The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it."
+msgstr "Die Beleuchtung braucht den RtsUapx-Treiber von Realtek, der mit ASUS Armoury Crate kommt (AURA Headset Component). Installiere Armoury Crate und dann hier den Treiber; danach kannst du Armoury Crate entfernen. Oder wähle eine R2Clib64.dll, die du von einem PC kopiert hast, auf dem sie vorhanden ist."
+
+msgid "Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it."
+msgstr "Von ASUS Armoury Crate installiert. Bevor du Armoury Crate entfernst, sichere R2Clib64.dll aus C:\\Program Files\\ASUS\\AacHeadSet: Der Treiber verschwindet mit ihm."
+
+msgid "Install from Armoury Crate"
+msgstr "Aus Armoury Crate installieren"
+
+msgid "Get Armoury Crate from ASUS"
+msgstr "Armoury Crate bei ASUS holen"
+
+msgid "Choose a file..."
+msgstr "Datei wählen..."
+
+msgid "Start the driver"
+msgstr "Treiber starten"
+
+msgid "Remove the driver"
+msgstr "Treiber entfernen"
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+msgid "Needs Administrator."
+msgstr "Braucht Administratorrechte."
+
+msgid "Firmware"
+msgstr "Firmware"
+
+msgid "The headset isn't plugged in"
+msgstr "Das Headset ist nicht angeschlossen"
+
+msgid "Update from an ASUS file..."
+msgstr "Aus einer ASUS-Datei aktualisieren..."
+
+msgid "Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing."
+msgstr "Nur das offizielle Paket von ASUS wird angenommen (etwa Theta_v0034.zip), geprüft an seinem Fingerabdruck. Armorium lädt nichts herunter."
+
+msgid "Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first."
+msgstr "Firmware {} auf das Headset schreiben? Schließ es direkt am PC an und zieh es nicht ab, bis alles fertig ist. Die aktuelle Firmware wird vorher gesichert."
+
+msgid "Write firmware {}"
+msgstr "Firmware {} schreiben"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Getting ready..."
+msgstr "Wird vorbereitet..."
+
+msgid "Backing up the current firmware..."
+msgstr "Aktuelle Firmware wird gesichert..."
+
+msgid "Writing... Don't unplug the headset."
+msgstr "Wird geschrieben... Zieh das Headset nicht ab."
+
+msgid "Waiting for the headset to come back..."
+msgstr "Warte, bis das Headset wieder da ist..."
+
+msgid "Checking what was written..."
+msgstr "Geschriebenes wird geprüft..."
+
+msgid "Updating the firmware uses ASUS's tool and needs Windows."
+msgstr "Das Firmware-Update nutzt das Tool von ASUS und braucht Windows."
