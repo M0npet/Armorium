@@ -15,7 +15,7 @@
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// Loudness of the left and right channel, 0.0-1.0, shared between threads.
@@ -136,10 +136,18 @@ trait Source {
     fn channels(&self) -> usize;
     /// What arrived since the last call (may block briefly on Linux).
     fn read(&mut self) -> io::Result<&[f32]>;
+    /// Following the default output, and another one has become the
+    /// default: start again.
+    fn stale(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(windows)]
 impl Source for armorium_engine::loopback::Loopback {
+    fn stale(&self) -> bool {
+        self.default_changed()
+    }
     fn rate(&self) -> u32 {
         armorium_engine::loopback::Loopback::rate(self)
     }
@@ -152,13 +160,19 @@ impl Source for armorium_engine::loopback::Loopback {
 }
 
 #[cfg(windows)]
-fn open() -> io::Result<Box<dyn Source>> {
-    Ok(Box::new(armorium_engine::loopback::Loopback::start()?))
+fn open(output: &str) -> io::Result<Box<dyn Source>> {
+    let output = (!output.is_empty()).then_some(output);
+    Ok(Box::new(armorium_engine::loopback::Loopback::start_on(
+        output,
+    )?))
 }
 
-/// The default output's monitor, read from `parec` or `pw-record`.
+/// An output's monitor (by default the default output's), read from
+/// `parec` or `pw-record`.
 #[cfg(target_os = "linux")]
 struct Monitor {
+    /// The default output when it started, if following the default.
+    default_sink: Option<String>,
     child: std::process::Child,
     out: std::process::ChildStdout,
     bytes: Vec<u8>,
@@ -168,20 +182,32 @@ struct Monitor {
 #[cfg(target_os = "linux")]
 const RATE: u32 = 48_000;
 
+/// The name of the default output (PipeWire-pulse / PulseAudio).
 #[cfg(target_os = "linux")]
-fn open() -> io::Result<Box<dyn Source>> {
+fn default_sink() -> Option<String> {
     use std::process::{Command, Stdio};
-    let rate = RATE.to_string();
-    // The default output by name (some PulseAudio versions don't know
-    // @DEFAULT_MONITOR@), then the alias, then PipeWire's own recorder.
-    let sink = Command::new("pactl")
+    Command::new("pactl")
         .arg("get-default-sink")
         .stderr(Stdio::null())
         .output()
         .ok()
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|s| !s.is_empty());
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(target_os = "linux")]
+fn open(output: &str) -> io::Result<Box<dyn Source>> {
+    use std::process::{Command, Stdio};
+    let rate = RATE.to_string();
+    // The default output by name (some PulseAudio versions don't know
+    // @DEFAULT_MONITOR@), then the alias, then PipeWire's own recorder.
+    let default_sink = output.is_empty().then(default_sink).flatten();
+    let sink = if output.is_empty() {
+        default_sink.clone()
+    } else {
+        Some(output.to_string())
+    };
     let named = sink.map(|s| format!("--device={s}.monitor"));
     let parec = |device: &str| {
         vec![
@@ -232,6 +258,7 @@ fn open() -> io::Result<Box<dyn Source>> {
             continue;
         };
         let mut m = Monitor {
+            default_sink: default_sink.clone(),
             child,
             out,
             bytes: Vec::new(),
@@ -248,6 +275,11 @@ fn open() -> io::Result<Box<dyn Source>> {
 
 #[cfg(target_os = "linux")]
 impl Source for Monitor {
+    fn stale(&self) -> bool {
+        self.default_sink
+            .as_ref()
+            .is_some_and(|was| default_sink().is_some_and(|now| &now != was))
+    }
     fn rate(&self) -> u32 {
         RATE
     }
@@ -284,8 +316,55 @@ impl Drop for Monitor {
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn open() -> io::Result<Box<dyn Source>> {
+fn open(_output: &str) -> io::Result<Box<dyn Source>> {
     Err(io::Error::other("not on this system yet"))
+}
+
+/// Outputs "Music" can follow: id and name, playing ones first.
+#[cfg(windows)]
+pub fn outputs() -> Vec<(String, String)> {
+    armorium_engine::find_outputs()
+        .into_iter()
+        .filter(|o| o.active)
+        .map(|o| {
+            let name = if o.device.is_empty() {
+                o.name
+            } else {
+                format!("{} ({})", o.name, o.device)
+            };
+            (o.id, name)
+        })
+        .collect()
+}
+
+/// Outputs "Music" can follow: sink name and description.
+#[cfg(target_os = "linux")]
+pub fn outputs() -> Vec<(String, String)> {
+    let Ok(o) = std::process::Command::new("pactl")
+        .args(["-f", "json", "list", "sinks"])
+        .stderr(std::process::Stdio::null())
+        .output()
+    else {
+        return Vec::new();
+    };
+    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&o.stdout) else {
+        return Vec::new();
+    };
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|s| {
+            let name = s["name"].as_str()?.to_string();
+            let desc = s["description"].as_str().unwrap_or(&name).to_string();
+            Some((name, desc))
+        })
+        .collect()
+}
+
+/// No outputs to pick from elsewhere.
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn outputs() -> Vec<(String, String)> {
+    Vec::new()
 }
 
 /// Starts and stops listening.
@@ -295,19 +374,30 @@ pub struct Capture {
     running: Option<Arc<AtomicBool>>,
     /// Speed slider, as f32 bits.
     reaction: Arc<AtomicU32>,
+    /// The output to follow (empty: the default one).
+    output: Arc<Mutex<String>>,
 }
 
 impl Capture {
+    /// The output to follow (an endpoint id on Windows, a sink name on
+    /// Linux; empty for the default one). A running capture switches over.
+    pub fn set_output(&self, output: &str) {
+        if let Ok(mut o) = self.output.lock() {
+            output.clone_into(&mut o);
+        }
+    }
+
     /// Listens (`on`) or stops; `speed` is the Speed slider.
     pub fn set(&mut self, on: bool, speed: f32) {
         self.reaction.store(speed.to_bits(), Ordering::Relaxed);
         match (on, self.running.is_some()) {
             (true, false) => {
                 let run = Arc::new(AtomicBool::new(true));
-                let (r, reaction) = (run.clone(), self.reaction.clone());
+                let (r, reaction, output) =
+                    (run.clone(), self.reaction.clone(), self.output.clone());
                 let started = std::thread::Builder::new()
                     .name("armorium-music".into())
-                    .spawn(move || listen(&r, &reaction));
+                    .spawn(move || listen(&r, &reaction, &output));
                 if started.is_ok() {
                     self.running = Some(run);
                 }
@@ -328,15 +418,27 @@ impl Drop for Capture {
     }
 }
 
-fn listen(run: &AtomicBool, reaction: &AtomicU32) {
+fn listen(run: &AtomicBool, reaction: &AtomicU32, output: &Mutex<String>) {
     let mut source: Option<Box<dyn Source>> = None;
+    let mut opened = String::new();
     let mut an = Analyzer::new(48_000);
     let mut retry = Instant::now();
     let mut last = Instant::now();
+    let mut checked = Instant::now();
     while run.load(Ordering::Relaxed) {
         let now = Instant::now();
+        // Another output picked, or the default output changed: reopen.
+        if now.duration_since(checked) >= Duration::from_secs(2) {
+            checked = now;
+            let wanted = output.lock().map(|o| o.clone()).unwrap_or_default();
+            if source.as_ref().is_some_and(|s| s.stale()) || wanted != opened {
+                source = None;
+                retry = now;
+            }
+        }
         if source.is_none() && now >= retry {
-            match open() {
+            opened = output.lock().map(|o| o.clone()).unwrap_or_default();
+            match open(&opened) {
                 Ok(s) => {
                     an = Analyzer::new(s.rate());
                     source = Some(s);

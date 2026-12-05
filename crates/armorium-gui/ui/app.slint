@@ -11,7 +11,7 @@
 // Every visible string goes through @tr() so the app can be translated
 // (translations in lang/<code>/LC_MESSAGES/armorium-gui.po).
 
-import { ScrollView, AboutSlint } from "std-widgets.slint";
+import { ScrollView, AboutSlint, ComboBox } from "std-widgets.slint";
 import "fonts/Tektur.ttf";
 import "fonts/Onest.ttf";
 
@@ -329,6 +329,46 @@ component ActionButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
+        }
+    }
+}
+
+// Click, then press the keys: catches a hotkey (Rust decides whether it
+// can be one). Esc or clicking elsewhere stops listening.
+component KeyCapture inherits Rectangle {
+    in property <string> keys;
+    in property <color> accent;
+    callback captured(string, bool, bool, bool, bool) -> bool;
+    height: 30px;
+    width: max(140px, txt.preferred-width + 26px);
+    border-radius: 6px;
+    background: fs.has-focus ? root.accent.with-alpha(0.18) : ta.has-hover ? #ffffff14 : #ffffff0a;
+    border-width: 1px;
+    border-color: fs.has-focus ? root.accent : #ffffff24;
+    txt := Text {
+        text: fs.has-focus ? @tr("Press the keys…") : root.keys;
+        color: Palette.text;
+        font-family: "Tektur";
+        font-size: 13px;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            fs.focus();
+        }
+    }
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                self.clear-focus();
+                return accept;
+            }
+            if root.captured(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta) {
+                self.clear-focus();
+            }
+            accept
         }
     }
 }
@@ -1241,6 +1281,7 @@ component EqBand inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "Armorium";
+    icon: @image-url("../assets/armorium-256.png");
     no-frame: true;
     preferred-width: 1240px;
     preferred-height: 800px;
@@ -1375,6 +1416,29 @@ export component AppWindow inherits Window {
     callback fw-update();
     callback fw-confirm();
     callback fw-cancel();
+    // Settings > Tray and startup: your own hotkeys (Windows).
+    in property <string> hotkey-mic: "Ctrl+Alt+M";
+    in property <string> hotkey-profile: "Ctrl+Alt+P";
+    // 1 microphone, 2 next profile; key text and Ctrl, Alt, Shift, Win.
+    callback hotkey-captured(int, string, bool, bool, bool, bool) -> bool;
+    callback hotkeys-reset();
+    // Lighting > Music: which output it follows (0 the default one).
+    in property <[string]> music-outputs; // names, the default one first
+    in-out property <int> music-output;
+    callback music-output-picked(int);
+    callback music-outputs-refresh();
+    out property <string> default-output-label: @tr("Default output");
+    // Settings > Updates.
+    in property <int> update-state; // 0 not checked, 1 checking, 2 latest, 3 available, 4 downloading, 5 failed, 6 installer started
+    in property <string> update-version;
+    in property <string> update-error;
+    in property <float> update-progress; // 0..1 while downloading
+    in-out property <bool> update-auto: true;
+    in property <bool> can-self-update; // Windows: download and install
+    callback update-check();
+    callback update-install();
+    callback update-auto-changed(bool);
+    callback update-page();
     in property <bool> can-tray;
     in property <bool> can-autostart;
     in property <bool> can-hotkeys;
@@ -1556,6 +1620,12 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 33 {
             return @tr("Not an ASUS firmware package Armorium can use: {}", root.toast-arg);
+        }
+        if root.toast-kind == 34 {
+            return @tr("Armorium {} is available: Settings → Updates", root.toast-arg);
+        }
+        if root.toast-kind == 35 {
+            return @tr("Armorium wasn't updated: {}", root.toast-arg);
         }
         return "";
     }
@@ -2191,8 +2261,34 @@ export component AppWindow inherits Window {
 
                             Rule { }
 
-                            Heading {
-                                text: @tr("Motion");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Heading {
+                                    text: @tr("Motion");
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+
+                                // Music: which output it listens to.
+                                if root.music: ComboBox {
+                                    width: 190px;
+                                    height: 30px;
+                                    model: root.music-outputs;
+                                    current-index <=> root.music-output;
+                                    selected => {
+                                        root.music-output-picked(self.current-index);
+                                    }
+                                }
+
+                                if root.music: SmallButton {
+                                    label: "⟳";
+                                    clicked => {
+                                        root.music-outputs-refresh();
+                                    }
+                                }
                             }
 
                             HorizontalLayout {
@@ -3298,7 +3394,7 @@ export component AppWindow inherits Window {
                         if root.can-hotkeys: SettingRow {
                             title: @tr("Hotkeys");
                             note: root.platform == 0
-                                ? @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden.")
+                                ? @tr("{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own.", root.hotkey-mic, root.hotkey-profile)
                                 : @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings.");
                             VerticalLayout {
                                 alignment: center;
@@ -3307,6 +3403,98 @@ export component AppWindow inherits Window {
                                     accent: root.accent;
                                     toggled(on) => {
                                         root.hotkeys-changed(on);
+                                    }
+                                }
+                            }
+                        }
+
+                        if root.can-hotkeys && root.platform == 0: HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            for k[i] in [
+                                { label: @tr("Microphone"), keys: root.hotkey-mic },
+                                { label: @tr("Next profile"), keys: root.hotkey-profile },
+                            ]: HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: k.label;
+                                    color: Palette.dim;
+                                    vertical-alignment: center;
+                                }
+
+                                KeyCapture {
+                                    keys: k.keys;
+                                    accent: root.accent;
+                                    captured(text, ctrl, alt, shift, win) => {
+                                        return root.hotkey-captured(i + 1, text, ctrl, alt, shift, win);
+                                    }
+                                }
+                            }
+
+                            SmallButton {
+                                label: @tr("Reset");
+                                clicked => {
+                                    root.hotkeys-reset();
+                                }
+                            }
+                        }
+                    }
+
+                    Plate {
+                        heading: @tr("Updates");
+                        accent: root.accent;
+                        SettingRow {
+                            title: root.update-state == 3 || root.update-state == 4 || root.update-state == 6
+                                ? @tr("Armorium {} is available", root.update-version)
+                                : root.update-state == 1 ? @tr("Looking for a new version…")
+                                : root.update-state == 2 ? @tr("Armorium {} is the latest version", root.version)
+                                : root.update-state == 5 ? @tr("Couldn't look for updates")
+                                : @tr("Armorium {}", root.version);
+                            note: root.update-state == 5 ? root.update-error
+                                : root.update-state == 4 ? @tr("Downloading… {}%", Math.round(root.update-progress * 100))
+                                : root.update-state == 6 ? @tr("The installer has started; Armorium closes and starts again when it's done.")
+                                : root.update-state == 3 && root.can-self-update ? @tr("Armorium downloads the installer from GitHub, checks it and updates itself. Your settings and profiles stay.")
+                                : root.update-state == 3 ? @tr("Get it from the releases page.")
+                                : @tr("New versions come from the project's releases on GitHub.");
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                VerticalLayout {
+                                    alignment: center;
+                                    if root.update-state == 3 && root.can-self-update: SmallButton {
+                                        label: @tr("Update now");
+                                        clicked => {
+                                            root.update-install();
+                                        }
+                                    }
+                                    if root.update-state == 3 && !root.can-self-update: SmallButton {
+                                        label: @tr("Open the releases page");
+                                        clicked => {
+                                            root.update-page();
+                                        }
+                                    }
+                                    if root.update-state != 3 && root.update-state != 1 && root.update-state != 4 && root.update-state != 6: SmallButton {
+                                        label: @tr("Check now");
+                                        clicked => {
+                                            root.update-check();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Rule { }
+
+                        SettingRow {
+                            title: @tr("Look for updates automatically");
+                            note: @tr("Once a day; Armorium tells you when there is a new version and installs nothing without you.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.update-auto;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.update-auto-changed(on);
                                     }
                                 }
                             }

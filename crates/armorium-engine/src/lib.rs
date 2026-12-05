@@ -36,9 +36,10 @@ use std::path::PathBuf;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub mod loopback;
+/// Registry helpers (`HKEY_LOCAL_MACHINE`), shared with the installer.
 #[cfg(windows)]
 #[allow(unsafe_code)]
-mod registry;
+pub mod registry;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub mod volume;
@@ -52,7 +53,8 @@ pub mod profiles;
 pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[cfg(windows)]
 pub use windows::{
-    find_inputs, find_outputs, install, remove, restart_audio, status, Output, Status,
+    find_inputs, find_outputs, install, installed, refresh_dll, remove, restart_audio, status,
+    Output, Status,
 };
 
 /// Folder of the settings files: `%ProgramData%\Armorium\eq` (on other

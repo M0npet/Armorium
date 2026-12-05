@@ -14,6 +14,8 @@
 #                      own ASUS files, official ASUS firmware packages).
 #   armorium-cli      – command-line front end.
 #   armorium-gui      – desktop app (Slint).
+#   armorium-installer – Windows installer / updater / uninstaller (one exe
+#                      with the app packed at its end).
 #
 # See docs/ARCHITECTURE.md for the big picture and CONTRIBUTING.md for how to
 # add a device.
@@ -32,6 +34,7 @@ members = [
     "crates/armorium-engine",
     "crates/armorium-voice",
     "crates/armorium-setup",
+    "crates/armorium-installer",
 ]
 
 [workspace.package]
@@ -55,3 +58,18 @@ armorium-setup = { path = "crates/armorium-setup" }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 missing_docs = "warn"
+
+# Everyday release builds: no debug info in the exe (smaller, loads
+# faster), still quick to rebuild.
+[profile.release]
+strip = "debuginfo"
+
+# What releases ship (scripts/package.ps1, .github/workflows/release.yml):
+# whole-program optimisation, one code unit, no symbols. Slower to build,
+# smaller and faster to run. Panics still unwind: the sound engine catches
+# them inside the Windows audio service.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"

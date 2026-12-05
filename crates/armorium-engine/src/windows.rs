@@ -284,6 +284,38 @@ pub fn remove(output: &str) -> io::Result<()> {
     restart_audio()
 }
 
+/// Endpoints the engine is installed on (each one keeps a backup of its
+/// own effects while it is).
+pub fn installed() -> Vec<String> {
+    registry::open(BACKUP, false)
+        .map(|k| k.subkeys())
+        .unwrap_or_default()
+}
+
+/// After an update of Armorium: points the engine classes at the new
+/// `dll` (copied under its own versioned name) and restarts the Windows
+/// Audio service so the endpoints load it. Does nothing (`Ok(false)`) when
+/// the engine isn't installed anywhere or already uses this DLL. Needs
+/// Administrator rights.
+pub fn refresh_dll(dll: &Path) -> io::Result<bool> {
+    if installed().is_empty() {
+        return Ok(false);
+    }
+    let dest = copy_dll(dll)?;
+    let current = registry::open(
+        &format!(r"SOFTWARE\Classes\CLSID\{}\InprocServer32", engine::CLSID),
+        false,
+    )
+    .ok()
+    .and_then(|k| k.get_string(""));
+    if current.is_some_and(|c| Path::new(&c) == dest) {
+        return Ok(false);
+    }
+    register(&dest)?;
+    restart_audio()?;
+    Ok(true)
+}
+
 /// Restarts the Windows Audio service so outputs reload their effects.
 pub fn restart_audio() -> io::Result<()> {
     let net = |args: &[&str]| {

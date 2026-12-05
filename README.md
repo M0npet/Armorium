@@ -66,6 +66,27 @@ animations, the headset's own effects, a colour picker, speed and
 brightness. On Linux it builds with `libfontconfig-dev` and
 `libxkbcommon-dev` installed.
 
+### Windows installer and updates
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1   # dist\Armorium-Setup-<version>-x64.exe
+```
+
+The installer (crate `armorium-installer`) is one exe with the app packed
+at its end. It installs into `%ProgramFiles%\Armorium`, adds a Start menu
+shortcut and an entry in Settings → Apps, and switches an installed sound
+engine over to the new DLL on updates; `uninstall.exe` takes the engine
+off every output and microphone (their own effects come back) and removes
+the RtsUapx driver only if Armorium installed it. `/S` runs without
+questions.
+
+Pushing a tag `vX.Y.Z` (the version in `Cargo.toml`) builds the installer
+on GitHub Actions and publishes a release with `SHA256SUMS.txt`. The app
+(Settings → Updates) looks for the latest release once a day; on Windows
+it downloads the installer, checks its SHA-256 and updates itself. The
+`dist` build profile (fat LTO, one code unit, no symbols) is what
+releases ship.
+
 ## Project layout
 
 ```
@@ -77,6 +98,7 @@ crates/
   armorium-setup    RtsUapx from the PC's ASUS files, firmware packages
   armorium-cli      the `armorium` command
   armorium-gui      the desktop app (Slint)
+  armorium-installer Windows installer, updater and uninstaller
 docs/
   ARCHITECTURE.md  how the pieces fit together
   devices/         what is known about each device's protocol

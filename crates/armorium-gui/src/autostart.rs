@@ -128,9 +128,37 @@ mod sys {
         }
     }
 
-    /// Whether the task exists.
+    /// schtasks output: UTF-16 (with a BOM) or the console's code page.
+    fn text(bytes: &[u8]) -> String {
+        if bytes.starts_with(&[0xFF, 0xFE]) {
+            let units: Vec<u16> = bytes[2..]
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect();
+            String::from_utf16_lossy(&units)
+        } else {
+            String::from_utf8_lossy(bytes).into_owned()
+        }
+    }
+
+    /// Whether the task exists. If it starts another copy of Armorium
+    /// (an older one, before installing), it is pointed at this one.
     pub fn enabled() -> bool {
-        schtasks(&["/Query", "/TN", TASK]).is_ok_and(|o| o.status.success())
+        let Ok(o) = schtasks(&["/Query", "/TN", TASK, "/XML"]) else {
+            return false;
+        };
+        if !o.status.success() {
+            return false;
+        }
+        // The path is compared case-insensitively, as Windows does.
+        let xml = text(&o.stdout).to_lowercase();
+        if let Ok(exe) = std::env::current_exe() {
+            let exe = super::esc(&exe.display().to_string()).to_lowercase();
+            if exe.is_ascii() && !xml.contains(&exe) {
+                let _ = set(true);
+            }
+        }
+        true
     }
 
     /// Creates (or replaces) the task for this exe, or deletes it.

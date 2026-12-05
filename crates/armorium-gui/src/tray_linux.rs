@@ -509,7 +509,7 @@ mod hotkeys {
             if ok {
                 codes.push((code, id));
             } else {
-                report(Event::HotkeyTaken(name));
+                report(Event::HotkeyTaken(name.to_string()));
             }
         }
         conn.flush().map_err(s)?;

@@ -35,7 +35,7 @@ pub enum Event {
     /// Load the next profile (hotkey).
     HotkeyNextProfile,
     /// A hotkey couldn't be registered: another program has it.
-    HotkeyTaken(&'static str),
+    HotkeyTaken(String),
     /// This desktop gives no hotkeys (and why). Linux only: Windows
     /// always has them.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -45,8 +45,10 @@ pub enum Event {
 /// Sends an [`Event`] to the window, from any thread.
 pub type Report = Arc<dyn Fn(Event) + Send + Sync>;
 
-/// The hotkeys: id, virtual key, how it is written.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
+/// The hotkeys on Linux: id, virtual key, how it is written (Ctrl+Alt+…;
+/// on Wayland the desktop lets the user change them). Windows uses the
+/// user's own keys ([`crate::hotkey`]).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 pub const HOTKEYS: [(i32, u32, &str); 2] = [
     (1, b'M' as u32, "Ctrl+Alt+M"),
     (2, b'P' as u32, "Ctrl+Alt+P"),
@@ -248,7 +250,7 @@ impl Tray {
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod win {
-    use super::{label, Event, MicMuted, Report, Shared, Tray, HOTKEYS};
+    use super::{label, Event, MicMuted, Report, Shared, Tray};
     use std::cell::RefCell;
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::Duration;
@@ -259,7 +261,7 @@ mod win {
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, UnregisterHotKey, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+        RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT,
     };
     use windows_sys::Win32::UI::Shell::{
         Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_NOSOUND, NIIF_USER,
@@ -354,12 +356,12 @@ mod win {
     }
 
     fn set_hotkeys(hwnd: HWND, on: bool) {
-        for (id, vk, name) in HOTKEYS {
+        for (id, mods, vk, name) in crate::hotkey::current() {
             // SAFETY: our own window and ids; unregistering one that isn't
             // registered just fails.
             unsafe {
                 UnregisterHotKey(hwnd, id);
-                if on && RegisterHotKey(hwnd, id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, vk) == 0 {
+                if on && RegisterHotKey(hwnd, id, mods | MOD_NOREPEAT, vk) == 0 {
                     report(Event::HotkeyTaken(name));
                 }
             }

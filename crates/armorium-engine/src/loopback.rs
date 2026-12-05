@@ -1,11 +1,14 @@
-//! What the PC plays, as samples: WASAPI loopback capture of the default
-//! output (what you hear). Used by the lighting that follows the music.
+//! What the PC plays, as samples: WASAPI loopback capture of an output
+//! (by default the default output: what you hear). Used by the lighting
+//! that follows the music.
 //!
 //! Loopback only delivers packets while something plays; [`Loopback::read`]
 //! returns nothing in between.
 
 use std::io;
 
+use windows::core::HSTRING;
+use windows::Win32::Media::Audio::IMMDevice;
 use windows::Win32::Media::Audio::{
     eConsole, eRender, IAudioCaptureClient, IAudioClient, IMMDeviceEnumerator, MMDeviceEnumerator,
     AUDCLNT_BUFFERFLAGS_SILENT, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_LOOPBACK,
@@ -30,6 +33,9 @@ enum Encoding {
 
 /// A running loopback capture. Dropping it stops capturing.
 pub struct Loopback {
+    /// Set while following the default output: the enumerator and the id
+    /// of the output that was the default when capturing started.
+    default: Option<(IMMDeviceEnumerator, String)>,
     client: IAudioClient,
     capture: IAudioCaptureClient,
     channels: usize,
@@ -41,13 +47,29 @@ pub struct Loopback {
 impl Loopback {
     /// Starts capturing the default output.
     pub fn start() -> io::Result<Self> {
+        Self::start_on(None)
+    }
+
+    /// Starts capturing `output` (an endpoint id as in the registry,
+    /// `{57e97a6b-…}`), or the default output.
+    pub fn start_on(output: Option<&str>) -> io::Result<Self> {
         // SAFETY: COM calls on live interfaces; the mix format is read
         // (unaligned: the struct is packed) before it is freed.
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let en: IMMDeviceEnumerator =
                 CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(err)?;
-            let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(err)?;
+            let (dev, default) = match output {
+                Some(id) => {
+                    let full = HSTRING::from(format!("{{0.0.0.00000000}}.{id}"));
+                    (en.GetDevice(&full).map_err(err)?, None)
+                }
+                None => {
+                    let dev = en.GetDefaultAudioEndpoint(eRender, eConsole).map_err(err)?;
+                    let id = device_id(&dev).unwrap_or_default();
+                    (dev, Some((en.clone(), id)))
+                }
+            };
             let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
             let format = client.GetMixFormat().map_err(err)?;
             let f: WAVEFORMATEX = std::ptr::read_unaligned(format);
@@ -85,6 +107,7 @@ impl Loopback {
             let capture: IAudioCaptureClient = client.GetService().map_err(err)?;
             client.Start().map_err(err)?;
             Ok(Self {
+                default,
                 client,
                 capture,
                 channels: usize::from(f.nChannels).max(1),
@@ -93,6 +116,19 @@ impl Loopback {
                 buf: Vec::new(),
             })
         }
+    }
+
+    /// While following the default output: whether another output has
+    /// become the default since capturing started (then start again).
+    pub fn default_changed(&self) -> bool {
+        let Some((en, id)) = &self.default else {
+            return false;
+        };
+        // SAFETY: COM call on a live enumerator.
+        let now = unsafe { en.GetDefaultAudioEndpoint(eRender, eConsole) }
+            .ok()
+            .and_then(|d| device_id(&d));
+        now.is_some_and(|now| &now != id)
     }
 
     /// Channels of the samples [`read`](Self::read) gives.
@@ -146,6 +182,17 @@ impl Loopback {
             }
         }
         Ok(&self.buf)
+    }
+}
+
+/// The id Core Audio gives `dev`.
+fn device_id(dev: &IMMDevice) -> Option<String> {
+    // SAFETY: GetId returns a string we own and free.
+    unsafe {
+        let p = dev.GetId().ok()?;
+        let id = p.to_string().ok();
+        CoTaskMemFree(Some(p.0 as *const _));
+        id
     }
 }
 

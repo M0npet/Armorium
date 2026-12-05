@@ -518,8 +518,6 @@ msgstr "Armorium запускається прихованим у треї, ко
 msgid "Hotkeys"
 msgstr "Гарячі клавіші"
 
-msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. They work in games and while the window is hidden."
-msgstr "Ctrl+Alt+M вимикає чи вмикає мікрофон, Ctrl+Alt+P завантажує наступний профіль. Працюють в іграх і коли вікно приховане."
 
 msgid "Hotkeys aren't available on this desktop: {}"
 msgstr "Гарячі клавіші недоступні на цьому робочому столі: {}"
@@ -658,3 +656,73 @@ msgstr "Перевірка записаного..."
 
 msgid "Updating the firmware uses ASUS's tool and needs Windows."
 msgstr "Оновлення прошивки використовує інструмент ASUS і потребує Windows."
+
+msgid "Armorium downloads the installer from GitHub, checks it and updates itself. Your settings and profiles stay."
+msgstr "Armorium завантажить інсталятор із GitHub, перевірить його й оновиться сам. Ваші налаштування й профілі залишаться."
+
+msgid "Armorium wasn't updated: {}"
+msgstr "Armorium не оновлено: {}"
+
+msgid "Armorium {}"
+msgstr "Armorium {}"
+
+msgid "Armorium {} is available"
+msgstr "Доступна версія Armorium {}"
+
+msgid "Armorium {} is available: Settings → Updates"
+msgstr "Доступна версія Armorium {}: Налаштування → Оновлення"
+
+msgid "Armorium {} is the latest version"
+msgstr "Armorium {} — найновіша версія"
+
+msgid "Check now"
+msgstr "Перевірити зараз"
+
+msgid "Couldn't look for updates"
+msgstr "Не вдалося перевірити оновлення"
+
+msgid "Default output"
+msgstr "За замовчуванням"
+
+msgid "Downloading… {}%"
+msgstr "Завантаження… {}%"
+
+msgid "Get it from the releases page."
+msgstr "Завантажте її зі сторінки релізів."
+
+
+msgid "Look for updates automatically"
+msgstr "Перевіряти оновлення автоматично"
+
+msgid "Looking for a new version…"
+msgstr "Шукаємо нову версію…"
+
+msgid "New versions come from the project's releases on GitHub."
+msgstr "Нові версії беруться з релізів проєкту на GitHub."
+
+msgid "Next profile"
+msgstr "Наступний профіль"
+
+msgid "Once a day; Armorium tells you when there is a new version and installs nothing without you."
+msgstr "Раз на день; Armorium повідомить про нову версію й нічого не встановить без вас."
+
+msgid "Open the releases page"
+msgstr "Відкрити сторінку релізів"
+
+msgid "Press the keys…"
+msgstr "Натисніть клавіші…"
+
+msgid "Reset"
+msgstr "Скинути"
+
+msgid "The installer has started; Armorium closes and starts again when it's done."
+msgstr "Інсталятор запущено; Armorium закриється й запуститься знову, коли все буде готово."
+
+msgid "Update now"
+msgstr "Оновити зараз"
+
+msgid "Updates"
+msgstr "Оновлення"
+
+msgid "{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own."
+msgstr "{} вимикає чи вмикає мікрофон, {} завантажує наступний профіль. Працюють в іграх і коли вікно сховане. Натисніть на клавішу нижче й задайте свою."
