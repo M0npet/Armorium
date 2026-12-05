@@ -1434,7 +1434,9 @@ export component AppWindow inherits Window {
                                 background: @radial-gradient(circle, #ffffff2e 0%, #ffffff14 40%, #ffffff00 70%);
                             }
                             art := HeadsetArt {
-                                height: min(540px, parent.width / parent.aspect);
+                                // Fit the tab without scrolling: the headset takes what is left
+                                // above the effects (padding 18 + 32, spacing 8, label 44).
+                                height: max(160px, min(540px, parent.width / parent.aspect, sv.visible-height - 102px - effects.preferred-height));
                                 width: self.height * parent.aspect;
                                 x: (parent.width - self.width) / 2;
                                 y: 0;
@@ -1455,7 +1457,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Plate {
+                        effects := Plate {
                             heading: @tr("Effect");
                             accent: root.accent;
 
