@@ -1468,7 +1468,7 @@ export component AppWindow inherits Window {
                             }
 
                             pc := Rectangle {
-                                property <int> cols: self.width > 640px ? 8 : 4;
+                                property <int> cols: 4; // fixed, so the plate's height never jumps
                                 property <length> gap: 8px;
                                 property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
                                 height: Math.ceil(root.pc-count / self.cols) * (34px + self.gap) - self.gap;
@@ -1493,7 +1493,7 @@ export component AppWindow inherits Window {
                             }
 
                             hw := Rectangle {
-                                property <int> cols: self.width > 470px ? 13 : 7;
+                                property <int> cols: 13; // fixed, one row, so the plate's height never jumps
                                 property <length> gap: 6px;
                                 property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
                                 height: Math.ceil(root.hw-count / self.cols) * (34px + self.gap) - self.gap;
@@ -1512,7 +1512,13 @@ export component AppWindow inherits Window {
                                 }
                             }
 
+                            // Two lines are always reserved for the hint, so the
+                            // headset above keeps its size while you resize or
+                            // switch effects.
                             Note {
+                                height: 34px;
+                                vertical-alignment: top;
+                                overflow: elide;
                                 text: Names.mode-hint(root.mode);
                             }
                         }
