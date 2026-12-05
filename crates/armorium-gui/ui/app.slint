@@ -1418,14 +1418,14 @@ export component AppWindow inherits Window {
                         alignment: start;
 
                         preview := Rectangle {
-                            height: 470px;
+                            height: 580px;
                             // Your own picture keeps its own proportions (crop
                             // its empty margins to make the headset bigger);
                             // the drawn headset is square.
                             property <float> aspect: HeadsetPicture.status == 1 && HeadsetPicture.photo.height > 0
                                 ? HeadsetPicture.photo.width / HeadsetPicture.photo.height : 1;
                             HeadsetArt {
-                                height: min(430px, parent.width / parent.aspect);
+                                height: min(540px, parent.width / parent.aspect);
                                 width: self.height * parent.aspect;
                                 x: (parent.width - self.width) / 2;
                                 y: 0;
