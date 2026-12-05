@@ -38,6 +38,8 @@ mod profiles;
 mod settings;
 mod setup;
 mod sound;
+#[cfg(windows)]
+mod timer;
 mod tray;
 mod update;
 mod worker;
@@ -56,7 +58,7 @@ use settings::{Backdrop, Language, Settings};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use std::sync::{mpsc::Sender, Arc, Mutex};
 use std::{cell::RefCell, rc::Rc, time::Duration, time::Instant};
-use ui::{AppWindow, DeviceEntry, HeadsetPicture, Theme};
+use ui::{AppWindow, BuiltinHeadset, DeviceEntry, HeadsetPicture, Theme};
 use worker::{Command, Status};
 
 /// Tabs a device can have (the `tabs` of [`DeviceEntry`]).
@@ -820,13 +822,33 @@ fn headset_picture(ui: &AppWindow) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let g = ui.global::<HeadsetPicture>();
+            // The built-in picture, unless yours loads.
+            let builtin = |g: &HeadsetPicture| {
+                let b = ui.global::<BuiltinHeadset>();
+                g.set_photo(b.get_photo());
+                g.set_masks(true);
+                g.set_mask_l(b.get_mask_l());
+                g.set_mask_r(b.get_mask_r());
+                let gl = picture::Glow::parse(picture::BUILTIN_GLOW);
+                g.set_halos(gl.halos.unwrap_or(false));
+                g.set_l_x(gl.left.0);
+                g.set_l_y(gl.left.1);
+                g.set_r_x(gl.right.0);
+                g.set_r_y(gl.right.1);
+                g.set_size(gl.size);
+                g.set_strength(gl.strength);
+            };
             let Some(dir) = picture::folder() else {
-                g.set_status(0);
+                builtin(&g);
+                g.set_status(3);
                 return;
             };
             g.set_folder(dir.display().to_string().into());
             match picture::load(&dir) {
-                Ok(None) => g.set_status(0),
+                Ok(None) => {
+                    builtin(&g);
+                    g.set_status(3);
+                }
                 Ok(Some(p)) => {
                     g.set_photo(p.photo);
                     g.set_masks(p.masks.is_some());
@@ -845,6 +867,7 @@ fn headset_picture(ui: &AppWindow) {
                     g.set_status(1);
                 }
                 Err(e) => {
+                    builtin(&g);
                     g.set_error(e.into());
                     g.set_status(2);
                 }

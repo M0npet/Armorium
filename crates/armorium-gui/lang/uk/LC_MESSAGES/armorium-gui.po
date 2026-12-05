@@ -741,3 +741,6 @@ msgstr "Формат виходу не змінено: {}"
 
 msgid "bit"
 msgstr "біт"
+
+msgid "The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload."
+msgstr "Показано вбудовану картинку. Щоб поставити свою, покладіть headset.png (і, якщо хочете, glow-l.png, glow-r.png, glow.txt) у папку headset Armorium і натисніть «Оновити»."

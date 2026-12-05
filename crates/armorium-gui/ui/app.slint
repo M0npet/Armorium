@@ -43,8 +43,18 @@ export global Theme {
 
 // Your own headset picture (see src/picture.rs): loaded from Armorium's
 // folder at run time, so changing it needs no build.
+// The built-in picture of the ROG Theta 7.1 (assets/headset), shown
+// unless there is your own.
+export global BuiltinHeadset {
+    out property <image> photo: @image-url("../assets/headset/headset.png");
+    out property <image> mask-l: @image-url("../assets/headset/glow-l.png");
+    out property <image> mask-r: @image-url("../assets/headset/glow-r.png");
+}
+
 export global HeadsetPicture {
-    in property <int> status; // 0 none (drawn headset), 1 in use, 2 error
+    // 0 none (drawn headset), 1 your own, 2 yours has an error (the
+    // built-in one is shown), 3 the built-in one
+    in property <int> status;
     in property <string> error;
     in property <string> folder;
     in property <image> photo;
@@ -816,14 +826,14 @@ component HeadsetArt inherits Rectangle {
     in property <color> glow-r;
     in property <bool> lit;
 
-    if HeadsetPicture.status != 1: DrawnHeadset {
+    if HeadsetPicture.status == 0: DrawnHeadset {
         width: root.width;
         height: root.height;
         glow-l: root.glow-l;
         glow-r: root.glow-r;
         lit: root.lit;
     }
-    if HeadsetPicture.status == 1: Rectangle {
+    if HeadsetPicture.status != 0: Rectangle {
         Image {
             width: root.width;
             height: root.height;
@@ -2058,7 +2068,7 @@ export component AppWindow inherits Window {
                             // Your own picture keeps its own proportions (crop
                             // its empty margins to make the headset bigger);
                             // the drawn headset is square.
-                            property <float> aspect: HeadsetPicture.status == 1 && HeadsetPicture.photo.height > 0
+                            property <float> aspect: HeadsetPicture.status != 0 && HeadsetPicture.photo.height > 0
                                 ? HeadsetPicture.photo.width / HeadsetPicture.photo.height : 1;
                             // A soft light behind the headset, so dark cups stand
                             // out from the dark window.
@@ -3372,6 +3382,7 @@ export component AppWindow inherits Window {
                             title: @tr("Headset picture");
                             note: HeadsetPicture.status == 1 ? @tr("Your picture is shown. Change the files and press Reload.")
                                 : HeadsetPicture.status == 2 ? @tr("Your picture isn't shown: {}", HeadsetPicture.error)
+                                : HeadsetPicture.status == 3 ? @tr("The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload.")
                                 : @tr("Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown.");
                             HorizontalLayout {
                                 spacing: 8px;

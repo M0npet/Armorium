@@ -75,6 +75,9 @@ impl Glow {
     }
 }
 
+/// Halos of the built-in picture (`assets/headset/glow.txt`).
+pub const BUILTIN_GLOW: &str = include_str!("../assets/headset/glow.txt");
+
 /// The picture found in the folder.
 pub struct Picture {
     /// `headset.png`.

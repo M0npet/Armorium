@@ -374,9 +374,23 @@ impl Settings {
 
     /// Armorium's own folder (settings, the headset picture).
     pub fn dir() -> Option<PathBuf> {
-        Some(if cfg!(windows) {
-            PathBuf::from(std::env::var_os("APPDATA")?).join("Armorium")
-        } else if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
+        #[cfg(windows)]
+        {
+            // The variable first (what every other program uses), then
+            // Windows' own answer: started by the Task Scheduler at sign-in,
+            // Armorium may not have the variable.
+            let roaming = std::env::var_os("APPDATA")
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+                .or_else(crate::elevate::roaming_appdata)
+                .or_else(|| {
+                    std::env::var_os("USERPROFILE")
+                        .map(|u| PathBuf::from(u).join("AppData").join("Roaming"))
+                })?;
+            Some(roaming.join("Armorium"))
+        }
+        #[cfg(not(windows))]
+        Some(if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
             PathBuf::from(xdg).join("armorium")
         } else {
             PathBuf::from(std::env::var_os("HOME")?)

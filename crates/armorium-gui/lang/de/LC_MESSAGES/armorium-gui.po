@@ -741,3 +741,6 @@ msgstr "Das Ausgabeformat wurde nicht geändert: {}"
 
 msgid "bit"
 msgstr "Bit"
+
+msgid "The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload."
+msgstr "Das eingebaute Bild wird gezeigt. Für dein eigenes lege headset.png (und, wenn du willst, glow-l.png, glow-r.png, glow.txt) in Armoriums headset-Ordner und drück „Neu laden“."

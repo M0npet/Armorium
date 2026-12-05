@@ -353,16 +353,27 @@ impl Device {
     }
 }
 
-/// Waits until `deadline` evenly on Windows too (see the CLI's copy).
+/// Waits until `deadline`. On Windows a high-resolution timer sleeps the
+/// whole way (no spinning: that cost ~5 % of a core at 30 fps); elsewhere
+/// (and on old Windows) a plain sleep is precise enough.
 fn wait_until(deadline: Instant) {
-    const SPIN: Duration = Duration::from_millis(2);
     let now = Instant::now();
-    if deadline > now + SPIN {
-        thread::sleep(deadline - now - SPIN);
+    if deadline <= now {
+        return;
     }
-    while Instant::now() < deadline {
-        thread::yield_now();
+    #[cfg(windows)]
+    {
+        thread_local! {
+            static TIMER: Option<crate::timer::Precise> = crate::timer::Precise::new();
+        }
+        if TIMER
+            .with(|t| t.as_ref().map(|t| t.sleep(deadline - now)))
+            .is_some()
+        {
+            return;
+        }
     }
+    thread::sleep(deadline - now);
 }
 
 /// A transport that accepts every write: `--demo` runs the whole app,

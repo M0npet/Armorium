@@ -1,0 +1,5 @@
+left=0.190,0.791
+right=0.836,0.784
+size=0.29
+strength=0.55
+halos=on

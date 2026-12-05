@@ -11,12 +11,20 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      # Reuses dependencies built by earlier releases (the "dist" profile).
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
       - name: Tag matches the version in Cargo.toml
         shell: pwsh
         run: |
