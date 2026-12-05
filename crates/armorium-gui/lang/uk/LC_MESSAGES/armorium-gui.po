@@ -278,3 +278,106 @@ msgstr "Світіння за вікном повторює анімацію п�
 
 msgid "Lighting options"
 msgstr "Налаштування підсвітки"
+
+# Microphone tab
+msgid "Microphone"
+msgstr "Мікрофон"
+
+msgid "The microphone engine is on. Windows Audio was restarted."
+msgstr "Рушій мікрофона увімкнено. Windows Audio перезапущено."
+
+msgid "The microphone engine is off; the microphone's own effects are back."
+msgstr "Рушій мікрофона вимкнено; власні ефекти мікрофона повернуто."
+
+msgid "The microphone engine wasn't changed: {}"
+msgstr "Рушій мікрофона не змінено: {}"
+
+msgid "On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor"
+msgstr "На ПК, власний рушій Armorium: шумозаглушення (RNNoise), гейт, чіткість, компресор"
+
+msgid "Natural"
+msgstr "Природний"
+
+msgid "Clear voice"
+msgstr "Чистий голос"
+
+msgid "Noisy room"
+msgstr "Шумна кімната"
+
+msgid "Broadcast"
+msgstr "Трансляція"
+
+msgid "Voice processing"
+msgstr "Обробка голосу"
+
+msgid "Noise suppression"
+msgstr "Шумозаглушення"
+
+msgid "Noise gate"
+msgstr "Шумовий гейт"
+
+msgid "Clarity"
+msgstr "Чіткість"
+
+msgid "Compressor"
+msgstr "Компресор"
+
+msgid "Gain"
+msgstr "Підсилення"
+
+msgid "Low cut"
+msgstr "Зріз низів"
+
+msgid "Removes rumble and desk thumps below 100 Hz."
+msgstr "Прибирає гул і стуки по столу нижче 100 Гц."
+
+msgid "Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech."
+msgstr "Шумозаглушення — це RNNoise, невелика нейромережа, що працює на ПК; додає 20 мс затримки. Гейт між словами глушить усе, що тихіше за поріг. Чіткість піднімає голос близько 3 кГц; компресор вирівнює гучну й тиху мову."
+
+msgid "Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only."
+msgstr "Windows не бачить мікрофон {}. Під'єднайте гарнітуру; рівень і вимкнення звуку працюють лише у Windows."
+
+msgid "Level"
+msgstr "Рівень"
+
+msgid "Input"
+msgstr "Вхід"
+
+msgid "Muted"
+msgstr "Вимкнено"
+
+msgid "Mute"
+msgstr "Вимкнути мікрофон"
+
+msgid "Sound engine"
+msgstr "Звуковий рушій"
+
+msgid "On: the microphone goes through Armorium."
+msgstr "Увімкнено: мікрофон іде через Armorium."
+
+msgid "Working on it..."
+msgstr "Виконується..."
+
+msgid "Off: these settings are kept but not applied yet."
+msgstr "Вимкнено: налаштування збережено, але ще не застосовано."
+
+msgid "Not available here."
+msgstr "Тут недоступно."
+
+msgid "Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Зараз мікрофон використовує AI-шумозаглушення ASUS (Fortemedia). Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
+
+msgid "Now the microphone uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Зараз мікрофон використовує ефект іншої програми. Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
+
+msgid "Now the microphone has no effects."
+msgstr "Зараз у мікрофона немає ефектів."
+
+msgid "Turn the engine off"
+msgstr "Вимкнути рушій"
+
+msgid "Turn the engine on"
+msgstr "Увімкнути рушій"
+
+msgid "Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds."
+msgstr "Потрібні права адміністратора. Windows Audio перезапуститься — весь звук зникне на кілька секунд."

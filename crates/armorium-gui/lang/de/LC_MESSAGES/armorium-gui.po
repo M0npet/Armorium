@@ -278,3 +278,106 @@ msgstr "Das Leuchten hinter dem Fenster folgt den Lichtanimationen. Aus bleibt e
 
 msgid "Lighting options"
 msgstr "Lichtoptionen"
+
+# Microphone tab
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "The microphone engine is on. Windows Audio was restarted."
+msgstr "Die Mikrofon-Engine ist an. Windows-Audio wurde neu gestartet."
+
+msgid "The microphone engine is off; the microphone's own effects are back."
+msgstr "Die Mikrofon-Engine ist aus; die eigenen Effekte des Mikrofons sind zurück."
+
+msgid "The microphone engine wasn't changed: {}"
+msgstr "Die Mikrofon-Engine wurde nicht geändert: {}"
+
+msgid "On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor"
+msgstr "Auf dem PC, Armoriums eigene Engine: Rauschunterdrückung (RNNoise), Gate, Klarheit, Kompressor"
+
+msgid "Natural"
+msgstr "Natürlich"
+
+msgid "Clear voice"
+msgstr "Klare Stimme"
+
+msgid "Noisy room"
+msgstr "Lauter Raum"
+
+msgid "Broadcast"
+msgstr "Broadcast"
+
+msgid "Voice processing"
+msgstr "Sprachverarbeitung"
+
+msgid "Noise suppression"
+msgstr "Rauschunterdrückung"
+
+msgid "Noise gate"
+msgstr "Noise Gate"
+
+msgid "Clarity"
+msgstr "Klarheit"
+
+msgid "Compressor"
+msgstr "Kompressor"
+
+msgid "Gain"
+msgstr "Verstärkung"
+
+msgid "Low cut"
+msgstr "Low Cut"
+
+msgid "Removes rumble and desk thumps below 100 Hz."
+msgstr "Entfernt Rumpeln und Tischklopfen unter 100 Hz."
+
+msgid "Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech."
+msgstr "Die Rauschunterdrückung ist RNNoise, ein kleines neuronales Netz auf dem PC; sie fügt 20 ms Verzögerung hinzu. Das Gate schaltet zwischen den Wörtern alles stumm, was leiser als die Schwelle ist. Klarheit hebt die Stimme um 3 kHz an; der Kompressor gleicht laute und leise Sprache aus."
+
+msgid "Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only."
+msgstr "Windows führt das Mikrofon von {} nicht. Schließe das Headset an; Pegel und Stummschaltung gibt es nur unter Windows."
+
+msgid "Level"
+msgstr "Pegel"
+
+msgid "Input"
+msgstr "Eingang"
+
+msgid "Muted"
+msgstr "Stumm"
+
+msgid "Mute"
+msgstr "Stummschalten"
+
+msgid "Sound engine"
+msgstr "Sound-Engine"
+
+msgid "On: the microphone goes through Armorium."
+msgstr "An: Das Mikrofon läuft durch Armorium."
+
+msgid "Working on it..."
+msgstr "Wird ausgeführt..."
+
+msgid "Off: these settings are kept but not applied yet."
+msgstr "Aus: Die Einstellungen sind gespeichert, aber noch nicht aktiv."
+
+msgid "Not available here."
+msgstr "Hier nicht verfügbar."
+
+msgid "Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Jetzt nutzt das Mikrofon die KI-Rauschunterdrückung von ASUS (Fortemedia). Beim Einschalten der Engine wird sie gesichert und beim Ausschalten zurückgesetzt."
+
+msgid "Now the microphone uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Jetzt nutzt das Mikrofon den Effekt eines anderen Programms. Beim Einschalten der Engine wird er gesichert und beim Ausschalten zurückgesetzt."
+
+msgid "Now the microphone has no effects."
+msgstr "Jetzt hat das Mikrofon keine Effekte."
+
+msgid "Turn the engine off"
+msgstr "Engine ausschalten"
+
+msgid "Turn the engine on"
+msgstr "Engine einschalten"
+
+msgid "Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds."
+msgstr "Braucht Administratorrechte. Windows-Audio startet neu, der Ton ist für ein paar Sekunden weg."

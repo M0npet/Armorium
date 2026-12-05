@@ -43,9 +43,20 @@ pub use windows::{
     find_inputs, find_outputs, install, remove, restart_audio, status, Output, Status,
 };
 
-/// Folder of the settings files: `%ProgramData%\Armorium\eq`.
+/// Folder of the settings files: `%ProgramData%\Armorium\eq` (on other
+/// systems, where there is no engine yet, `~/.config/Armorium/eq`).
 pub fn settings_dir() -> PathBuf {
-    let base = std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into());
+    let base = std::env::var_os("ProgramData").unwrap_or_else(|| {
+        if cfg!(windows) {
+            r"C:\ProgramData".into()
+        } else {
+            std::env::var_os("XDG_CONFIG_HOME").unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                    .join(".config")
+                    .into()
+            })
+        }
+    });
     PathBuf::from(base).join("Armorium").join("eq")
 }
 

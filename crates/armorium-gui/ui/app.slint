@@ -75,7 +75,7 @@ export global Icons {
 }
 
 // A device in the sidebar. `tabs` lists what it supports, in order:
-// 0 Lighting, 1 Equalizer, 2 Device (information).
+// 0 Lighting, 1 Equalizer, 3 Microphone, 2 Device (information).
 export struct DeviceEntry {
     name: string,
     state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected, 4 demo
@@ -133,7 +133,7 @@ global Names {
     }
 
     public pure function tab-label(t: int) -> string {
-        return [@tr("Lighting"), @tr("Equalizer"), @tr("Device")][t];
+        return [@tr("Lighting"), @tr("Equalizer"), @tr("Device"), @tr("Microphone")][t];
     }
 }
 
@@ -817,6 +817,67 @@ component HeadsetArt inherits Rectangle {
 }
 
 // One band of the equaliser: a vertical fader from -12 to +12 dB.
+// One setting of the microphone: name, slider, value. `lo`/`hi` are the
+// range of the value; the slider itself runs 0..1.
+component MicSlider inherits HorizontalLayout {
+    in property <string> label;
+    in property <float> value;
+    in property <float> lo: 0;
+    in property <float> hi: 100;
+    in property <string> unit;
+    in property <bool> enabled: true;
+    in property <color> accent;
+    // A switch next to the name (the gate): the slider follows `on`.
+    in property <bool> has-switch;
+    in-out property <bool> on;
+    callback changed(float);
+    callback switched(bool);
+    spacing: 16px;
+    height: 30px;
+    HorizontalLayout {
+        width: 170px;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.enabled ? Palette.text : Palette.dim;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.has-switch: VerticalLayout {
+            alignment: center;
+            Toggle {
+                on <=> root.on;
+                accent: root.accent;
+                toggled(on) => {
+                    root.switched(on);
+                }
+            }
+        }
+    }
+
+    ValueSlider {
+        horizontal-stretch: 1;
+        y: (parent.height - self.height) / 2;
+        accent: root.accent;
+        enabled: root.enabled;
+        value: (root.value - root.lo) / (root.hi - root.lo);
+        changed(v) => {
+            root.changed(root.lo + v * (root.hi - root.lo));
+        }
+    }
+
+    Text {
+        width: 76px;
+        text: Math.round(root.value * 10) / 10 + " " + root.unit;
+        font-family: "Tektur";
+        color: Palette.dim;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
 component EqBand inherits Rectangle {
     in property <float> db;
     in property <string> freq;
@@ -959,6 +1020,29 @@ export component AppWindow inherits Window {
     in property <int> eq-preset; // -1 custom
     in property <float> eq-preamp; // dB, -12..0
 
+    // Microphone of the selected device. Fields of mic-changed(field, v):
+    // 0 noise suppression %, 1 gate on (0/1), 2 gate threshold dBFS,
+    // 3 low cut (0/1), 4 clarity dB, 5 compressor %, 6 gain dB.
+    in-out property <bool> mic-on;
+    in property <int> mic-preset; // -1 custom
+    in property <float> mic-denoise;
+    in-out property <bool> mic-gate;
+    in property <float> mic-gate-db: -50;
+    in-out property <bool> mic-low-cut;
+    in property <float> mic-clarity;
+    in property <float> mic-compressor;
+    in property <float> mic-gain;
+    // Windows' side: level, mute, live peak, the engine on the microphone.
+    in property <bool> mic-found; // the device's microphone is in Windows
+    in property <float> mic-level; // 0..1
+    in-out property <bool> mic-mute;
+    in property <float> mic-peak; // 0..1
+    // 0 unavailable, 1 not installed, 2 installed, 3 working on it
+    in property <int> mic-engine;
+    // What sits in the microphone's effect slot when the engine doesn't:
+    // 0 nothing, 1 Fortemedia (ASUS AI noise cancelling), 2 something else
+    in property <int> mic-effect;
+
     // Settings
     in-out property <int> language: 0; // 0 system, 1 English, 2 Ukrainian, 3 German
     in-out property <bool> off-screen: true;
@@ -991,6 +1075,13 @@ export component AppWindow inherits Window {
     callback eq-preset-picked(int);
     callback eq-toggled(bool);
     callback eq-preamp-changed(float);
+    callback mic-toggled(bool);
+    callback mic-preset-picked(int);
+    callback mic-changed(int, float);
+    callback mic-level-changed(float);
+    callback mic-mute-toggled(bool);
+    callback mic-install();
+    callback mic-remove();
     callback away-changed();
     callback reconnect();
     callback restart-admin();
@@ -1039,6 +1130,15 @@ export component AppWindow inherits Window {
         }
         if root.toast-kind == 9 {
             return @tr("Armorium wasn't restarted: Windows didn't get permission.");
+        }
+        if root.toast-kind == 10 {
+            return @tr("The microphone engine is on. Windows Audio was restarted.");
+        }
+        if root.toast-kind == 11 {
+            return @tr("The microphone engine is off; the microphone's own effects are back.");
+        }
+        if root.toast-kind == 12 {
+            return @tr("The microphone engine wasn't changed: {}", root.toast-arg);
         }
         return "";
     }
@@ -1894,6 +1994,252 @@ export component AppWindow inherits Window {
                 }
             }
 
+            // ------------------------------------------ Microphone tab
+            if root.section == 0 && root.tab == 3: VerticalLayout {
+                vertical-stretch: 1;
+                padding: 32px;
+                padding-top: 18px;
+                spacing: 18px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    for p[i] in [@tr("Natural"), @tr("Clear voice"), @tr("Noisy room"), @tr("Broadcast")]: Chip {
+                        width: 124px;
+                        label: p;
+                        accent: root.accent;
+                        selected: root.mic-preset == i;
+                        clicked => {
+                            root.mic-preset-picked(i);
+                        }
+                    }
+                    if root.mic-preset < 0: Chip {
+                        width: 96px;
+                        label: @tr("Custom");
+                        accent: root.accent;
+                        selected: true;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Text {
+                        text: @tr("Voice processing");
+                        color: root.mic-on ? Palette.text : Palette.dim;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            on <=> root.mic-on;
+                            accent: root.accent;
+                            toggled(on) => {
+                                root.mic-toggled(on);
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 18px;
+                    alignment: start;
+                    vertical-stretch: 0;
+
+                    // Left: the voice chain.
+                    Plate {
+                        horizontal-stretch: 3;
+                        heading: @tr("Voice processing");
+                        accent: root.accent;
+                        MicSlider {
+                            label: @tr("Noise suppression");
+                            value: root.mic-denoise;
+                            unit: "%";
+                            enabled: root.mic-on;
+                            accent: root.accent;
+                            changed(v) => {
+                                root.mic-changed(0, Math.round(v));
+                            }
+                        }
+
+                        MicSlider {
+                            label: @tr("Noise gate");
+                            value: root.mic-gate-db;
+                            lo: -80;
+                            hi: -20;
+                            unit: "dB";
+                            enabled: root.mic-on && root.mic-gate;
+                            accent: root.accent;
+                            has-switch: true;
+                            on <=> root.mic-gate;
+                            changed(v) => {
+                                root.mic-changed(2, Math.round(v));
+                            }
+                            switched(on) => {
+                                root.mic-changed(1, on ? 1 : 0);
+                            }
+                        }
+
+                        MicSlider {
+                            label: @tr("Clarity");
+                            value: root.mic-clarity;
+                            hi: 12;
+                            unit: "dB";
+                            enabled: root.mic-on;
+                            accent: root.accent;
+                            changed(v) => {
+                                root.mic-changed(4, Math.round(v * 2) / 2);
+                            }
+                        }
+
+                        MicSlider {
+                            label: @tr("Compressor");
+                            value: root.mic-compressor;
+                            unit: "%";
+                            enabled: root.mic-on;
+                            accent: root.accent;
+                            changed(v) => {
+                                root.mic-changed(5, Math.round(v));
+                            }
+                        }
+
+                        MicSlider {
+                            label: @tr("Gain");
+                            value: root.mic-gain;
+                            hi: 24;
+                            unit: "dB";
+                            enabled: root.mic-on;
+                            accent: root.accent;
+                            changed(v) => {
+                                root.mic-changed(6, Math.round(v * 2) / 2);
+                            }
+                        }
+
+                        SettingRow {
+                            title: @tr("Low cut");
+                            note: @tr("Removes rumble and desk thumps below 100 Hz.");
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle {
+                                    on <=> root.mic-low-cut;
+                                    accent: root.accent;
+                                    toggled(on) => {
+                                        root.mic-changed(3, on ? 1 : 0);
+                                    }
+                                }
+                            }
+                        }
+
+                        Note {
+                            text: @tr("Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech.");
+                        }
+                    }
+
+                    // Right: Windows' side of the microphone.
+                    VerticalLayout {
+                        horizontal-stretch: 2;
+                        spacing: 18px;
+                        alignment: start;
+                        Plate {
+                            heading: @tr("Microphone");
+                            accent: root.accent;
+                            if !root.mic-found: Note {
+                                text: @tr("Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only.", root.dev.name);
+                            }
+                            if root.mic-found: MicSlider {
+                                label: @tr("Level");
+                                value: root.mic-level * 100;
+                                unit: "%";
+                                accent: root.accent;
+                                changed(v) => {
+                                    root.mic-level-changed(Math.round(v) / 100);
+                                }
+                            }
+                            if root.mic-found: HorizontalLayout {
+                                spacing: 16px;
+                                height: 30px;
+                                Text {
+                                    width: 170px;
+                                    text: @tr("Input");
+                                    vertical-alignment: center;
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    y: (parent.height - 8px) / 2;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: #ffffff14;
+                                    Rectangle {
+                                        x: 0;
+                                        width: parent.width * min(1, root.mic-peak);
+                                        border-radius: 4px;
+                                        background: root.mic-mute ? Palette.faint : root.mic-peak > 0.9 ? Palette.bad : Palette.ok;
+                                    }
+                                }
+
+                                Text {
+                                    width: 76px;
+                                    text: root.mic-mute ? @tr("Muted") : "";
+                                    color: Palette.warn;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if root.mic-found: SettingRow {
+                                title: @tr("Mute");
+                                VerticalLayout {
+                                    alignment: center;
+                                    Toggle {
+                                        on <=> root.mic-mute;
+                                        accent: root.accent;
+                                        toggled(on) => {
+                                            root.mic-mute-toggled(on);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Plate {
+                            heading: @tr("Sound engine");
+                            accent: root.accent;
+                            Text {
+                                text: root.mic-engine == 2 ? @tr("On: the microphone goes through Armorium.") : root.mic-engine == 3 ? @tr("Working on it...") : root.mic-engine == 1 ? @tr("Off: these settings are kept but not applied yet.") : @tr("Not available here.");
+                                color: root.mic-engine == 2 ? Palette.ok : root.mic-engine == 1 ? Palette.warn : Palette.dim;
+                                wrap: word-wrap;
+                            }
+
+                            if root.mic-engine == 1: Note {
+                                text: root.mic-effect == 1 ? @tr("Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off.") : root.mic-effect == 2 ? @tr("Now the microphone uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off.") : @tr("Now the microphone has no effects.");
+                            }
+
+                            if root.mic-engine == 1 || root.mic-engine == 2: HorizontalLayout {
+                                alignment: start;
+                                ActionButton {
+                                    width: 220px;
+                                    label: root.mic-engine == 2 ? @tr("Turn the engine off") : @tr("Turn the engine on");
+                                    clicked => {
+                                        if root.mic-engine == 2 {
+                                            root.mic-remove();
+                                        } else {
+                                            root.mic-install();
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.mic-engine == 1 || root.mic-engine == 2: Note {
+                                text: @tr("Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds.");
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+            }
+
             // ---------------------------------------------- Device tab
             if root.section == 0 && root.tab == 2: VerticalLayout {
                 vertical-stretch: 1;
@@ -1909,6 +2255,7 @@ export component AppWindow inherits Window {
                         { k: @tr("Connection"), v: root.backend-label() },
                         { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
                         { k: @tr("Equalizer"), v: @tr("On the PC, Armorium's own engine (the headset has none of its own)") },
+                        { k: @tr("Microphone"), v: @tr("On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor") },
                     ]: HorizontalLayout {
                         spacing: 16px;
                         Text {

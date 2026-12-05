@@ -18,6 +18,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod eq;
+mod mic;
 mod model;
 mod picture;
 mod power;
@@ -45,6 +46,7 @@ use worker::{Command, Status};
 const TAB_LIGHTING: i32 = 0;
 const TAB_EQUALIZER: i32 = 1;
 const TAB_DEVICE: i32 = 2;
+const TAB_MIC: i32 = 3;
 
 /// Messages at the bottom right (`toast-kind` in the window).
 #[derive(Clone, Copy)]
@@ -62,6 +64,9 @@ enum Toast {
     // Only Windows restarts as Administrator.
     #[cfg_attr(not(windows), allow(dead_code))]
     NotRestarted = 9,
+    MicOn = 10,
+    MicOff = 11,
+    MicFailed = 12,
 }
 
 /// Device states in the window (`DeviceEntry.state`).
@@ -87,6 +92,9 @@ struct Device {
     id: &'static str,
     name: &'static str,
     tabs: &'static [i32],
+    /// Part of the name Windows gives the device's microphone, if it has
+    /// one.
+    mic: Option<&'static str>,
 }
 
 /// The device the Lighting tab drives (the only one with lighting so far).
@@ -95,7 +103,8 @@ const LIGHT_DEVICE: &str = "rog-theta-71";
 const DEVICES: [Device; 1] = [Device {
     id: "rog-theta-71",
     name: "ROG Theta 7.1",
-    tabs: &[TAB_LIGHTING, TAB_EQUALIZER, TAB_DEVICE],
+    tabs: &[TAB_LIGHTING, TAB_EQUALIZER, TAB_MIC, TAB_DEVICE],
+    mic: Some("ROG Theta"),
 }];
 
 /// What the window shares between its callbacks.
@@ -194,6 +203,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
                 ui.set_tab(dev.tabs[0]);
             }
             show_eq(&ui, &app);
+            mic::show(&ui);
             show_device_settings(&ui, &app);
         }
     });
@@ -284,6 +294,8 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     });
 
     equalizer(&ui, &app);
+    let mic_timer = Timer::default();
+    mic::wire(&ui, &app, &mic_timer);
     away(&ui, &app, &tx);
     connection(&ui, &app, &tx);
     headset_picture(&ui);
@@ -394,8 +406,13 @@ fn toast(ui: &AppWindow, app: &App, kind: Toast, arg: &str) {
 /// Saves the settings, or says why it couldn't.
 fn save_settings(ui: &AppWindow, app: &App) {
     if let Err(e) = app.settings.borrow().save() {
-        toast(ui, app, Toast::SettingsNotSaved, &e.to_string());
+        save_failed(ui, app, &e.to_string());
     }
+}
+
+/// Says that settings couldn't be saved, and why.
+fn save_failed(ui: &AppWindow, app: &App, why: &str) {
+    toast(ui, app, Toast::SettingsNotSaved, why);
 }
 
 /// The language from Settings, and switching it from the window.

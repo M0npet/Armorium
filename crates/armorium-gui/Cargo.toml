@@ -17,6 +17,8 @@ path = "src/main.rs"
 armorium-core.workspace = true
 armorium-devices.workspace = true
 armorium-eq.workspace = true
+armorium-voice.workspace = true
+armorium-engine.workspace = true
 # `unstable-winit-030`: the window has no system frame, so moving and
 # resizing it go through winit (see main.rs).
 slint = { version = "1.19", features = ["unstable-winit-030"] }

@@ -298,8 +298,10 @@ version = "0.1.0"
 dependencies = [
  "armorium-core",
  "armorium-devices",
+ "armorium-engine",
  "armorium-eq",
  "armorium-rtsuapx",
+ "armorium-voice",
  "slint",
  "slint-build",
  "sys-locale",
