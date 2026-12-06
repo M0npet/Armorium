@@ -1,0 +1,308 @@
+// The headset preview: your own picture or the built-in one, lit by the
+// zone colours, or our own drawing when there is no picture.
+
+import { Icons } from "theme.slint";
+
+// Your own headset picture (see src/picture.rs): loaded from Armorium's
+// folder at run time, so changing it needs no build.
+// The built-in picture of the ROG Theta 7.1 (assets/headset), shown
+// unless there is your own.
+export global BuiltinHeadset {
+    out property <image> photo: @image-url("../assets/headset/headset.png");
+    out property <image> mask-l: @image-url("../assets/headset/glow-l.png");
+    out property <image> mask-r: @image-url("../assets/headset/glow-r.png");
+}
+
+export global HeadsetPicture {
+    // 0 none (drawn headset), 1 your own, 2 yours has an error (the
+    // built-in one is shown), 3 the built-in one
+    in property <int> status;
+    in property <string> error;
+    in property <string> folder;
+    in property <image> photo;
+    in property <bool> masks;
+    in property <image> mask-l;
+    in property <image> mask-r;
+    in property <bool> halos: true;
+    in property <float> l-x: 0.25;
+    in property <float> l-y: 0.72;
+    in property <float> r-x: 0.75;
+    in property <float> r-y: 0.72;
+    in property <float> size: 0.42;
+    in property <float> strength: 0.85;
+}
+
+// The emblem lit like the logo on an ear cup: a soft halo, a few wide
+// faint strokes for the bloom, and a bright core.
+export component Emblem inherits Rectangle {
+    in property <color> glow;
+    in property <bool> lit: true;
+    property <float> k: self.width / 100px;
+    Rectangle {
+        width: parent.width * 1.9;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: @radial-gradient(circle, root.glow.with-alpha(root.lit ? 0.62 : 0) 0%, root.glow.with-alpha(root.lit ? 0.2 : 0) 38%, root.glow.with-alpha(0) 70%);
+    }
+
+    for g in [{ w: 16, a: 0.13 }, { w: 10, a: 0.24 }, { w: 5.5, a: 0.5 }]: Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: Icons.emblem;
+        stroke: root.glow.with-alpha(root.lit ? g.a : 0);
+        stroke-width: g.w * root.k * 1px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: Icons.emblem;
+        stroke: root.lit ? root.glow.mix(white, 0.55) : #2e2a2e;
+        stroke-width: 2.4 * root.k * 1px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+}
+
+// One ear cup, drawn in a 64x76 box: cushion behind, an angular shell,
+// an inner plate edged by a light strip, and the emblem in the middle.
+// side: -1 for the left cup (cushion shows on its right), 1 for the right.
+export component Cup inherits Rectangle {
+    in property <color> glow;
+    in property <bool> lit;
+    in property <float> side: -1;
+    property <float> k: self.width / 64px;
+    property <string> shell: "M15 0 L49 0 L64 15 L64 56 L46 76 L18 76 L0 56 L0 15 Z";
+    property <string> plate: "M19 11 L45 11 L53 19 L53 52 L41 65 L23 65 L11 52 L11 19 Z";
+
+    Path {
+        x: -root.side * 5 * root.k * 1px;
+        y: 3 * root.k * 1px;
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.shell;
+        fill: @linear-gradient(90deg, #141519 0%, #1c1e23 50%, #141519 100%);
+        stroke: #0a0b0d;
+        stroke-width: 1px;
+    }
+
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.shell;
+        fill: @linear-gradient(155deg, #353840 0%, #1b1d22 38%, #0d0e10 100%);
+        stroke: #3d414a;
+        stroke-width: 1.2px;
+    }
+
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: "M17 4 L47 4 L60 17 L60 54 L44 72 L20 72 L4 54 L4 17 Z";
+        stroke: #ffffff10;
+        stroke-width: 1px;
+        fill: transparent;
+    }
+
+    for g in [{ w: 9, a: 0.12 }, { w: 5, a: 0.26 }, { w: 2.6, a: 0.55 }]: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.plate;
+        stroke: root.glow.with-alpha(root.lit ? g.a : 0);
+        stroke-width: g.w * root.k * 1px;
+        fill: transparent;
+    }
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 64;
+        viewbox-height: 76;
+        commands: root.plate;
+        fill: @linear-gradient(160deg, #191b1f 0%, #08090a 100%);
+        stroke: root.lit ? root.glow.mix(white, 0.6) : #2e3036;
+        stroke-width: 1.1 * root.k * 1px;
+    }
+
+    for i in 3: Rectangle {
+        x: (24 + i * 6) * root.k * 1px;
+        y: 57 * root.k * 1px;
+        width: 4 * root.k * 1px;
+        height: 1.4 * root.k * 1px;
+        border-radius: self.height / 2;
+        background: #ffffff14;
+    }
+
+    Emblem {
+        x: (32 - 14) * root.k * 1px;
+        y: (37 - 14) * root.k * 1px;
+        width: 28 * root.k * 1px;
+        height: self.width;
+        glow: root.glow;
+        lit: root.lit;
+    }
+}
+
+// The headset seen from behind, drawn in a 200x200 box: padded headband
+// with sliders and yokes, and the two lit ear cups.
+export component DrawnHeadset inherits Rectangle {
+    in property <color> glow-l;
+    in property <color> glow-r;
+    in property <bool> lit;
+    property <float> k: self.width / 200px;
+
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M30 98 C28 10 172 10 170 98 L158 98 C160 28 40 28 42 98 Z";
+        fill: @linear-gradient(180deg, #2b2d33 0%, #15161a 100%);
+        stroke: #3a3d45;
+        stroke-width: 1px;
+    }
+
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M46 92 C45 38 155 38 154 92";
+        stroke: #0c0d0f;
+        stroke-width: 7 * root.k * 1px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M44 70 C50 18 150 18 156 70";
+        stroke: @linear-gradient(90deg, root.glow-l.with-alpha(root.lit ? 0.55 : 0.08) 0%, #ffffff12 50%, root.glow-r.with-alpha(root.lit ? 0.55 : 0.08) 100%);
+        stroke-width: 1.4 * root.k * 1px;
+        fill: transparent;
+    }
+
+    for sx in [33, 155]: Rectangle {
+        x: sx * root.k * 1px;
+        y: 92 * root.k * 1px;
+        width: 12 * root.k * 1px;
+        height: 18 * root.k * 1px;
+        border-radius: 2 * root.k * 1px;
+        background: @linear-gradient(90deg, #474a52 0%, #8a8e96 45%, #383b41 100%);
+        for n in 3: Rectangle {
+            y: (4 + n * 4.5) * root.k * 1px;
+            width: parent.width;
+            height: 0.8 * root.k * 1px;
+            background: #00000066;
+        }
+    }
+    for cx in [39, 161]: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 200;
+        viewbox-height: 200;
+        commands: "M" + (cx - 30) + " 128 L" + (cx - 30) + " 118 C" + (cx - 30) + " 108 " + (cx - 18) + " 108 " + cx + " 108 C" + (cx + 18) + " 108 " + (cx + 30) + " 108 " + (cx + 30) + " 118 L" + (cx + 30) + " 128";
+        stroke: @linear-gradient(90deg, #2c2e33 0%, #5a5e66 50%, #2c2e33 100%);
+        stroke-width: 4 * root.k * 1px;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+
+    for z in [{ cx: 39, c: root.glow-l }, { cx: 161, c: root.glow-r }]: Rectangle {
+        x: (z.cx - 60) * root.k * 1px;
+        y: (156 - 60) * root.k * 1px;
+        width: 120 * root.k * 1px;
+        height: self.width;
+        background: @radial-gradient(circle, z.c.with-alpha(root.lit ? 0.28 : 0) 0%, z.c.with-alpha(0) 65%);
+    }
+
+    Cup {
+        x: (39 - 34) * root.k * 1px;
+        y: 116 * root.k * 1px;
+        width: 68 * root.k * 1px;
+        height: 80.75 * root.k * 1px;
+        glow: root.glow-l;
+        lit: root.lit;
+        side: -1;
+    }
+
+    Cup {
+        x: (161 - 34) * root.k * 1px;
+        y: 116 * root.k * 1px;
+        width: 68 * root.k * 1px;
+        height: 80.75 * root.k * 1px;
+        glow: root.glow-r;
+        lit: root.lit;
+        side: 1;
+    }
+}
+
+// The preview: your own picture when there is one (HeadsetPicture),
+// otherwise our drawing. The picture is lit by the zone colours through
+// its masks and/or soft halos over the logos.
+export component HeadsetArt inherits Rectangle {
+    in property <color> glow-l;
+    in property <color> glow-r;
+    in property <bool> lit;
+
+    if HeadsetPicture.status == 0: DrawnHeadset {
+        width: root.width;
+        height: root.height;
+        glow-l: root.glow-l;
+        glow-r: root.glow-r;
+        lit: root.lit;
+    }
+    if HeadsetPicture.status != 0: Rectangle {
+        Image {
+            width: root.width;
+            height: root.height;
+            source: HeadsetPicture.photo;
+            image-fit: contain;
+        }
+
+        if HeadsetPicture.masks: Image {
+            width: root.width;
+            height: root.height;
+            source: HeadsetPicture.mask-l;
+            image-fit: contain;
+            colorize: root.glow-l;
+            opacity: root.lit ? 1 : 0;
+        }
+        if HeadsetPicture.masks: Image {
+            width: root.width;
+            height: root.height;
+            source: HeadsetPicture.mask-r;
+            image-fit: contain;
+            colorize: root.glow-r;
+            opacity: root.lit ? 1 : 0;
+        }
+        if HeadsetPicture.halos: Rectangle {
+            for z in [
+                { x: HeadsetPicture.l-x, y: HeadsetPicture.l-y, c: root.glow-l },
+                { x: HeadsetPicture.r-x, y: HeadsetPicture.r-y, c: root.glow-r },
+            ]: Rectangle {
+                property <float> a: root.lit ? HeadsetPicture.strength : 0;
+                width: root.width * HeadsetPicture.size;
+                height: self.width;
+                x: root.width * z.x - self.width / 2;
+                y: root.height * z.y - self.height / 2;
+                background: @radial-gradient(circle, z.c.with-alpha(self.a) 0%, z.c.with-alpha(self.a * 0.4) 22%, z.c.with-alpha(0) 60%);
+            }
+        }
+    }
+}

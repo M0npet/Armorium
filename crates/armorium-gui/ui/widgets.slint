@@ -1,0 +1,720 @@
+// The building blocks of the window: armour plates, buttons, sliders,
+// toggles, fields. They only draw and report input; the window decides.
+
+import { Palette, Theme } from "theme.slint";
+
+export component Icon inherits Path {
+    in property <color> tint: Palette.text;
+    in property <length> weight: 1.7px;
+    width: 20px;
+    height: 20px;
+    viewbox-width: 24;
+    viewbox-height: 24;
+    stroke: self.tint;
+    stroke-width: self.weight;
+    stroke-line-cap: round;
+    fill: transparent;
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    callback clicked;
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    background: ta.has-hover ? Palette.hover : transparent;
+    Icon {
+        commands: root.icon;
+        tint: Palette.dim;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Title bar button (minimise, maximise, close): square, flat.
+export component WinButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> danger;
+    callback clicked;
+    width: 46px;
+    height: 38px;
+    background: ta.has-hover ? (root.danger ? #e81123 : Palette.hover) : transparent;
+    Icon {
+        width: 15px;
+        height: 15px;
+        weight: 1.3px;
+        commands: root.icon;
+        tint: ta.has-hover ? Palette.text : Palette.dim;
+    }
+
+    ta := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Headings use Tektur; everything else inherits Onest from the window.
+export component Heading inherits Text {
+    font-family: "Tektur";
+    font-weight: 600;
+    color: Palette.text;
+    font-size: 15px;
+}
+
+export component Note inherits Text {
+    color: Palette.dim;
+    font-size: 12.5px;
+    wrap: word-wrap;
+}
+
+// An armour plate: a graphite panel with its top-right corner cut off. The
+// cut carries a short stroke in the lighting colour.
+export component Plate inherits Rectangle {
+    in property <string> heading;
+    in property <color> accent: Palette.edge;
+    in property <length> cut: 18px;
+    in property <length> pad: 20px;
+    in property <length> gap: 14px;
+    vertical-stretch: 0;
+    // The outline is built as a string, so it uses whole pixels only: in
+    // some languages numbers turn into text with a decimal comma.
+    property <int> w: max(2, Math.round(self.width / 1px));
+    property <int> h: max(2, Math.round(self.height / 1px));
+    property <int> c: Math.round(self.cut / 1px);
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        commands: "M1 1 L" + (root.w - root.c) + " 1 L" + (root.w - 1) + " " + root.c + " L" + (root.w - 1) + " " + (root.h - 1) + " L1 " + (root.h - 1) + " Z";
+        fill: Theme.plate;
+        stroke: Palette.edge;
+        stroke-width: 1px;
+    }
+
+    Path {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.w;
+        viewbox-height: root.h;
+        commands: "M" + (root.w - root.c - 14) + " 1 L" + (root.w - root.c) + " 1 L" + (root.w - 1) + " " + root.c + " L" + (root.w - 1) + " " + (root.c + 14);
+        stroke: root.accent;
+        stroke-width: 1.6px;
+        fill: transparent;
+    }
+
+    VerticalLayout {
+        padding: root.pad;
+        padding-top: root.pad - 4px;
+        spacing: root.gap;
+        if root.heading != "": Heading {
+            text: root.heading;
+        }
+        @children
+    }
+}
+
+// A thin rule between groups inside a plate.
+export component Rule inherits Rectangle {
+    height: 1px;
+    background: Palette.edge.with-alpha(0.7);
+}
+
+// A choice button. Rounded corners are kept for things you press.
+export component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <color> accent: Palette.rog;
+    in property <bool> numeric;
+    callback clicked;
+    height: 34px;
+    border-radius: 6px;
+    background: root.selected ? root.accent.with-alpha(0.16) : ta.has-hover && root.enabled ? #ffffff12 : #ffffff08;
+    border-width: 1px;
+    border-color: root.selected ? root.accent.with-alpha(0.9) : #ffffff0f;
+    opacity: root.enabled ? 1 : 0.45;
+    animate background, border-color { duration: 110ms; }
+    Text {
+        text: root.label;
+        color: root.selected ? Palette.text : Palette.dim;
+        font-family: root.numeric ? "Tektur" : "Onest";
+        font-weight: root.selected ? 600 : 500;
+        font-size: 13px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The main action of a plate: a light filled button.
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 40px;
+    border-radius: 6px;
+    background: !root.enabled ? #ffffff0d : ta.pressed ? #c9ccd1 : ta.has-hover ? #ffffff : Palette.text;
+    Text {
+        text: root.label;
+        color: root.enabled ? #15171B : Palette.faint;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Click, then press the keys: catches a hotkey (Rust decides whether it
+// can be one). Esc or clicking elsewhere stops listening.
+export component KeyCapture inherits Rectangle {
+    in property <string> keys;
+    in property <color> accent;
+    callback captured(string, bool, bool, bool, bool) -> bool;
+    height: 30px;
+    width: max(140px, txt.preferred-width + 26px);
+    border-radius: 6px;
+    background: fs.has-focus ? root.accent.with-alpha(0.18) : ta.has-hover ? #ffffff14 : #ffffff0a;
+    border-width: 1px;
+    border-color: fs.has-focus ? root.accent : #ffffff24;
+    txt := Text {
+        text: fs.has-focus ? @tr("Press the keys…") : root.keys;
+        color: Palette.text;
+        font-family: "Tektur";
+        font-size: 13px;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            fs.focus();
+        }
+    }
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                self.clear-focus();
+                return accept;
+            }
+            if root.captured(e.text, e.modifiers.control, e.modifiers.alt, e.modifiers.shift, e.modifiers.meta) {
+                self.clear-focus();
+            }
+            accept
+        }
+    }
+}
+
+// A secondary action: outlined, small.
+export component SmallButton inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+    height: 30px;
+    width: txt.preferred-width + 26px;
+    border-radius: 6px;
+    background: ta.pressed ? #ffffff1f : ta.has-hover ? #ffffff14 : #ffffff0a;
+    border-width: 1px;
+    border-color: #ffffff24;
+    txt := Text {
+        text: root.label;
+        color: Palette.text;
+        font-size: 13px;
+        font-weight: 600;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Tabs of the selected device, under its name.
+export component Tab inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <color> accent;
+    callback clicked;
+    height: 40px;
+    width: txt.preferred-width + 28px;
+    txt := Text {
+        text: root.label;
+        font-family: "Tektur";
+        font-size: 15px;
+        font-weight: root.selected ? 600 : 500;
+        color: root.selected ? Palette.text : ta.has-hover ? #c4c8cf : Palette.dim;
+    }
+
+    Rectangle {
+        y: parent.height - 2px;
+        x: 14px;
+        width: parent.width - 28px;
+        height: 2px;
+        background: root.selected ? root.accent : transparent;
+        animate background { duration: 120ms; }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A horizontal 0..1 slider.
+export component ValueSlider inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <color> accent: Palette.text;
+    in-out property <float> value;
+    callback changed(float);
+    height: 22px;
+    Rectangle {
+        y: (parent.height - 4px) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: #ffffff14;
+    }
+
+    Rectangle {
+        x: 0;
+        y: (parent.height - 4px) / 2;
+        width: root.value * root.width;
+        height: 4px;
+        border-radius: 2px;
+        background: root.enabled ? root.accent : Palette.faint;
+    }
+
+    Rectangle {
+        x: root.value * (root.width - 14px);
+        y: (parent.height - 14px) / 2;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.enabled ? Palette.text : Palette.faint;
+        border-width: 3px;
+        border-color: Palette.plate;
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.set-from(self.mouse-x);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-from(self.mouse-x);
+            }
+        }
+    }
+
+    function set-from(x: length) {
+        root.value = max(0, min(1, x / root.width));
+        root.changed(root.value);
+    }
+}
+
+export component HueBar inherits Rectangle {
+    in property <float> hue;
+    callback picked(float);
+    height: 14px;
+    border-radius: 7px;
+    background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
+    Rectangle {
+        x: root.hue * (root.width - 18px);
+        y: -2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        border-width: 3px;
+        border-color: white;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #000000aa;
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.picked(max(0, min(1, self.mouse-x / root.width)));
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.picked(max(0, min(1, self.mouse-x / root.width)));
+            }
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in-out property <bool> on;
+    in property <color> accent;
+    callback toggled(bool);
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.on ? root.accent : #ffffff1a;
+    animate background { duration: 120ms; }
+    Rectangle {
+        x: root.on ? parent.width - 21px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.on ? #15171B : Palette.dim;
+        animate x { duration: 120ms; }
+    }
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.on = !root.on;
+            root.toggled(root.on);
+        }
+    }
+}
+
+export component Swatch inherits Rectangle {
+    in property <color> c;
+    in property <bool> selected;
+    callback clicked;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    background: root.c;
+    border-width: root.selected ? 2px : 0;
+    border-color: white;
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// A setting row: title and explanation on the left, the control on the right.
+export component SettingRow inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    spacing: 24px;
+    VerticalLayout {
+        spacing: 4px;
+        horizontal-stretch: 1;
+        alignment: center;
+        Text {
+            text: root.title;
+            color: Palette.text;
+            font-weight: 600;
+        }
+
+        if root.note != "": Note {
+            text: root.note;
+        }
+    }
+
+    @children
+}
+
+// One setting of the microphone: name, slider, value. `lo`/`hi` are the
+// range of the value; the slider itself runs 0..1.
+export component MicSlider inherits HorizontalLayout {
+    in property <string> label;
+    in property <float> value;
+    in property <float> lo: 0;
+    in property <float> hi: 100;
+    in property <string> unit;
+    in property <bool> enabled: true;
+    in property <color> accent;
+    // A switch next to the name (the gate): the slider follows `on`.
+    in property <bool> has-switch;
+    in-out property <bool> on;
+    callback changed(float);
+    callback switched(bool);
+    in property <length> label-width: 170px;
+    in property <length> value-width: 76px;
+    spacing: 16px;
+    height: 30px;
+    HorizontalLayout {
+        width: root.label-width;
+        spacing: 8px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.label;
+            color: root.enabled ? Palette.text : Palette.dim;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        if root.has-switch: VerticalLayout {
+            alignment: center;
+            Toggle {
+                on <=> root.on;
+                accent: root.accent;
+                toggled(on) => {
+                    root.switched(on);
+                }
+            }
+        }
+    }
+
+    ValueSlider {
+        horizontal-stretch: 1;
+        y: (parent.height - self.height) / 2;
+        accent: root.accent;
+        enabled: root.enabled;
+        value: (root.value - root.lo) / (root.hi - root.lo);
+        changed(v) => {
+            root.changed(root.lo + v * (root.hi - root.lo));
+        }
+    }
+
+    Text {
+        width: root.value-width;
+        text: Math.round(root.value * 10) / 10 + " " + root.unit;
+        font-family: "Tektur";
+        color: Palette.dim;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+// Armorium's sound engine on one audio endpoint: state, what the endpoint
+// uses otherwise, and the switch.
+// A one-line text field. `committed` runs on Enter and when it loses focus.
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> numeric;
+    callback committed(string);
+    height: 32px;
+    border-radius: 6px;
+    background: #00000040;
+    border-width: 1px;
+    border-color: input.has-focus ? Palette.text.with-alpha(0.5) : #ffffff1f;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        input := TextInput {
+            text <=> root.text;
+            color: Palette.text;
+            font-family: root.numeric ? "Tektur" : "Onest";
+            font-size: 13px;
+            single-line: true;
+            vertical-alignment: center;
+            accepted => {
+                root.committed(self.text);
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.committed(self.text);
+                }
+            }
+        }
+    }
+
+    if root.text == "" && !input.has-focus: Text {
+        x: 10px;
+        width: parent.width - 20px;
+        text: root.placeholder;
+        color: Palette.faint;
+        font-size: 13px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// One line in the profile menu.
+export component MenuItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    in property <color> accent;
+    callback clicked;
+    height: 32px;
+    border-radius: 5px;
+    background: ta.has-hover && root.enabled ? #ffffff14 : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.selected ? root.accent : transparent;
+        }
+
+        Text {
+            text: root.label;
+            color: !root.enabled ? Palette.faint : root.selected ? Palette.text : Palette.dim;
+            font-weight: root.selected ? 600 : 400;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+    }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component EnginePlate inherits Plate {
+    in property <int> engine; // 0 unavailable, 1 off, 2 on, 3 working
+    in property <int> effect; // 0 nothing, 1 Fortemedia, 2 other, 3 Windows
+    in property <bool> capture; // a microphone rather than an output
+    callback install();
+    callback remove();
+    heading: @tr("Sound engine");
+    Text {
+        text: root.engine == 2 ? (root.capture ? @tr("On: the microphone goes through Armorium.") : @tr("On: the sound goes through Armorium.")) : root.engine == 3 ? @tr("Working on it...") : root.engine == 1 ? @tr("Off: these settings are kept but not applied yet.") : @tr("Not available here.");
+        color: root.engine == 2 ? Palette.ok : root.engine == 1 ? Palette.warn : Palette.dim;
+        wrap: word-wrap;
+    }
+
+    if root.engine == 1: Note {
+        text: root.effect == 1 ? @tr("Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off.") : root.effect == 2 ? @tr("Now the device uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off.") : root.effect == 3 ? @tr("Now Windows' standard effects are used. Turning the engine on saves them and puts them back when you turn the engine off.") : @tr("Now there are no effects.");
+    }
+
+    if root.engine == 1 || root.engine == 2: HorizontalLayout {
+        alignment: start;
+        ActionButton {
+            width: 220px;
+            label: root.engine == 2 ? @tr("Turn the engine off") : @tr("Turn the engine on");
+            clicked => {
+                if root.engine == 2 {
+                    root.remove();
+                } else {
+                    root.install();
+                }
+            }
+        }
+    }
+
+    if root.engine == 1 || root.engine == 2: Note {
+        text: @tr("Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds.");
+    }
+}
+
+// One band of the equaliser: a vertical fader from -12 to +12 dB.
+export component EqBand inherits Rectangle {
+    in property <float> db;
+    in property <string> freq;
+    in property <bool> enabled;
+    in property <color> accent;
+    in property <length> track-top;
+    in property <length> track-height;
+    callback changed(float);
+    property <length> zero: root.track-top + root.track-height / 2;
+    property <length> knob: root.track-top + (12 - root.db) / 24 * root.track-height;
+
+    Text {
+        y: root.track-top - 26px;
+        width: parent.width;
+        text: (root.db > 0 ? "+" : "") + Math.round(root.db * 10) / 10;
+        font-family: "Tektur";
+        font-size: 12px;
+        color: root.db == 0 ? Palette.faint : Palette.text;
+        horizontal-alignment: center;
+    }
+
+    Rectangle {
+        x: (parent.width - 2px) / 2;
+        y: root.track-top;
+        width: 2px;
+        height: root.track-height;
+        background: #ffffff10;
+    }
+
+    Rectangle {
+        x: (parent.width - 4px) / 2;
+        y: min(root.zero, root.knob);
+        width: 4px;
+        height: abs(root.knob - root.zero);
+        border-radius: 2px;
+        background: root.enabled ? root.accent.with-alpha(0.75) : Palette.faint;
+    }
+
+    Rectangle {
+        x: (parent.width - 26px) / 2;
+        y: root.knob - 7px;
+        width: 26px;
+        height: 14px;
+        border-radius: 4px;
+        background: ta.pressed || ta.has-hover ? #ffffff : Palette.text;
+        border-width: 3px;
+        border-color: Palette.plate;
+        opacity: root.enabled ? 1 : 0.5;
+    }
+
+    Text {
+        y: root.track-top + root.track-height + 12px;
+        width: parent.width;
+        text: root.freq;
+        font-family: "Tektur";
+        font-size: 12px;
+        color: Palette.dim;
+        horizontal-alignment: center;
+    }
+
+    ta := TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down {
+                root.set-from(self.mouse-y);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.set-from(self.mouse-y);
+            }
+        }
+        double-clicked => {
+            root.changed(0);
+        }
+    }
+
+    function set-from(y: length) {
+        let v = 12 - (y - root.track-top) / root.track-height * 24;
+        // Half-decibel steps.
+        root.changed(Math.round(max(-12, min(12, v)) * 2) / 2);
+    }
+}

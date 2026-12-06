@@ -1,0 +1,64 @@
+// Translated names shared by the window and its tabs.
+
+import { Palette } from "theme.slint";
+
+// Translated names shared by the window.
+export global Names {
+    // Names of the lighting modes: 0-7 driven from the PC, 8-20 the headset's
+    // own effects (raw 2-14), 21 music (from the PC).
+    public pure function mode-label(i: int) -> string {
+        if i == 21 {
+            return @tr("Music");
+        }
+        if i >= 8 {
+            return @tr("Effect {}", i - 6);
+        }
+        return [
+            @tr("Static"),
+            @tr("Breathe"),
+            @tr("Rainbow"),
+            @tr("Wave"),
+            @tr("Cycle"),
+            @tr("Strobe"),
+            @tr("Flicker"),
+            @tr("Starry")
+        ][i];
+    }
+
+    public pure function mode-hint(i: int) -> string {
+        if i == 21 {
+            return @tr("Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2.");
+        }
+        if i == 0 {
+            return @tr("One colour from the PC. Save as startup colour keeps it in the headset.");
+        }
+        if i >= 8 {
+            return @tr("Runs inside the headset with its saved colour. Speed and brightness can't be changed yet, and picking it is stored in the headset.");
+        }
+        if i == 2 {
+            return @tr("Driven from the PC while Armorium runs. Uses no colours.");
+        }
+        if i == 1 || i == 5 || i == 6 {
+            return @tr("Driven from the PC while Armorium runs. Uses colour 1.");
+        }
+        return @tr("Driven from the PC while Armorium runs. Uses colours 1 and 2.");
+    }
+
+    public pure function state-label(s: int) -> string {
+        return [
+            @tr("Connecting"),
+            @tr("Connected"),
+            @tr("Connection lost"),
+            @tr("Not connected"),
+            @tr("Demo: the headset isn't used")
+        ][s];
+    }
+
+    public pure function state-color(s: int) -> color {
+        return [Palette.faint, Palette.ok, Palette.bad, Palette.warn, #60A5FA][s];
+    }
+
+    public pure function tab-label(t: int) -> string {
+        return [@tr("Lighting"), @tr("Sound"), @tr("Device"), @tr("Microphone")][t];
+    }
+}
