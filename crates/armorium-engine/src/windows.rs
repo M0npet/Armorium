@@ -24,7 +24,7 @@ const MFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},6";
 const MFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},6";
 /// The default processing mode.
 const DEFAULT_MODE: &str = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}";
-/// IID of IAudioProcessingObject (the engine's APO interface).
+/// IID of `IAudioProcessingObject` (the engine's APO interface).
 const IID_APO: &str = "{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}";
 /// Where the output's own effects are saved while the engine is installed.
 const BACKUP: &str = r"SOFTWARE\Armorium\EngineBackup";

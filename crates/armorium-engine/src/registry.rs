@@ -166,13 +166,13 @@ impl Key {
         })
     }
 
-    /// Sets a REG_SZ value.
+    /// Sets a `REG_SZ` value.
     pub fn set_string(&self, name: &str, value: &str) -> io::Result<()> {
         let bytes: Vec<u8> = w(value).iter().flat_map(|c| c.to_le_bytes()).collect();
         self.set_raw(name, REG_SZ, &bytes)
     }
 
-    /// Sets a REG_DWORD value.
+    /// Sets a `REG_DWORD` value.
     pub fn set_dword(&self, name: &str, value: u32) -> io::Result<()> {
         self.set_raw(name, REG_DWORD, &value.to_le_bytes())
     }

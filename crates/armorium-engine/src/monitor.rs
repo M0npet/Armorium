@@ -32,9 +32,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
-fn err(e: windows::core::Error) -> io::Error {
-    io::Error::other(e.to_string())
-}
+use crate::win_err as err;
 
 /// A running monitor. Dropping it stops it.
 pub struct Monitor {

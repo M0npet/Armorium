@@ -18,9 +18,7 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
 
-fn err(e: windows::core::Error) -> io::Error {
-    io::Error::other(e.to_string())
-}
+use crate::win_err as err;
 
 /// Sample encoding of the mix format.
 #[derive(Clone, Copy, PartialEq, Eq)]

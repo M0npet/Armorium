@@ -16,9 +16,7 @@ use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
 };
 
-fn err(e: windows::core::Error) -> io::Error {
-    io::Error::other(e.to_string())
-}
+use crate::win_err as err;
 
 /// Windows' device id of endpoint `id`: `{0.0.0.00000000}.` for outputs,
 /// `{0.0.1.00000000}.` for inputs.

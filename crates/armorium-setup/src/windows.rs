@@ -48,9 +48,7 @@ fn w(s: &str) -> Vec<u16> {
 }
 
 fn system_root() -> PathBuf {
-    std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
+    std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
 }
 
 /// The marker Armorium leaves when it installs the service itself.
@@ -148,7 +146,7 @@ fn binary_path(svc: &Sc) -> io::Result<PathBuf> {
     Ok(normalise(&raw, &system_root()))
 }
 
-/// A driver's ImagePath as a file path: `\??\C:\…`, `\SystemRoot\…` and
+/// A driver's `ImagePath` as a file path: `\??\C:\…`, `\SystemRoot\…` and
 /// `System32\drivers\…` (relative to the Windows folder) all occur.
 fn normalise(raw: &str, root: &Path) -> PathBuf {
     let raw = raw.trim().trim_matches('"');
@@ -481,8 +479,7 @@ pub fn flash(package: &Package, progress: &mut dyn FnMut(Step)) -> io::Result<Fl
     std::fs::write(&image, &package.image)?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_secs());
     let backup = backup_dir().join(format!(
         "theta-{}-{stamp}.bin",
         firmware::version_text(before)

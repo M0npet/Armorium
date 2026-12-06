@@ -21,15 +21,13 @@ use windows::Win32::System::Com::{
 
 use crate::OutFormat;
 
-fn err(e: windows::core::Error) -> io::Error {
-    io::Error::other(e.to_string())
-}
+use crate::win_err as err;
 
 /// `CPolicyConfigClient`.
 const POLICY_CONFIG: GUID = GUID::from_u128(0x870af99c_171d_4f9e_af0d_e63df40c2bc9);
 const SUBTYPE_PCM: GUID = GUID::from_u128(0x00000001_0000_0010_8000_00aa00389b71);
 const SUBTYPE_FLOAT: GUID = GUID::from_u128(0x00000003_0000_0010_8000_00aa00389b71);
-/// WAVE_FORMAT_EXTENSIBLE.
+/// `WAVE_FORMAT_EXTENSIBLE`.
 const EXTENSIBLE: u16 = 0xFFFE;
 
 /// The start of Windows' `IPolicyConfig` (Windows 7 and later); only the

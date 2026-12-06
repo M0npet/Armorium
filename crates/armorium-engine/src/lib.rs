@@ -58,6 +58,14 @@ pub mod volume;
 #[cfg(windows)]
 mod windows;
 
+/// A Windows API error as an `io::Error`. Takes the error by value so it
+/// fits `.map_err(win_err)`.
+#[cfg(windows)]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn win_err(e: ::windows::core::Error) -> std::io::Error {
+    std::io::Error::other(e.to_string())
+}
+
 pub mod profiles;
 
 /// Tests that point `ProgramData` somewhere else take turns.

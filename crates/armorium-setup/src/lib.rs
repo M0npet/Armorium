@@ -37,8 +37,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 pub fn data_dir() -> PathBuf {
     #[cfg(windows)]
     let base = std::env::var_os("ProgramData")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+        .map_or_else(|| PathBuf::from(r"C:\ProgramData"), PathBuf::from)
         .join("Armorium");
     #[cfg(not(windows))]
     let base = std::env::var_os("XDG_STATE_HOME")
