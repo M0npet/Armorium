@@ -55,9 +55,36 @@ armorium-engine = { path = "crates/armorium-engine" }
 armorium-voice = { path = "crates/armorium-voice" }
 armorium-setup = { path = "crates/armorium-setup" }
 
+# Lints for every crate (`[lints] workspace = true`). CI turns warnings into
+# errors (`cargo clippy --all-targets -- -D warnings`).
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Unsafe code is refused everywhere. The modules that talk to Windows or C
+# (and the Rust code Slint generates) allow it at the top, and every unsafe
+# block says why it is sound (`// SAFETY:`).
+unsafe_code = "deny"
 missing_docs = "warn"
+
+[workspace.lints.clippy]
+# A selection from `clippy::pedantic` and `clippy::restriction` that keeps
+# the code and its documentation easy to read. Left out on purpose:
+# `must_use_candidate` (noise for an app), `redundant_closure_for_method_calls`
+# (`|w| w.drag_window()` reads better than the full path) and the numeric
+# cast lints (audio and colour maths cast between number types on purpose).
+doc_markdown = "warn"
+undocumented_unsafe_blocks = "warn"
+cast_lossless = "warn"
+needless_pass_by_value = "warn"
+trivially_copy_pass_by_ref = "warn"
+semicolon_if_nothing_returned = "warn"
+map_unwrap_or = "warn"
+explicit_iter_loop = "warn"
+inefficient_to_string = "warn"
+unnecessary_wraps = "warn"
+match_same_arms = "warn"
+manual_let_else = "warn"
+uninlined_format_args = "warn"
+dbg_macro = "warn"
+todo = "warn"
 
 # Everyday release builds: no debug info in the exe (smaller, loads
 # faster), still quick to rebuild.

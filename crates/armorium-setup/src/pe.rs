@@ -273,7 +273,7 @@ pub(crate) mod test_image {
             put32(&mut r, 20, 0x8000_0000 | 0x18); // subdir at 0x18
                                                    // name directory at 0x18: 1 id entry
             put16(&mut r, 0x18 + 14, 1);
-            put32(&mut r, 0x18 + 16, id as u32);
+            put32(&mut r, 0x18 + 16, u32::from(id));
             put32(&mut r, 0x18 + 20, 0x8000_0000 | 0x30);
             // language directory at 0x30: 1 id entry -> data entry at 0x48
             put16(&mut r, 0x30 + 14, 1);

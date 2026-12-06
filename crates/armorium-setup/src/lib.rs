@@ -114,8 +114,7 @@ pub fn driver_status() -> std::io::Result<DriverStatus> {
 pub fn find_driver_on_pc() -> Option<(PathBuf, rtsuapx::Driver)> {
     let program_files = std::env::var_os("ProgramW6432")
         .or_else(|| std::env::var_os("ProgramFiles"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+        .map_or_else(|| PathBuf::from(r"C:\Program Files"), PathBuf::from);
     rtsuapx::find_in_armoury(&program_files)
 }
 

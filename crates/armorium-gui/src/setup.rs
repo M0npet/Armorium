@@ -262,7 +262,9 @@ pub fn setup(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
                         ui.set_fw_state(FW_CONFIRM);
                     }
                     Err(e) => {
-                        with_app(|app| toast(&ui, app, Toast::NotAPackage, &format!("{name}: {e}")))
+                        with_app(|app| {
+                            toast(&ui, app, Toast::NotAPackage, &format!("{name}: {e}"));
+                        });
                     }
                 });
             });

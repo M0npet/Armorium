@@ -23,8 +23,5 @@ windows-sys = { version = "0.61", features = [
     "Win32_Devices_DeviceAndDriverInstallation",
 ] }
 
-# Win32 calls need unsafe code: denied for the crate, allowed only in the
-# `windows` module.
-[lints.rust]
-unsafe_code = "deny"
-missing_docs = "warn"
+[lints]
+workspace = true

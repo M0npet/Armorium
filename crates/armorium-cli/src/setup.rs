@@ -92,7 +92,7 @@ pub fn run_setup(args: &[&str]) -> Option<Result<(), String>> {
                     .and_then(|d| {
                         d.ok_or_else(|| format!("{file}: RtsUapx (x64) is not in this file"))
                     })
-                    .map(|d| (file.to_string(), d)),
+                    .map(|d| ((*file).to_string(), d)),
                 None => armorium_setup::find_driver_on_pc()
                     .map(|(p, d)| (p.display().to_string(), d))
                     .ok_or_else(|| {

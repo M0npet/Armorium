@@ -481,7 +481,7 @@ impl VoiceProcessor {
         match self.denoiser.as_mut() {
             Some(d) if k > 0.0 => {
                 let current = self.scaled;
-                for s in self.scaled.iter_mut() {
+                for s in &mut self.scaled {
                     *s *= 32768.0;
                 }
                 self.voice = d.process_frame(&mut self.wet, &self.scaled);
@@ -495,7 +495,7 @@ impl VoiceProcessor {
                 self.dry = self.scaled;
             }
         }
-        for y in self.output.iter_mut() {
+        for y in &mut self.output {
             *y = self.dynamics.run(f64::from(*y)) as f32;
         }
     }
@@ -651,7 +651,7 @@ mod tests {
             seed ^= seed << 13;
             seed ^= seed >> 17;
             seed ^= seed << 5;
-            (seed as f64 / u32::MAX as f64 - 0.5) * 0.1
+            (f64::from(seed) / f64::from(u32::MAX) - 0.5) * 0.1
         };
         let mut clean = Vec::with_capacity(n);
         let mut mixed = Vec::with_capacity(n);
@@ -660,7 +660,7 @@ mod tests {
             let talking = (t / 0.3) as usize % 2 == 0;
             let v = if talking {
                 (1..6)
-                    .map(|h| (2.0 * PI * 200.0 * h as f64 * t).sin() * 0.15 / h as f64)
+                    .map(|h| (2.0 * PI * 200.0 * f64::from(h) * t).sin() * 0.15 / f64::from(h))
                     .sum::<f64>()
             } else {
                 0.0
@@ -707,7 +707,7 @@ mod tests {
         let n = 96_000;
         let x: Vec<f32> = (0..n)
             .map(|i| {
-                let t = i as f64 / rate;
+                let t = f64::from(i) / rate;
                 // 200 Hz -> 3.2 kHz over two seconds, exponential.
                 let phase = 2.0 * PI * 200.0 * 2.0 / 16f64.ln() * (16f64.powf(t / 2.0) - 1.0);
                 (phase.sin() * 0.3) as f32

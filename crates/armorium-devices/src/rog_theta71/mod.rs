@@ -186,7 +186,7 @@ impl Device for Theta {
 }
 
 /// Theta lighting. The sequences mirror ASUS's `CAH73` class
-/// (AudioLEDCtrl, "AH73_71"): `SetOFF`, `EffectReset`, `SetEffect`,
+/// (`AudioLEDCtrl`, `"AH73_71"`): `SetOFF`, `EffectReset`, `SetEffect`,
 /// `SetColor` and `SetColorSave`.
 pub struct ThetaLighting {
     bus: VendorBus,

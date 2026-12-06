@@ -194,7 +194,7 @@ impl DeviceSettings {
                     .parse::<f32>()
                     .ok()
                     .filter(|l| l.is_finite())
-                    .map_or(0.5, |l| l.clamp(0.0, 1.0))
+                    .map_or(0.5, |l| l.clamp(0.0, 1.0));
             }
             _ => return false,
         }

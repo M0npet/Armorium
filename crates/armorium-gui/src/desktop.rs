@@ -218,7 +218,7 @@ pub(crate) fn tray_event(ui: &AppWindow, e: tray::Event) {
         tray::Event::HotkeyNextProfile => next_profile(ui, &app),
         tray::Event::HotkeyTaken(keys) => notify(ui, &app, Toast::HotkeyTaken, &keys, true),
         tray::Event::HotkeysUnavailable(why) => {
-            notify(ui, &app, Toast::HotkeysUnavailable, &why, true)
+            notify(ui, &app, Toast::HotkeysUnavailable, &why, true);
         }
     }
 }

@@ -1,0 +1,9 @@
+# Product and protocol names that are fine in plain prose in doc comments
+# (`clippy::doc_markdown` would otherwise want them in backticks). ".." keeps
+# Clippy's own list.
+doc-valid-idents = [
+    "..",
+    "ASUSTek", "SupremeFX", "RtsUapx", "RtsUpx", "OpenRGB", "USBPcap", "SMBus",
+    "AudioControl", "RNNoise", "PipeWire", "PulseAudio", "LXQt", "AppImage",
+    "StatusNotifierItem", "GlobalShortcuts", "AppIndicator",
+]

@@ -118,7 +118,7 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
                 4 => s.set_reverb(x.round() as i32),
                 5 => *s = SoundState::default(),
                 _ => {}
-            })
+            });
         }
     });
     ui.on_fx_channel_changed(move |i, db| edit(&|s| s.set_channel(i as usize, db)));

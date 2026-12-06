@@ -16,7 +16,7 @@ pub fn run(args: &[&str]) -> Option<std::result::Result<(), String>> {
         ["led", "modes"] => theta_modes(),
         ["led", "anim", rest @ ..] => {
             let (rest, raw) = take_raw(rest);
-            theta_anim(parse_anim(&rest)?, correction(raw))
+            theta_anim(&parse_anim(&rest)?, correction(raw))
         }
         ["led", rest @ ..] => {
             let (rest, raw) = take_raw(rest);
@@ -164,7 +164,7 @@ fn parse_anim(args: &[&str]) -> Option<AnimCmd> {
 }
 
 /// Plays an animation on the Theta at a steady frame rate.
-fn theta_anim(cmd: AnimCmd, correction: rog_theta71::ColorCorrection) -> Result<()> {
+fn theta_anim(cmd: &AnimCmd, correction: rog_theta71::ColorCorrection) -> Result<()> {
     let id = rog_theta71::IDS[0];
     let transport: Box<dyn Transport> = if cmd.dry_run {
         Box::new(DryRun::default())

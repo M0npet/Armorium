@@ -7,15 +7,15 @@
 //!
 //! | Step     | `bmRequestType` | `bRequest`     | `wValue` | Data stage        |
 //! |----------|-----------------|----------------|----------|-------------------|
-//! | command  | `0x21`          | `0x01` SET_CUR | `0x0A00` | 8-byte command    |
-//! | data out | `0x21`          | `0x01` SET_CUR | `0x0B00` | 8-byte chunks     |
-//! | data in  | `0xA1`          | `0x81` GET_CUR | `0x0B00` | 8-byte chunks     |
+//! | command  | `0x21`          | `0x01` `SET_CUR` | `0x0A00` | 8-byte command    |
+//! | data out | `0x21`          | `0x01` `SET_CUR` | `0x0B00` | 8-byte chunks     |
+//! | data in  | `0xA1`          | `0x81` `GET_CUR` | `0x0B00` | 8-byte chunks     |
 //!
 //! `wIndex` is `(unit_id << 8) | audio_control_interface`.
 //!
 //! The 8-byte command is `[group, opcode, p0 (LE u16), len (LE u16), 0, 0]`.
 //! Bit `0x40` of the opcode marks a read. Data longer than one chunk is sent
-//! as several SET_CUR requests; the last chunk is padded with zeros.
+//! as several `SET_CUR` requests; the last chunk is padded with zeros.
 //!
 //! The layout was taken from a static analysis of Realtek's `R2Clib64.dll`
 //! as shipped with ASUS Armoury Crate (class `CExtUnit`). Only the I²C
@@ -85,13 +85,13 @@ impl ExtUnit {
         ((self.unit_id as u16) << 8) | self.interface as u16
     }
 
-    fn set_cur(&self, selector: u8) -> ControlRequest {
+    fn set_cur(self, selector: u8) -> ControlRequest {
         ControlRequest {
             direction: Direction::Out,
             request_type: RequestType::Class,
             recipient: Recipient::Interface,
             request: SET_CUR,
-            value: (selector as u16) << 8,
+            value: u16::from(selector) << 8,
             index: self.w_index(),
         }
     }
@@ -152,7 +152,7 @@ impl ExtUnit {
         buf[2..2 + reg.len()].copy_from_slice(reg);
         buf[I2C_HEADER..].copy_from_slice(data);
 
-        self.command(t, OP_I2C_SUPER_WRITE, slave as u16, buf.len() as u16)?;
+        self.command(t, OP_I2C_SUPER_WRITE, u16::from(slave), buf.len() as u16)?;
         self.write_data(t, &buf)
     }
 }

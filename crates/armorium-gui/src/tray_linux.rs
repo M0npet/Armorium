@@ -26,8 +26,7 @@ const APP_ID: &str = "armorium";
 /// Where the first Armorium listens.
 fn socket() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir)
+        .map_or_else(std::env::temp_dir, PathBuf::from)
         .join("armorium-gui.sock")
 }
 
@@ -188,8 +187,8 @@ impl ksni::Tray for Item {
 /// Starts the tray service. Right after sign-in (`wait`) the panel may
 /// not be there yet: keep trying for that long.
 fn icon(
-    shared: Arc<Mutex<Shared>>,
-    report: Report,
+    shared: &Arc<Mutex<Shared>>,
+    report: &Report,
     mic_muted: MicMuted,
     wait: Duration,
 ) -> Option<ksni::blocking::Handle<Item>> {
@@ -230,14 +229,14 @@ pub struct Inner {
 /// Starts what this desktop offers; never `None` (the socket alone keeps
 /// Armorium single).
 pub fn spawn(
-    shared: Arc<Mutex<Shared>>,
+    shared: &Arc<Mutex<Shared>>,
     mic_muted: MicMuted,
     hotkeys: bool,
     wait: Duration,
     report: Report,
 ) -> Inner {
     let inner = Inner {
-        icon: icon(shared, report.clone(), mic_muted, wait),
+        icon: icon(shared, &report, mic_muted, wait),
         socket: listen(report.clone()),
         report,
         hotkeys_on: Arc::new(AtomicBool::new(false)),
@@ -270,7 +269,7 @@ impl Inner {
             let (flag, report) = (self.hotkeys_on.clone(), self.report.clone());
             let _ = std::thread::Builder::new()
                 .name("armorium-hotkeys".into())
-                .spawn(move || hotkeys::run(flag, report));
+                .spawn(move || hotkeys::run(&flag, &report));
         }
     }
 
@@ -322,7 +321,6 @@ mod hotkeys {
     use super::{Event, Report, APP_ID, HOTKEYS};
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::Arc;
     use zbus::blocking::{Connection, Proxy};
     use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
@@ -335,13 +333,13 @@ mod hotkeys {
         }
     }
 
-    pub fn run(on: Arc<AtomicBool>, report: Report) {
+    pub fn run(on: &AtomicBool, report: &Report) {
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
             || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland");
         let result = if wayland {
-            portal(&on, &report)
+            portal(on, report)
         } else if std::env::var_os("DISPLAY").is_some() {
-            x11(&on, &report)
+            x11(on, report)
         } else {
             Err("no X11 or Wayland session".into())
         };

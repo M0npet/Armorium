@@ -175,8 +175,8 @@ impl Ctl {
 
     /// The watched programs changed: switch the profiles of their games
     /// on, or put back what was there before.
-    fn games_changed(&self, ui: &AppWindow, running: Vec<String>) {
-        *self.running.borrow_mut() = running.clone();
+    fn games_changed(&self, ui: &AppWindow, running: &[String]) {
+        *self.running.borrow_mut() = running.to_vec();
         let running: Vec<&str> = running.iter().map(String::as_str).collect();
         let ids: Vec<&'static str> = self.devs.borrow().keys().copied().collect();
         for id in ids {
@@ -406,7 +406,7 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, light: LightHook) {
     games::spawn(c.watch.clone(), move |running| {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             if let Some(c) = ctl() {
-                c.games_changed(&ui, running);
+                c.games_changed(&ui, &running);
             }
         });
     });

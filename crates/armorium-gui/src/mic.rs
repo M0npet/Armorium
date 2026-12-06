@@ -164,7 +164,7 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
             5 => v.set_compressor(x.round() as i32),
             6 => v.set_gain(x),
             _ => {}
-        })
+        });
     });
 
     ui.on_mic_level_changed({

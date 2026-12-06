@@ -29,7 +29,5 @@ windows = { version = "0.61", features = [
 ] }
 windows-core = "0.61"
 
-# COM needs unsafe code: denied for the crate, allowed only in `apo`.
-[lints.rust]
-unsafe_code = "deny"
-missing_docs = "warn"
+[lints]
+workspace = true

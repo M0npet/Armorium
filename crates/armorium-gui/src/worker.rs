@@ -75,7 +75,7 @@ pub fn spawn(
     let (tx, rx) = mpsc::channel();
     thread::Builder::new()
         .name("armorium-device".into())
-        .spawn(move || run(open, report, epoch, rx))
+        .spawn(move || run(open, report, epoch, &rx))
         .expect("device thread starts");
     tx
 }
@@ -84,7 +84,7 @@ fn run(
     open: impl Fn() -> Result<ThetaLighting>,
     report: impl Fn(Status),
     epoch: Instant,
-    rx: Receiver<Command>,
+    rx: &Receiver<Command>,
 ) {
     let connect = || match open() {
         Ok(l) => {
@@ -154,7 +154,8 @@ fn run(
                             apply = apply.or_else(|| state.clone());
                         }
                     }
-                    Command::Refresh if held => {}
+                    // While held (firmware update), the headset is left alone.
+                    Command::Refresh | Command::Wake if held => {}
                     Command::Refresh => {
                         match device.as_mut() {
                             Some(d) => d.hardware = None,
@@ -166,7 +167,6 @@ fn run(
                         apply = apply.or_else(|| state.clone());
                     }
                     Command::Resend => apply = apply.or_else(|| state.clone()),
-                    Command::Wake if held => {}
                     Command::Wake => {
                         wake = true;
                         apply = apply.or_else(|| state.clone());
@@ -179,7 +179,7 @@ fn run(
                     }
                     other => {
                         if let Some(d) = device.as_mut() {
-                            if let Err(e) = d.other(other, &report) {
+                            if let Err(e) = d.other(&other, &report) {
                                 report(Status::Failed(e.to_string()));
                                 device = None;
                             }
@@ -330,8 +330,8 @@ impl Device {
         self.lighting.set_mode(&mode)
     }
 
-    fn other(&mut self, cmd: Command, report: &impl Fn(Status)) -> Result<()> {
-        match cmd {
+    fn other(&mut self, cmd: &Command, report: &impl Fn(Status)) -> Result<()> {
+        match *cmd {
             Command::SaveDefault(c) => {
                 if self.hardware.take().is_some() {
                     self.select(1)?;

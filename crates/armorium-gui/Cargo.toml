@@ -68,9 +68,5 @@ slint-build = "1.19"
 # Icon and version of the exe (only used when building for Windows).
 winresource = "0.1"
 
-# Like the workspace lints, but `deny` instead of `forbid` for unsafe code:
-# the Rust code Slint generates for the UI uses it, and only that module
-# allows it (see main.rs).
-[lints.rust]
-unsafe_code = "deny"
-missing_docs = "warn"
+[lints]
+workspace = true

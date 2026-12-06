@@ -175,6 +175,9 @@ fn label(labels: &[String], i: usize) -> String {
 
 /// Starts the tray. `wait`: how long to wait for a tray that isn't there
 /// yet (right after sign-in; Linux).
+// Always `Some` on Linux (Clippy sees only that build); Windows and macOS
+// can return `None`.
+#[allow(clippy::unnecessary_wraps)]
 pub fn spawn(
     shared: Arc<Mutex<Shared>>,
     mic_muted: MicMuted,
@@ -191,7 +194,7 @@ pub fn spawn(
     #[cfg(target_os = "linux")]
     {
         Some(Tray {
-            linux: linux::spawn(shared.clone(), mic_muted, hotkeys, wait, report),
+            linux: linux::spawn(&shared, mic_muted, hotkeys, wait, report),
             shared,
         })
     }
