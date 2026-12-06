@@ -8,7 +8,7 @@
 //! one shows only its own tabs (Lighting, Sound, Microphone, Device). Every
 //! device keeps its own equaliser ([`eq`]) and its own [`profiles`].
 //!
-//! All text in the window is translated in `ui/app.slint` (English,
+//! All text in the window is translated in the `ui/` Slint files (English,
 //! Ukrainian, German; see `lang/`). Rust only passes codes and values.
 //!
 //! Armorium lives on in the notification area when its window is closed

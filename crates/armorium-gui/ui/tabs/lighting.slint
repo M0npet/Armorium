@@ -1,0 +1,432 @@
+// The Lighting tab: the headset preview, effects from the PC and the
+// headset's own, colours, motion and brightness, and the lighting options
+// of this device.
+
+import { ScrollView, ComboBox } from "std-widgets.slint";
+import { Palette, Theme } from "../theme.slint";
+import { Names } from "../names.slint";
+import { HeadsetPicture, HeadsetArt } from "../headset.slint";
+import { Heading, Note, Plate, Rule, Chip, ActionButton, SmallButton, ValueSlider, HueBar, Toggle, Swatch } from "../widgets.slint";
+
+export component LightingTab inherits ScrollView {
+    in property <color> accent;
+    in property <bool> animated;
+    in-out property <float> brightness;
+    in-out property <bool> correction;
+    in property <color> current;
+    in-out property <string> hex-text;
+    in property <float> hue;
+    in property <int> hw-count;
+    in property <bool> lit;
+    in-out property <int> mode;
+    in-out property <bool> music;
+    in property <int> music-index;
+    in-out property <int> music-output;
+    in property <[string]> music-outputs;
+    in-out property <bool> off-lock;
+    in-out property <bool> off-screen;
+    in-out property <bool> off-sleep;
+    in property <int> pc-count;
+    in property <bool> pc-driven;
+    in property <bool> power;
+    in property <color> primary;
+    in property <color> secondary;
+    in property <int> section;
+    in-out property <int> slot;
+    in-out property <float> speed;
+    in property <[color]> swatches;
+    in property <int> tab;
+    in property <bool> two-colors;
+    in property <color> zone-l;
+    in property <color> zone-r;
+    callback away-changed();
+    callback color-picked(color);
+    callback correction-changed(bool);
+    callback hex-entered(string);
+    callback hue-picked(float);
+    callback music-output-picked(int);
+    callback music-outputs-refresh();
+    callback save-default();
+    callback state-changed();
+
+    vertical-stretch: 1;
+    content-width: self.visible-width;
+    content-height: lighting.preferred-height;
+
+    lighting := HorizontalLayout {
+        width: root.visible-width;
+        padding: 32px;
+        padding-top: 18px;
+        padding-bottom: 18px;
+        spacing: 24px;
+
+        // Left: the live headset, then the effects.
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            alignment: start;
+
+            preview := Rectangle {
+                height: art.height + 44px;
+                // Your own picture keeps its own proportions (crop
+                // its empty margins to make the headset bigger);
+                // the drawn headset is square.
+                property <float> aspect: HeadsetPicture.status != 0 && HeadsetPicture.photo.height > 0
+                    ? HeadsetPicture.photo.width / HeadsetPicture.photo.height : 1;
+                // A soft light behind the headset, so dark cups stand
+                // out from the dark window.
+                Rectangle {
+                    width: art.width * 1.15;
+                    height: art.height * 1.15;
+                    x: art.x - art.width * 0.075;
+                    y: art.y - art.height * 0.075;
+                    background: @radial-gradient(circle, #ffffff2e 0%, #ffffff14 40%, #ffffff00 70%);
+                }
+                art := HeadsetArt {
+                    // Fit the tab without scrolling: the headset takes what is left
+                    // above the effects (padding 18 + 18, spacing 8, label 44).
+                    height: max(160px, min(540px, parent.width / parent.aspect, root.visible-height - 88px - effects.preferred-height));
+                    width: self.height * parent.aspect;
+                    x: (parent.width - self.width) / 2;
+                    y: 0;
+                    glow-l: root.zone-l;
+                    glow-r: root.zone-r;
+                    lit: root.lit;
+                }
+
+                Text {
+                    y: parent.height - 26px;
+                    width: parent.width;
+                    text: root.lit ? Names.mode-label(root.mode) : @tr("Lighting off");
+                    font-family: "Tektur";
+                    font-size: 16px;
+                    font-weight: 600;
+                    color: root.lit ? Palette.text : Palette.dim;
+                    horizontal-alignment: center;
+                }
+            }
+
+            effects := Plate {
+                heading: @tr("Effect");
+                accent: root.accent;
+
+                Text {
+                    text: @tr("From the PC");
+                    color: Palette.dim;
+                    font-size: 12.5px;
+                }
+
+                pc := Rectangle {
+                    property <int> cols: 5; // fixed, so the plate's height never jumps
+                    property <length> gap: 8px;
+                    property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                    // The PC modes, then Music.
+                    height: Math.ceil((root.pc-count + 1) / self.cols) * (34px + self.gap) - self.gap;
+                    for i in root.pc-count + 1: Chip {
+                        property <int> m: i < root.pc-count ? i : root.music-index;
+                        x: Math.mod(i, pc.cols) * (pc.chip-w + pc.gap);
+                        y: Math.floor(i / pc.cols) * (34px + pc.gap);
+                        width: pc.chip-w;
+                        label: Names.mode-label(self.m);
+                        accent: root.accent;
+                        selected: root.mode == self.m;
+                        clicked => {
+                            root.mode = self.m;
+                            root.state-changed();
+                        }
+                    }
+                }
+
+                Text {
+                    text: @tr("Built into the headset");
+                    color: Palette.dim;
+                    font-size: 12.5px;
+                }
+
+                hw := Rectangle {
+                    property <int> cols: 13; // fixed, one row, so the plate's height never jumps
+                    property <length> gap: 6px;
+                    property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
+                    height: Math.ceil(root.hw-count / self.cols) * (34px + self.gap) - self.gap;
+                    for i in root.hw-count: Chip {
+                        x: Math.mod(i, hw.cols) * (hw.chip-w + hw.gap);
+                        y: Math.floor(i / hw.cols) * (34px + hw.gap);
+                        width: hw.chip-w;
+                        numeric: true;
+                        label: i + 2;
+                        accent: root.accent;
+                        selected: root.mode == root.pc-count + i;
+                        clicked => {
+                            root.mode = root.pc-count + i;
+                            root.state-changed();
+                        }
+                    }
+                }
+
+                // Two lines are always reserved for the hint, so the
+                // headset above keeps its size while you resize or
+                // switch effects.
+                Note {
+                    height: 34px;
+                    vertical-alignment: top;
+                    overflow: elide;
+                    text: Names.mode-hint(root.mode);
+                }
+            }
+        }
+
+        // Right: colour and motion, then the lighting options.
+        VerticalLayout {
+            width: 344px;
+            alignment: start;
+            spacing: 12px;
+            Plate {
+                accent: root.accent;
+
+                Heading {
+                    text: @tr("Colour");
+                    opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
+                }
+
+                VerticalLayout {
+                    spacing: 14px;
+                    opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
+
+                    if root.two-colors: HorizontalLayout {
+                        spacing: 8px;
+                        for c[i] in [root.primary, root.secondary]: Rectangle {
+                            height: 38px;
+                            border-radius: 6px;
+                            background: root.slot == i ? #ffffff12 : #ffffff06;
+                            border-width: 1px;
+                            border-color: root.slot == i ? root.accent.with-alpha(0.9) : #ffffff0f;
+                            HorizontalLayout {
+                                padding: 7px;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 24px;
+                                    border-radius: 4px;
+                                    background: c;
+                                }
+
+                                Text {
+                                    text: i == 0 ? @tr("Colour 1") : @tr("Colour 2");
+                                    color: root.slot == i ? Palette.text : Palette.dim;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    root.slot = i;
+                                    root.state-changed();
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        for c in root.swatches: Swatch {
+                            c: c;
+                            selected: c == root.current;
+                            clicked => {
+                                root.color-picked(c);
+                            }
+                        }
+                    }
+
+                    HueBar {
+                        hue: root.hue;
+                        picked(h) => {
+                            root.hue-picked(h);
+                        }
+                    }
+
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 6px;
+                        background: Theme.well;
+                        border-width: 1px;
+                        border-color: hex-input.has-focus ? root.accent.with-alpha(0.9) : Palette.edge;
+                        HorizontalLayout {
+                            padding-left: 7px;
+                            padding-right: 12px;
+                            spacing: 9px;
+                            Rectangle {
+                                y: 7px;
+                                width: 24px;
+                                height: 24px;
+                                border-radius: 4px;
+                                background: root.current;
+                            }
+
+                            Text {
+                                horizontal-stretch: 0;
+                                text: "#";
+                                color: Palette.faint;
+                                font-family: "Tektur";
+                                vertical-alignment: center;
+                            }
+
+                            hex-input := TextInput {
+                                text <=> root.hex-text;
+                                color: Palette.text;
+                                font-family: "Tektur";
+                                font-size: 14px;
+                                single-line: true;
+                                horizontal-stretch: 1;
+                                horizontal-alignment: left;
+                                vertical-alignment: center;
+                                accepted => {
+                                    root.hex-entered(self.text);
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rule { }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    Heading {
+                        text: @tr("Motion");
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    // Music: which output it listens to.
+                    if root.music: ComboBox {
+                        width: 190px;
+                        height: 30px;
+                        model: root.music-outputs;
+                        current-index <=> root.music-output;
+                        selected => {
+                            root.music-output-picked(self.current-index);
+                        }
+                    }
+
+                    if root.music: SmallButton {
+                        label: "⟳";
+                        clicked => {
+                            root.music-outputs-refresh();
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    Text {
+                        text: root.music ? @tr("Reaction") : @tr("Speed");
+                        color: root.animated ? Palette.text : Palette.faint;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Text {
+                        text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
+                        font-family: "Tektur";
+                        color: Palette.dim;
+                    }
+                }
+
+                ValueSlider {
+                    enabled: root.animated;
+                    accent: root.accent;
+                    value <=> root.speed;
+                    changed => {
+                        root.state-changed();
+                    }
+                }
+
+                HorizontalLayout {
+                    Text {
+                        text: @tr("Brightness");
+                        color: root.pc-driven ? Palette.text : Palette.faint;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                    }
+
+                    Text {
+                        text: Math.round(root.brightness * 100) + " %";
+                        color: Palette.dim;
+                    }
+                }
+
+                ValueSlider {
+                    enabled: root.pc-driven;
+                    accent: root.accent;
+                    value <=> root.brightness;
+                    changed => {
+                        root.state-changed();
+                    }
+                }
+
+                ActionButton {
+                    label: @tr("Save as startup colour");
+                    enabled: root.mode == 0 && root.power;
+                    clicked => {
+                        root.save-default();
+                    }
+                }
+            }
+
+            // Per-device lighting options (kept short: the tab
+            // must fit the window without scrolling).
+            Plate {
+                heading: @tr("Lighting options");
+                accent: root.accent;
+                pad: 16px;
+                gap: 2px;
+                for o[k] in [
+                    @tr("Colour correction"),
+                    @tr("Off while the screen is off"),
+                    @tr("Off while the PC is locked"),
+                    @tr("Off while the PC sleeps"),
+                ]: HorizontalLayout {
+                    height: 30px;
+                    spacing: 12px;
+                    Text {
+                        text: o;
+                        overflow: elide;
+                        color: Palette.text;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            on: k == 0 ? root.correction : k == 1 ? root.off-screen : k == 2 ? root.off-lock : root.off-sleep;
+                            accent: root.accent;
+                            toggled(on) => {
+                                if k == 0 {
+                                    root.correction = on;
+                                    root.correction-changed(on);
+                                } else {
+                                    if k == 1 {
+                                        root.off-screen = on;
+                                    } else if k == 2 {
+                                        root.off-lock = on;
+                                    } else {
+                                        root.off-sleep = on;
+                                    }
+                                    root.away-changed();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+// A device in the sidebar. `tabs` lists what it supports, in order:
+// 0 Lighting, 1 Sound (equaliser and effects), 3 Microphone, 2 Device
+// (information).
+export struct DeviceEntry {
+    name: string,
+    state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected, 4 demo
+    tabs: [int],
+}

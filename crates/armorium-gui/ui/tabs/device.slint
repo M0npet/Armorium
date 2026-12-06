@@ -1,0 +1,355 @@
+// The Device tab: profiles, driver and firmware, and what Armorium
+// knows about the device.
+
+import { ScrollView } from "std-widgets.slint";
+import { Palette } from "../theme.slint";
+import { Names } from "../names.slint";
+import { Note, Plate, Rule, Chip, ActionButton, SmallButton, Toggle, SettingRow, Field } from "../widgets.slint";
+import { DeviceEntry } from "../types.slint";
+
+export component DeviceTab inherits ScrollView {
+    in property <color> accent;
+    in property <int> backend;
+    in property <DeviceEntry> dev;
+    in property <bool> drv-found;
+    in property <bool> drv-ours;
+    in property <int> drv-state;
+    in property <string> drv-version;
+    in property <string> fw-new;
+    in property <int> fw-state;
+    in property <int> fw-step;
+    in property <string> fw-version;
+    in property <bool> has-profiles;
+    in property <int> led-count;
+    in property <int> platform;
+    in property <int> profile-active;
+    in-out property <bool> profile-auto;
+    in property <bool> profile-dirty;
+    in property <[string]> profile-games;
+    in property <[string]> profile-names;
+    in property <int> section;
+    in property <int> tab;
+    in property <string> usb-id;
+    callback drv-armoury-page();
+    callback drv-install();
+    callback drv-install-file();
+    callback drv-remove();
+    callback drv-start();
+    callback fw-cancel();
+    callback fw-confirm();
+    callback fw-update();
+    callback profile-auto-changed(bool);
+    callback profile-delete(int);
+    callback profile-games-changed(int, string);
+    callback profile-load(int);
+    callback profile-new(string);
+    callback profile-rename(int, string);
+    callback profile-save();
+    callback setup-refresh();
+
+    pure function backend-label() -> string {
+        return [
+            @tr("Demo, nothing is sent"),
+            @tr("RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"),
+            @tr("None on this system yet")
+        ][root.backend];
+    }
+
+    vertical-stretch: 1;
+    content-width: self.visible-width;
+    content-height: device-page.preferred-height;
+    device-page := VerticalLayout {
+        width: root.visible-width;
+        padding: 32px;
+        padding-top: 18px;
+        spacing: 18px;
+        alignment: start;
+        if root.has-profiles: Plate {
+            heading: @tr("Profiles");
+            accent: root.accent;
+            SettingRow {
+                title: @tr("Switch for games");
+                note: @tr("A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back.");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.profile-auto;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.profile-auto-changed(on);
+                        }
+                    }
+                }
+            }
+
+            Rule { }
+
+            if root.profile-names.length == 0: Note {
+                text: @tr("No profiles yet. Set up the sound, microphone and lighting, then make a profile from them.");
+            }
+            if root.profile-names.length > 0: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 8px;
+                }
+
+                Text {
+                    width: 200px;
+                    text: @tr("Name");
+                    color: Palette.faint;
+                    font-size: 12px;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: @tr("Games (program files, comma between them)");
+                    color: Palette.faint;
+                    font-size: 12px;
+                }
+            }
+            for n[i] in root.profile-names: HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: i == root.profile-active ? root.accent : #ffffff1f;
+                }
+
+                Field {
+                    width: 200px;
+                    text: n;
+                    committed(t) => {
+                        root.profile-rename(i, t);
+                    }
+                }
+
+                Field {
+                    horizontal-stretch: 1;
+                    text: root.profile-games[i];
+                    placeholder: "cs2.exe, valorant.exe";
+                    committed(t) => {
+                        root.profile-games-changed(i, t);
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    SmallButton {
+                        label: @tr("Load");
+                        clicked => {
+                            root.profile-load(i);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    SmallButton {
+                        label: @tr("Delete");
+                        clicked => {
+                            root.profile-delete(i);
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                SmallButton {
+                    label: @tr("New profile from the current settings");
+                    clicked => {
+                        root.profile-new(@tr("Profile"));
+                    }
+                }
+
+                if root.profile-active >= 0 && root.profile-dirty: SmallButton {
+                    label: @tr("Save changes to {}", root.profile-names[root.profile-active]);
+                    clicked => {
+                        root.profile-save();
+                    }
+                }
+            }
+        }
+
+        Plate {
+            heading: @tr("Driver and firmware");
+            accent: root.accent;
+            if root.drv-state != 0: HorizontalLayout {
+                spacing: 16px;
+                Text {
+                    width: 150px;
+                    text: @tr("RtsUapx driver");
+                    color: Palette.dim;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    text: root.drv-state == 3 ? (root.drv-version == "" ? @tr("Running, a build Armorium doesn't know yet") : @tr("Running, version {}", root.drv-version)) : root.drv-state == 2 ? @tr("Installed, but not running") : root.drv-state == 4 ? @tr("Working on it...") : @tr("Not installed");
+                    color: root.drv-state == 3 ? Palette.ok : root.drv-state == 4 ? Palette.dim : Palette.warn;
+                }
+            }
+
+            if root.drv-state == 1: Note {
+                text: root.drv-found ? @tr("Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing.") : @tr("The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it.");
+            }
+
+            if root.drv-state == 3 && !root.drv-ours: Note {
+                text: @tr("Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it.");
+            }
+
+            if root.drv-state == 1 || root.drv-state == 2 || (root.drv-state == 3 && root.drv-ours): HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                if root.drv-state == 1 && root.drv-found: ActionButton {
+                    width: 240px;
+                    label: @tr("Install from Armoury Crate");
+                    clicked => {
+                        root.drv-install();
+                    }
+                }
+                if root.drv-state == 1 && !root.drv-found: ActionButton {
+                    width: 240px;
+                    label: @tr("Get Armoury Crate from ASUS");
+                    clicked => {
+                        root.drv-armoury-page();
+                    }
+                }
+                if root.drv-state == 1: Chip {
+                    width: 170px;
+                    label: @tr("Choose a file...");
+                    clicked => {
+                        root.drv-install-file();
+                    }
+                }
+                if root.drv-state == 2: ActionButton {
+                    width: 240px;
+                    label: @tr("Start the driver");
+                    clicked => {
+                        root.drv-start();
+                    }
+                }
+                if root.drv-state == 3 && root.drv-ours: Chip {
+                    width: 190px;
+                    label: @tr("Remove the driver");
+                    clicked => {
+                        root.drv-remove();
+                    }
+                }
+                if root.drv-state != 3: Chip {
+                    width: 150px;
+                    label: @tr("Check again");
+                    clicked => {
+                        root.setup-refresh();
+                    }
+                }
+            }
+
+            if root.drv-state == 1 || root.drv-state == 2: Note {
+                text: @tr("Needs Administrator.");
+            }
+
+            if root.drv-state != 0: Rule { }
+
+            HorizontalLayout {
+                spacing: 16px;
+                Text {
+                    width: 150px;
+                    text: @tr("Firmware");
+                    color: Palette.dim;
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    text: root.fw-version == "" ? @tr("The headset isn't plugged in") : root.fw-version;
+                    color: root.fw-version == "" ? Palette.dim : Palette.text;
+                    font-family: root.fw-version == "" ? "Onest" : "Tektur";
+                }
+            }
+
+            if root.platform == 0 && root.fw-state == 0 && root.fw-version != "": HorizontalLayout {
+                alignment: start;
+                Chip {
+                    width: 260px;
+                    label: @tr("Update from an ASUS file...");
+                    clicked => {
+                        root.fw-update();
+                    }
+                }
+            }
+
+            if root.platform == 0 && root.fw-state == 0: Note {
+                text: @tr("Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing.");
+            }
+
+            if root.fw-state == 1: VerticalLayout {
+                spacing: 10px;
+                Text {
+                    text: @tr("Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first.", root.fw-new);
+                    color: Palette.warn;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    ActionButton {
+                        width: 240px;
+                        label: @tr("Write firmware {}", root.fw-new);
+                        clicked => {
+                            root.fw-confirm();
+                        }
+                    }
+
+                    Chip {
+                        width: 120px;
+                        label: @tr("Cancel");
+                        clicked => {
+                            root.fw-cancel();
+                        }
+                    }
+                }
+            }
+
+            if root.fw-state == 2: Text {
+                text: [@tr("Getting ready..."), @tr("Backing up the current firmware..."), @tr("Writing... Don't unplug the headset."), @tr("Waiting for the headset to come back..."), @tr("Checking what was written...")][root.fw-step];
+                color: Palette.warn;
+                wrap: word-wrap;
+            }
+
+            if root.platform == 1: Note {
+                text: @tr("Updating the firmware uses ASUS's tool and needs Windows.");
+            }
+        }
+
+        Plate {
+            heading: @tr("About this device");
+            accent: root.accent;
+            for row in [
+                { k: @tr("Status"), v: Names.state-label(root.dev.state) },
+                { k: @tr("USB ID"), v: root.usb-id },
+                { k: @tr("Connection"), v: root.backend-label() },
+                { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
+                { k: @tr("Equalizer"), v: @tr("On the PC, Armorium's own engine (the headset has none of its own)") },
+                { k: @tr("Microphone"), v: @tr("On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor") },
+            ]: HorizontalLayout {
+                spacing: 16px;
+                Text {
+                    width: 150px;
+                    text: row.k;
+                    color: Palette.dim;
+                }
+
+                Text {
+                    text: row.v;
+                    color: Palette.text;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+    }
+}

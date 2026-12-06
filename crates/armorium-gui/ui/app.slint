@@ -12,27 +12,25 @@
 // Every visible string goes through @tr() so the app can be translated
 // (translations in lang/<code>/LC_MESSAGES/armorium-gui.po).
 
-import { ScrollView, AboutSlint, ComboBox } from "std-widgets.slint";
-import { HeadsetPicture, HeadsetArt } from "headset.slint";
+import { HeadsetPicture } from "headset.slint";
 import { Names } from "names.slint";
+import { DeviceEntry } from "types.slint";
 import { ProfilePicker } from "profile_picker.slint";
 import { Palette, Theme, Icons } from "theme.slint";
-import { Icon, IconButton, WinButton, Heading, Note, Plate, Rule, Chip, ActionButton, KeyCapture, SmallButton, Tab, ValueSlider, HueBar, Toggle, Swatch, SettingRow, MicSlider, Field, EnginePlate, EqBand } from "widgets.slint";
+import { Icon, IconButton, WinButton, Rule, SmallButton, Tab, Toggle } from "widgets.slint";
+import { LightingTab } from "tabs/lighting.slint";
+import { SoundTab } from "tabs/sound.slint";
+import { MicTab } from "tabs/mic.slint";
+import { DeviceTab } from "tabs/device.slint";
+import { SettingsPage } from "tabs/settings.slint";
 import "fonts/Tektur.ttf";
 import "fonts/Onest.ttf";
 
 // Used from Rust (src/window.rs, src/main.rs).
 export { Theme } from "theme.slint";
 export { BuiltinHeadset, HeadsetPicture } from "headset.slint";
+export { DeviceEntry } from "types.slint";
 
-// A device in the sidebar. `tabs` lists what it supports, in order:
-// 0 Lighting, 1 Sound (equaliser and effects), 3 Microphone, 2 Device
-// (information).
-export struct DeviceEntry {
-    name: string,
-    state: int, // 0 opening, 1 connected, 2 connection lost, 3 not connected, 4 demo
-    tabs: [int],
-}
 
 export component AppWindow inherits Window {
     title: "Armorium";
@@ -399,14 +397,6 @@ export component AppWindow inherits Window {
             return @tr("The output format wasn't changed: {}", root.toast-arg);
         }
         return "";
-    }
-
-    pure function backend-label() -> string {
-        return [
-            @tr("Demo, nothing is sent"),
-            @tr("RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"),
-            @tr("None on this system yet")
-        ][root.backend];
     }
 
     // ------------------------------------------------- window glow
@@ -790,1541 +780,202 @@ export component AppWindow inherits Window {
             }
 
             // -------------------------------------------- Lighting tab
-            if root.section == 0 && root.tab == 0: sv := ScrollView {
-                vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: lighting.preferred-height;
-
-                lighting := HorizontalLayout {
-                    width: sv.visible-width;
-                    padding: 32px;
-                    padding-top: 18px;
-                    padding-bottom: 18px;
-                    spacing: 24px;
-
-                    // Left: the live headset, then the effects.
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 8px;
-                        alignment: start;
-
-                        preview := Rectangle {
-                            height: art.height + 44px;
-                            // Your own picture keeps its own proportions (crop
-                            // its empty margins to make the headset bigger);
-                            // the drawn headset is square.
-                            property <float> aspect: HeadsetPicture.status != 0 && HeadsetPicture.photo.height > 0
-                                ? HeadsetPicture.photo.width / HeadsetPicture.photo.height : 1;
-                            // A soft light behind the headset, so dark cups stand
-                            // out from the dark window.
-                            Rectangle {
-                                width: art.width * 1.15;
-                                height: art.height * 1.15;
-                                x: art.x - art.width * 0.075;
-                                y: art.y - art.height * 0.075;
-                                background: @radial-gradient(circle, #ffffff2e 0%, #ffffff14 40%, #ffffff00 70%);
-                            }
-                            art := HeadsetArt {
-                                // Fit the tab without scrolling: the headset takes what is left
-                                // above the effects (padding 18 + 18, spacing 8, label 44).
-                                height: max(160px, min(540px, parent.width / parent.aspect, sv.visible-height - 88px - effects.preferred-height));
-                                width: self.height * parent.aspect;
-                                x: (parent.width - self.width) / 2;
-                                y: 0;
-                                glow-l: root.zone-l;
-                                glow-r: root.zone-r;
-                                lit: root.lit;
-                            }
-
-                            Text {
-                                y: parent.height - 26px;
-                                width: parent.width;
-                                text: root.lit ? Names.mode-label(root.mode) : @tr("Lighting off");
-                                font-family: "Tektur";
-                                font-size: 16px;
-                                font-weight: 600;
-                                color: root.lit ? Palette.text : Palette.dim;
-                                horizontal-alignment: center;
-                            }
-                        }
-
-                        effects := Plate {
-                            heading: @tr("Effect");
-                            accent: root.accent;
-
-                            Text {
-                                text: @tr("From the PC");
-                                color: Palette.dim;
-                                font-size: 12.5px;
-                            }
-
-                            pc := Rectangle {
-                                property <int> cols: 5; // fixed, so the plate's height never jumps
-                                property <length> gap: 8px;
-                                property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
-                                // The PC modes, then Music.
-                                height: Math.ceil((root.pc-count + 1) / self.cols) * (34px + self.gap) - self.gap;
-                                for i in root.pc-count + 1: Chip {
-                                    property <int> m: i < root.pc-count ? i : root.music-index;
-                                    x: Math.mod(i, pc.cols) * (pc.chip-w + pc.gap);
-                                    y: Math.floor(i / pc.cols) * (34px + pc.gap);
-                                    width: pc.chip-w;
-                                    label: Names.mode-label(self.m);
-                                    accent: root.accent;
-                                    selected: root.mode == self.m;
-                                    clicked => {
-                                        root.mode = self.m;
-                                        root.state-changed();
-                                    }
-                                }
-                            }
-
-                            Text {
-                                text: @tr("Built into the headset");
-                                color: Palette.dim;
-                                font-size: 12.5px;
-                            }
-
-                            hw := Rectangle {
-                                property <int> cols: 13; // fixed, one row, so the plate's height never jumps
-                                property <length> gap: 6px;
-                                property <length> chip-w: (self.width - (self.cols - 1) * self.gap) / self.cols;
-                                height: Math.ceil(root.hw-count / self.cols) * (34px + self.gap) - self.gap;
-                                for i in root.hw-count: Chip {
-                                    x: Math.mod(i, hw.cols) * (hw.chip-w + hw.gap);
-                                    y: Math.floor(i / hw.cols) * (34px + hw.gap);
-                                    width: hw.chip-w;
-                                    numeric: true;
-                                    label: i + 2;
-                                    accent: root.accent;
-                                    selected: root.mode == root.pc-count + i;
-                                    clicked => {
-                                        root.mode = root.pc-count + i;
-                                        root.state-changed();
-                                    }
-                                }
-                            }
-
-                            // Two lines are always reserved for the hint, so the
-                            // headset above keeps its size while you resize or
-                            // switch effects.
-                            Note {
-                                height: 34px;
-                                vertical-alignment: top;
-                                overflow: elide;
-                                text: Names.mode-hint(root.mode);
-                            }
-                        }
-                    }
-
-                    // Right: colour and motion, then the lighting options.
-                    VerticalLayout {
-                        width: 344px;
-                        alignment: start;
-                        spacing: 12px;
-                        Plate {
-                            accent: root.accent;
-
-                            Heading {
-                                text: @tr("Colour");
-                                opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
-                            }
-
-                            VerticalLayout {
-                                spacing: 14px;
-                                opacity: root.mode == 2 || !root.pc-driven ? 0.45 : 1.0;
-
-                                if root.two-colors: HorizontalLayout {
-                                    spacing: 8px;
-                                    for c[i] in [root.primary, root.secondary]: Rectangle {
-                                        height: 38px;
-                                        border-radius: 6px;
-                                        background: root.slot == i ? #ffffff12 : #ffffff06;
-                                        border-width: 1px;
-                                        border-color: root.slot == i ? root.accent.with-alpha(0.9) : #ffffff0f;
-                                        HorizontalLayout {
-                                            padding: 7px;
-                                            spacing: 10px;
-                                            Rectangle {
-                                                width: 24px;
-                                                border-radius: 4px;
-                                                background: c;
-                                            }
-
-                                            Text {
-                                                text: i == 0 ? @tr("Colour 1") : @tr("Colour 2");
-                                                color: root.slot == i ? Palette.text : Palette.dim;
-                                                font-weight: 600;
-                                                vertical-alignment: center;
-                                            }
-                                        }
-
-                                        TouchArea {
-                                            mouse-cursor: pointer;
-                                            clicked => {
-                                                root.slot = i;
-                                                root.state-changed();
-                                            }
-                                        }
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    alignment: space-between;
-                                    for c in root.swatches: Swatch {
-                                        c: c;
-                                        selected: c == root.current;
-                                        clicked => {
-                                            root.color-picked(c);
-                                        }
-                                    }
-                                }
-
-                                HueBar {
-                                    hue: root.hue;
-                                    picked(h) => {
-                                        root.hue-picked(h);
-                                    }
-                                }
-
-                                Rectangle {
-                                    height: 38px;
-                                    border-radius: 6px;
-                                    background: Theme.well;
-                                    border-width: 1px;
-                                    border-color: hex-input.has-focus ? root.accent.with-alpha(0.9) : Palette.edge;
-                                    HorizontalLayout {
-                                        padding-left: 7px;
-                                        padding-right: 12px;
-                                        spacing: 9px;
-                                        Rectangle {
-                                            y: 7px;
-                                            width: 24px;
-                                            height: 24px;
-                                            border-radius: 4px;
-                                            background: root.current;
-                                        }
-
-                                        Text {
-                                            horizontal-stretch: 0;
-                                            text: "#";
-                                            color: Palette.faint;
-                                            font-family: "Tektur";
-                                            vertical-alignment: center;
-                                        }
-
-                                        hex-input := TextInput {
-                                            text <=> root.hex-text;
-                                            color: Palette.text;
-                                            font-family: "Tektur";
-                                            font-size: 14px;
-                                            single-line: true;
-                                            horizontal-stretch: 1;
-                                            horizontal-alignment: left;
-                                            vertical-alignment: center;
-                                            accepted => {
-                                                root.hex-entered(self.text);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Rule { }
-
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Heading {
-                                    text: @tr("Motion");
-                                    vertical-alignment: center;
-                                }
-
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                }
-
-                                // Music: which output it listens to.
-                                if root.music: ComboBox {
-                                    width: 190px;
-                                    height: 30px;
-                                    model: root.music-outputs;
-                                    current-index <=> root.music-output;
-                                    selected => {
-                                        root.music-output-picked(self.current-index);
-                                    }
-                                }
-
-                                if root.music: SmallButton {
-                                    label: "⟳";
-                                    clicked => {
-                                        root.music-outputs-refresh();
-                                    }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                Text {
-                                    text: root.music ? @tr("Reaction") : @tr("Speed");
-                                    color: root.animated ? Palette.text : Palette.faint;
-                                }
-
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                }
-
-                                Text {
-                                    text: "×" + Math.round(Math.pow(2, (root.speed - 0.5) * 4) * 10) / 10;
-                                    font-family: "Tektur";
-                                    color: Palette.dim;
-                                }
-                            }
-
-                            ValueSlider {
-                                enabled: root.animated;
-                                accent: root.accent;
-                                value <=> root.speed;
-                                changed => {
-                                    root.state-changed();
-                                }
-                            }
-
-                            HorizontalLayout {
-                                Text {
-                                    text: @tr("Brightness");
-                                    color: root.pc-driven ? Palette.text : Palette.faint;
-                                }
-
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                }
-
-                                Text {
-                                    text: Math.round(root.brightness * 100) + " %";
-                                    color: Palette.dim;
-                                }
-                            }
-
-                            ValueSlider {
-                                enabled: root.pc-driven;
-                                accent: root.accent;
-                                value <=> root.brightness;
-                                changed => {
-                                    root.state-changed();
-                                }
-                            }
-
-                            ActionButton {
-                                label: @tr("Save as startup colour");
-                                enabled: root.mode == 0 && root.power;
-                                clicked => {
-                                    root.save-default();
-                                }
-                            }
-                        }
-
-                        // Per-device lighting options (kept short: the tab
-                        // must fit the window without scrolling).
-                        Plate {
-                            heading: @tr("Lighting options");
-                            accent: root.accent;
-                            pad: 16px;
-                            gap: 2px;
-                            for o[k] in [
-                                @tr("Colour correction"),
-                                @tr("Off while the screen is off"),
-                                @tr("Off while the PC is locked"),
-                                @tr("Off while the PC sleeps"),
-                            ]: HorizontalLayout {
-                                height: 30px;
-                                spacing: 12px;
-                                Text {
-                                    text: o;
-                                    overflow: elide;
-                                    color: Palette.text;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                }
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    Toggle {
-                                        on: k == 0 ? root.correction : k == 1 ? root.off-screen : k == 2 ? root.off-lock : root.off-sleep;
-                                        accent: root.accent;
-                                        toggled(on) => {
-                                            if k == 0 {
-                                                root.correction = on;
-                                                root.correction-changed(on);
-                                            } else {
-                                                if k == 1 {
-                                                    root.off-screen = on;
-                                                } else if k == 2 {
-                                                    root.off-lock = on;
-                                                } else {
-                                                    root.off-sleep = on;
-                                                }
-                                                root.away-changed();
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            if root.section == 0 && root.tab == 0: LightingTab {
+                accent: root.accent;
+                animated: root.animated;
+                brightness <=> root.brightness;
+                correction <=> root.correction;
+                current: root.current;
+                hex-text <=> root.hex-text;
+                hue: root.hue;
+                hw-count: root.hw-count;
+                lit: root.lit;
+                mode <=> root.mode;
+                music <=> root.music;
+                music-index: root.music-index;
+                music-output <=> root.music-output;
+                music-outputs: root.music-outputs;
+                off-lock <=> root.off-lock;
+                off-screen <=> root.off-screen;
+                off-sleep <=> root.off-sleep;
+                pc-count: root.pc-count;
+                pc-driven: root.pc-driven;
+                power: root.power;
+                primary: root.primary;
+                secondary: root.secondary;
+                section: root.section;
+                slot <=> root.slot;
+                speed <=> root.speed;
+                swatches: root.swatches;
+                tab: root.tab;
+                two-colors: root.two-colors;
+                zone-l: root.zone-l;
+                zone-r: root.zone-r;
+                away-changed() => { root.away-changed(); }
+                color-picked(a0) => { root.color-picked(a0); }
+                correction-changed(a0) => { root.correction-changed(a0); }
+                hex-entered(a0) => { root.hex-entered(a0); }
+                hue-picked(a0) => { root.hue-picked(a0); }
+                music-output-picked(a0) => { root.music-output-picked(a0); }
+                music-outputs-refresh() => { root.music-outputs-refresh(); }
+                save-default() => { root.save-default(); }
+                state-changed() => { root.state-changed(); }
             }
 
             // ----------------------------------------------- Sound tab
             // The equaliser, the effects after it, the output volume and
             // the engine on the output.
-            if root.section == 0 && root.tab == 1: ScrollView {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    padding: 32px;
-                    padding-top: 18px;
-                    spacing: 16px;
-                    alignment: start;
-
-                    HorizontalLayout {
-                        spacing: 8px;
-                        for p[i] in [@tr("Flat"), @tr("Bass boost"), @tr("Voice"), @tr("Treble"), @tr("Footsteps")]: Chip {
-                            width: 116px;
-                            label: p;
-                            accent: root.accent;
-                            selected: root.eq-preset == i;
-                            clicked => {
-                                root.eq-preset-picked(i);
-                            }
-                        }
-                        if root.eq-preset < 0: Chip {
-                            width: 96px;
-                            label: @tr("Custom");
-                            accent: root.accent;
-                            selected: true;
-                        }
-                        Rectangle {
-                            horizontal-stretch: 1;
-                        }
-
-                        Text {
-                            text: @tr("Equalizer");
-                            color: root.eq-on ? Palette.text : Palette.dim;
-                            vertical-alignment: center;
-                        }
-
-                        VerticalLayout {
-                            alignment: center;
-                            Toggle {
-                                on <=> root.eq-on;
-                                accent: root.accent;
-                                toggled(on) => {
-                                    root.eq-toggled(on);
-                                }
-                            }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 18px;
-                        alignment: start;
-                        VerticalLayout {
-                            horizontal-stretch: 3;
-                            spacing: 16px;
-                            alignment: start;
-                            Plate {
-                                accent: root.accent;
-                                pad: 20px;
-                                graph := Rectangle {
-                                    height: 206px;
-                                    property <length> top: 26px;
-                                    property <length> track: 150px;
-                                    property <length> band-w: self.width / root.eq-gains.length;
-
-                                    // Grid: +12, +6, 0, -6, -12 dB
-                                    for g in [12, 6, 0, -6, -12]: Rectangle {
-                                        y: graph.top + (12 - g) / 24 * graph.track;
-                                        height: 1px;
-                                        background: g == 0 ? #ffffff24 : #ffffff0a;
-                                    }
-                                    // The response, drawn by Rust as a smooth curve.
-                                    Path {
-                                        x: 0;
-                                        y: graph.top;
-                                        width: parent.width;
-                                        height: graph.track;
-                                        viewbox-width: 1000;
-                                        viewbox-height: 240;
-                                        commands: root.eq-curve;
-                                        stroke: (root.eq-on ? root.accent : Palette.faint).with-alpha(0.9);
-                                        stroke-width: 2px;
-                                        fill: transparent;
-                                    }
-
-                                    for db[i] in root.eq-gains: EqBand {
-                                        x: i * graph.band-w;
-                                        width: graph.band-w;
-                                        height: graph.height;
-                                        track-top: graph.top;
-                                        track-height: graph.track;
-                                        db: db;
-                                        freq: root.eq-freqs[i];
-                                        enabled: root.eq-on;
-                                        accent: root.accent;
-                                        changed(v) => {
-                                            root.eq-band-changed(i, v);
-                                        }
-                                    }
-                                }
-
-                                Rule { }
-
-                                HorizontalLayout {
-                                    spacing: 18px;
-                                    Text {
-                                        text: @tr("Preamp");
-                                        vertical-alignment: center;
-                                    }
-
-                                    ValueSlider {
-                                        width: 260px;
-                                        y: (parent.height - self.height) / 2;
-                                        accent: root.accent;
-                                        enabled: root.eq-on;
-                                        value: (root.eq-preamp + 12) / 12;
-                                        changed(v) => {
-                                            root.eq-preamp-changed(Math.round((v * 12 - 12) * 2) / 2);
-                                        }
-                                    }
-
-                                    Text {
-                                        text: Math.round(root.eq-preamp * 10) / 10 + " dB";
-                                        font-family: "Tektur";
-                                        color: Palette.dim;
-                                        vertical-alignment: center;
-                                    }
-
-                                    Rectangle {
-                                        horizontal-stretch: 1;
-                                    }
-                                }
-                            }
-
-                            Plate {
-                                heading: @tr("Effects");
-                                accent: root.accent;
-                                gap: 8px;
-                                MicSlider {
-                                    label: @tr("Bass boost");
-                                    label-width: 140px;
-                                    value: root.fx-bass;
-                                    hi: 12;
-                                    unit: "dB";
-                                    accent: root.accent;
-                                    changed(v) => {
-                                        root.fx-changed(0, Math.round(v * 2) / 2);
-                                    }
-                                }
-
-                                MicSlider {
-                                    label: @tr("Voice clarity");
-                                    label-width: 140px;
-                                    value: root.fx-clarity;
-                                    hi: 12;
-                                    unit: "dB";
-                                    accent: root.accent;
-                                    changed(v) => {
-                                        root.fx-changed(1, Math.round(v * 2) / 2);
-                                    }
-                                }
-
-                                MicSlider {
-                                    label: @tr("Compressor");
-                                    label-width: 140px;
-                                    value: root.fx-compressor;
-                                    unit: "%";
-                                    accent: root.accent;
-                                    changed(v) => {
-                                        root.fx-changed(2, Math.round(v));
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    height: 34px;
-                                    Text {
-                                        width: 140px;
-                                        text: @tr("Reverb");
-                                        vertical-alignment: center;
-                                    }
-
-                                    for r[i] in [@tr("Off"), @tr("Room"), @tr("Hall")]: Chip {
-                                        width: 84px;
-                                        label: r;
-                                        accent: root.accent;
-                                        selected: root.fx-reverb == i;
-                                        clicked => {
-                                            root.fx-changed(4, i);
-                                        }
-                                    }
-                                    Rectangle {
-                                        horizontal-stretch: 1;
-                                    }
-                                }
-
-                                HorizontalLayout {
-                                    spacing: 16px;
-                                    height: 30px;
-                                    Text {
-                                        width: 140px;
-                                        text: @tr("Virtual 7.1");
-                                        vertical-alignment: center;
-                                    }
-
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Toggle {
-                                            on <=> root.fx-surround;
-                                            accent: root.accent;
-                                            toggled(on) => {
-                                                root.fx-changed(3, on ? 1 : 0);
-                                            }
-                                        }
-                                    }
-
-                                    Rectangle {
-                                        horizontal-stretch: 1;
-                                    }
-
-                                    SmallButton {
-                                        y: (parent.height - self.height) / 2;
-                                        label: @tr("Reset effects");
-                                        clicked => {
-                                            root.fx-changed(5, 0);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        VerticalLayout {
-                            horizontal-stretch: 2;
-                            spacing: 16px;
-                            alignment: start;
-                            Plate {
-                                heading: @tr("Output");
-                                accent: root.accent;
-                                if !root.out-found: Note {
-                                    text: @tr("Windows doesn't list the sound output of {}. Plug the headset in; volume and the engine work on Windows only.", root.dev.name);
-                                }
-                                if root.out-found: MicSlider {
-                                    label: @tr("Volume");
-                                    label-width: 110px;
-                                    value: root.out-volume * 100;
-                                    unit: "%";
-                                    accent: root.accent;
-                                    changed(v) => {
-                                        root.out-volume-changed(Math.round(v) / 100);
-                                    }
-                                }
-                                if root.out-found && root.out-formats.length > 0: HorizontalLayout {
-                                    spacing: 16px;
-                                    height: 30px;
-                                    Text {
-                                        width: 110px;
-                                        text: @tr("Format");
-                                        vertical-alignment: center;
-                                    }
-
-                                    ComboBox {
-                                        horizontal-stretch: 1;
-                                        enabled: !root.out-format-busy;
-                                        model: root.out-formats;
-                                        current-index <=> root.out-format;
-                                        selected => {
-                                            root.out-format-picked(self.current-index);
-                                        }
-                                    }
-                                }
-                                if root.out-found: SettingRow {
-                                    title: @tr("Mute");
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Toggle {
-                                            on <=> root.out-mute;
-                                            accent: root.accent;
-                                            toggled(on) => {
-                                                root.out-mute-toggled(on);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Plate {
-                                heading: @tr("Channels");
-                                accent: root.accent;
-                                gap: 8px;
-                                HorizontalLayout {
-                                    spacing: 18px;
-                                    for col in [0, 4]: VerticalLayout {
-                                        horizontal-stretch: 1;
-                                        spacing: 6px;
-                                        for k in [0, 1, 2, 3]: MicSlider {
-                                            label: root.fx-names[col + k];
-                                            label-width: 34px;
-                                            value-width: 50px;
-                                            value: root.fx-channels[col + k];
-                                            lo: -24;
-                                            hi: 6;
-                                            unit: "dB";
-                                            accent: root.accent;
-                                            changed(v) => {
-                                                root.fx-channel-changed(col + k, Math.round(v * 2) / 2);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            EnginePlate {
-                                accent: root.accent;
-                                engine: root.out-engine;
-                                effect: root.out-effect;
-                                install => {
-                                    root.out-install();
-                                }
-                                remove => {
-                                    root.out-remove();
-                                }
-                            }
-                        }
-                    }
-
-                }
+            if root.section == 0 && root.tab == 1: SoundTab {
+                accent: root.accent;
+                dev: root.dev;
+                eq-curve: root.eq-curve;
+                eq-freqs: root.eq-freqs;
+                eq-gains: root.eq-gains;
+                eq-on <=> root.eq-on;
+                eq-preamp: root.eq-preamp;
+                eq-preset: root.eq-preset;
+                fx-bass: root.fx-bass;
+                fx-channels: root.fx-channels;
+                fx-clarity: root.fx-clarity;
+                fx-compressor: root.fx-compressor;
+                fx-names: root.fx-names;
+                fx-reverb: root.fx-reverb;
+                fx-surround <=> root.fx-surround;
+                out-effect: root.out-effect;
+                out-engine: root.out-engine;
+                out-format <=> root.out-format;
+                out-format-busy: root.out-format-busy;
+                out-formats: root.out-formats;
+                out-found: root.out-found;
+                out-mute <=> root.out-mute;
+                out-volume: root.out-volume;
+                section: root.section;
+                tab: root.tab;
+                eq-band-changed(a0, a1) => { root.eq-band-changed(a0, a1); }
+                eq-preamp-changed(a0) => { root.eq-preamp-changed(a0); }
+                eq-preset-picked(a0) => { root.eq-preset-picked(a0); }
+                eq-toggled(a0) => { root.eq-toggled(a0); }
+                fx-changed(a0, a1) => { root.fx-changed(a0, a1); }
+                fx-channel-changed(a0, a1) => { root.fx-channel-changed(a0, a1); }
+                out-format-picked(a0) => { root.out-format-picked(a0); }
+                out-install() => { root.out-install(); }
+                out-mute-toggled(a0) => { root.out-mute-toggled(a0); }
+                out-remove() => { root.out-remove(); }
+                out-volume-changed(a0) => { root.out-volume-changed(a0); }
             }
 
             // ------------------------------------------ Microphone tab
-            if root.section == 0 && root.tab == 3: VerticalLayout {
-                vertical-stretch: 1;
-                padding: 32px;
-                padding-top: 18px;
-                spacing: 18px;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    for p[i] in [@tr("Natural"), @tr("Clear voice"), @tr("Noisy room"), @tr("Broadcast")]: Chip {
-                        width: 124px;
-                        label: p;
-                        accent: root.accent;
-                        selected: root.mic-preset == i;
-                        clicked => {
-                            root.mic-preset-picked(i);
-                        }
-                    }
-                    if root.mic-preset < 0: Chip {
-                        width: 96px;
-                        label: @tr("Custom");
-                        accent: root.accent;
-                        selected: true;
-                    }
-                    Rectangle {
-                        horizontal-stretch: 1;
-                    }
-
-                    Text {
-                        text: @tr("Voice processing");
-                        color: root.mic-on ? Palette.text : Palette.dim;
-                        vertical-alignment: center;
-                    }
-
-                    VerticalLayout {
-                        alignment: center;
-                        Toggle {
-                            on <=> root.mic-on;
-                            accent: root.accent;
-                            toggled(on) => {
-                                root.mic-toggled(on);
-                            }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 18px;
-                    alignment: start;
-                    vertical-stretch: 0;
-
-                    // Left: the voice chain.
-                    Plate {
-                        horizontal-stretch: 3;
-                        heading: @tr("Voice processing");
-                        accent: root.accent;
-                        MicSlider {
-                            label: @tr("Noise suppression");
-                            value: root.mic-denoise;
-                            unit: "%";
-                            enabled: root.mic-on;
-                            accent: root.accent;
-                            changed(v) => {
-                                root.mic-changed(0, Math.round(v));
-                            }
-                        }
-
-                        MicSlider {
-                            label: @tr("Noise gate");
-                            value: root.mic-gate-db;
-                            lo: -80;
-                            hi: -20;
-                            unit: "dB";
-                            enabled: root.mic-on && root.mic-gate;
-                            accent: root.accent;
-                            has-switch: true;
-                            on <=> root.mic-gate;
-                            changed(v) => {
-                                root.mic-changed(2, Math.round(v));
-                            }
-                            switched(on) => {
-                                root.mic-changed(1, on ? 1 : 0);
-                            }
-                        }
-
-                        MicSlider {
-                            label: @tr("Clarity");
-                            value: root.mic-clarity;
-                            hi: 12;
-                            unit: "dB";
-                            enabled: root.mic-on;
-                            accent: root.accent;
-                            changed(v) => {
-                                root.mic-changed(4, Math.round(v * 2) / 2);
-                            }
-                        }
-
-                        MicSlider {
-                            label: @tr("Compressor");
-                            value: root.mic-compressor;
-                            unit: "%";
-                            enabled: root.mic-on;
-                            accent: root.accent;
-                            changed(v) => {
-                                root.mic-changed(5, Math.round(v));
-                            }
-                        }
-
-                        MicSlider {
-                            label: @tr("Gain");
-                            value: root.mic-gain;
-                            hi: 24;
-                            unit: "dB";
-                            enabled: root.mic-on;
-                            accent: root.accent;
-                            changed(v) => {
-                                root.mic-changed(6, Math.round(v * 2) / 2);
-                            }
-                        }
-
-                        SettingRow {
-                            title: @tr("Low cut");
-                            note: @tr("Removes rumble and desk thumps below 100 Hz.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.mic-low-cut;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.mic-changed(3, on ? 1 : 0);
-                                    }
-                                }
-                            }
-                        }
-
-                        Note {
-                            text: @tr("Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech.");
-                        }
-                    }
-
-                    // Right: Windows' side of the microphone.
-                    VerticalLayout {
-                        horizontal-stretch: 2;
-                        spacing: 18px;
-                        alignment: start;
-                        Plate {
-                            heading: @tr("Microphone");
-                            accent: root.accent;
-                            if !root.mic-found: Note {
-                                text: @tr("Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only.", root.dev.name);
-                            }
-                            if root.mic-found: MicSlider {
-                                label: @tr("Level");
-                                value: root.mic-level * 100;
-                                unit: "%";
-                                accent: root.accent;
-                                changed(v) => {
-                                    root.mic-level-changed(Math.round(v) / 100);
-                                }
-                            }
-                            if root.mic-found: HorizontalLayout {
-                                spacing: 16px;
-                                height: 30px;
-                                Text {
-                                    width: 170px;
-                                    text: @tr("Input");
-                                    vertical-alignment: center;
-                                }
-
-                                Rectangle {
-                                    horizontal-stretch: 1;
-                                    y: (parent.height - 8px) / 2;
-                                    height: 8px;
-                                    border-radius: 4px;
-                                    background: #ffffff14;
-                                    Rectangle {
-                                        x: 0;
-                                        width: parent.width * min(1, root.mic-peak);
-                                        border-radius: 4px;
-                                        background: root.mic-mute ? Palette.faint : root.mic-peak > 0.9 ? Palette.bad : Palette.ok;
-                                    }
-                                }
-
-                                Text {
-                                    width: 76px;
-                                    text: root.mic-mute ? @tr("Muted") : "";
-                                    color: Palette.warn;
-                                    horizontal-alignment: right;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            if root.mic-found && root.mic-can-monitor: MicSlider {
-                                label: @tr("Hear yourself");
-                                value: root.mic-monitor-level * 100;
-                                unit: "%";
-                                enabled: root.mic-monitor;
-                                accent: root.accent;
-                                has-switch: true;
-                                on <=> root.mic-monitor;
-                                changed(v) => {
-                                    root.mic-monitor-level = Math.round(v) / 100;
-                                    root.mic-monitor-changed(root.mic-monitor, root.mic-monitor-level);
-                                }
-                                switched(on) => {
-                                    root.mic-monitor-changed(on, root.mic-monitor-level);
-                                }
-                            }
-                            if root.mic-found: SettingRow {
-                                title: @tr("Mute");
-                                VerticalLayout {
-                                    alignment: center;
-                                    Toggle {
-                                        on <=> root.mic-mute;
-                                        accent: root.accent;
-                                        toggled(on) => {
-                                            root.mic-mute-toggled(on);
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        EnginePlate {
-                            accent: root.accent;
-                            engine: root.mic-engine;
-                            effect: root.mic-effect;
-                            capture: true;
-                            install => {
-                                root.mic-install();
-                            }
-                            remove => {
-                                root.mic-remove();
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    vertical-stretch: 1;
-                }
+            if root.section == 0 && root.tab == 3: MicTab {
+                accent: root.accent;
+                dev: root.dev;
+                mic-can-monitor: root.mic-can-monitor;
+                mic-clarity: root.mic-clarity;
+                mic-compressor: root.mic-compressor;
+                mic-denoise: root.mic-denoise;
+                mic-effect: root.mic-effect;
+                mic-engine: root.mic-engine;
+                mic-found: root.mic-found;
+                mic-gain: root.mic-gain;
+                mic-gate <=> root.mic-gate;
+                mic-gate-db: root.mic-gate-db;
+                mic-level: root.mic-level;
+                mic-low-cut <=> root.mic-low-cut;
+                mic-monitor <=> root.mic-monitor;
+                mic-monitor-level <=> root.mic-monitor-level;
+                mic-mute <=> root.mic-mute;
+                mic-on <=> root.mic-on;
+                mic-peak: root.mic-peak;
+                mic-preset: root.mic-preset;
+                section: root.section;
+                tab: root.tab;
+                mic-changed(a0, a1) => { root.mic-changed(a0, a1); }
+                mic-install() => { root.mic-install(); }
+                mic-level-changed(a0) => { root.mic-level-changed(a0); }
+                mic-monitor-changed(a0, a1) => { root.mic-monitor-changed(a0, a1); }
+                mic-mute-toggled(a0) => { root.mic-mute-toggled(a0); }
+                mic-preset-picked(a0) => { root.mic-preset-picked(a0); }
+                mic-remove() => { root.mic-remove(); }
+                mic-toggled(a0) => { root.mic-toggled(a0); }
             }
 
             // ---------------------------------------------- Device tab
-            if root.section == 0 && root.tab == 2: dsv := ScrollView {
-                vertical-stretch: 1;
-                content-width: self.visible-width;
-                content-height: device-page.preferred-height;
-                device-page := VerticalLayout {
-                    width: dsv.visible-width;
-                    padding: 32px;
-                    padding-top: 18px;
-                    spacing: 18px;
-                    alignment: start;
-                    if root.has-profiles: Plate {
-                        heading: @tr("Profiles");
-                        accent: root.accent;
-                        SettingRow {
-                            title: @tr("Switch for games");
-                            note: @tr("A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.profile-auto;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.profile-auto-changed(on);
-                                    }
-                                }
-                            }
-                        }
-
-                        Rule { }
-
-                        if root.profile-names.length == 0: Note {
-                            text: @tr("No profiles yet. Set up the sound, microphone and lighting, then make a profile from them.");
-                        }
-                        if root.profile-names.length > 0: HorizontalLayout {
-                            spacing: 10px;
-                            Rectangle {
-                                width: 8px;
-                            }
-
-                            Text {
-                                width: 200px;
-                                text: @tr("Name");
-                                color: Palette.faint;
-                                font-size: 12px;
-                            }
-
-                            Text {
-                                horizontal-stretch: 1;
-                                text: @tr("Games (program files, comma between them)");
-                                color: Palette.faint;
-                                font-size: 12px;
-                            }
-                        }
-                        for n[i] in root.profile-names: HorizontalLayout {
-                            spacing: 10px;
-                            Rectangle {
-                                y: (parent.height - self.height) / 2;
-                                width: 8px;
-                                height: 8px;
-                                border-radius: 4px;
-                                background: i == root.profile-active ? root.accent : #ffffff1f;
-                            }
-
-                            Field {
-                                width: 200px;
-                                text: n;
-                                committed(t) => {
-                                    root.profile-rename(i, t);
-                                }
-                            }
-
-                            Field {
-                                horizontal-stretch: 1;
-                                text: root.profile-games[i];
-                                placeholder: "cs2.exe, valorant.exe";
-                                committed(t) => {
-                                    root.profile-games-changed(i, t);
-                                }
-                            }
-
-                            VerticalLayout {
-                                alignment: center;
-                                SmallButton {
-                                    label: @tr("Load");
-                                    clicked => {
-                                        root.profile-load(i);
-                                    }
-                                }
-                            }
-
-                            VerticalLayout {
-                                alignment: center;
-                                SmallButton {
-                                    label: @tr("Delete");
-                                    clicked => {
-                                        root.profile-delete(i);
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            SmallButton {
-                                label: @tr("New profile from the current settings");
-                                clicked => {
-                                    root.profile-new(@tr("Profile"));
-                                }
-                            }
-
-                            if root.profile-active >= 0 && root.profile-dirty: SmallButton {
-                                label: @tr("Save changes to {}", root.profile-names[root.profile-active]);
-                                clicked => {
-                                    root.profile-save();
-                                }
-                            }
-                        }
-                    }
-
-                    Plate {
-                        heading: @tr("Driver and firmware");
-                        accent: root.accent;
-                        if root.drv-state != 0: HorizontalLayout {
-                            spacing: 16px;
-                            Text {
-                                width: 150px;
-                                text: @tr("RtsUapx driver");
-                                color: Palette.dim;
-                            }
-
-                            Text {
-                                horizontal-stretch: 1;
-                                wrap: word-wrap;
-                                text: root.drv-state == 3 ? (root.drv-version == "" ? @tr("Running, a build Armorium doesn't know yet") : @tr("Running, version {}", root.drv-version)) : root.drv-state == 2 ? @tr("Installed, but not running") : root.drv-state == 4 ? @tr("Working on it...") : @tr("Not installed");
-                                color: root.drv-state == 3 ? Palette.ok : root.drv-state == 4 ? Palette.dim : Palette.warn;
-                            }
-                        }
-
-                        if root.drv-state == 1: Note {
-                            text: root.drv-found ? @tr("Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing.") : @tr("The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it.");
-                        }
-
-                        if root.drv-state == 3 && !root.drv-ours: Note {
-                            text: @tr("Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it.");
-                        }
-
-                        if root.drv-state == 1 || root.drv-state == 2 || (root.drv-state == 3 && root.drv-ours): HorizontalLayout {
-                            alignment: start;
-                            spacing: 10px;
-                            if root.drv-state == 1 && root.drv-found: ActionButton {
-                                width: 240px;
-                                label: @tr("Install from Armoury Crate");
-                                clicked => {
-                                    root.drv-install();
-                                }
-                            }
-                            if root.drv-state == 1 && !root.drv-found: ActionButton {
-                                width: 240px;
-                                label: @tr("Get Armoury Crate from ASUS");
-                                clicked => {
-                                    root.drv-armoury-page();
-                                }
-                            }
-                            if root.drv-state == 1: Chip {
-                                width: 170px;
-                                label: @tr("Choose a file...");
-                                clicked => {
-                                    root.drv-install-file();
-                                }
-                            }
-                            if root.drv-state == 2: ActionButton {
-                                width: 240px;
-                                label: @tr("Start the driver");
-                                clicked => {
-                                    root.drv-start();
-                                }
-                            }
-                            if root.drv-state == 3 && root.drv-ours: Chip {
-                                width: 190px;
-                                label: @tr("Remove the driver");
-                                clicked => {
-                                    root.drv-remove();
-                                }
-                            }
-                            if root.drv-state != 3: Chip {
-                                width: 150px;
-                                label: @tr("Check again");
-                                clicked => {
-                                    root.setup-refresh();
-                                }
-                            }
-                        }
-
-                        if root.drv-state == 1 || root.drv-state == 2: Note {
-                            text: @tr("Needs Administrator.");
-                        }
-
-                        if root.drv-state != 0: Rule { }
-
-                        HorizontalLayout {
-                            spacing: 16px;
-                            Text {
-                                width: 150px;
-                                text: @tr("Firmware");
-                                color: Palette.dim;
-                            }
-
-                            Text {
-                                horizontal-stretch: 1;
-                                wrap: word-wrap;
-                                text: root.fw-version == "" ? @tr("The headset isn't plugged in") : root.fw-version;
-                                color: root.fw-version == "" ? Palette.dim : Palette.text;
-                                font-family: root.fw-version == "" ? "Onest" : "Tektur";
-                            }
-                        }
-
-                        if root.platform == 0 && root.fw-state == 0 && root.fw-version != "": HorizontalLayout {
-                            alignment: start;
-                            Chip {
-                                width: 260px;
-                                label: @tr("Update from an ASUS file...");
-                                clicked => {
-                                    root.fw-update();
-                                }
-                            }
-                        }
-
-                        if root.platform == 0 && root.fw-state == 0: Note {
-                            text: @tr("Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing.");
-                        }
-
-                        if root.fw-state == 1: VerticalLayout {
-                            spacing: 10px;
-                            Text {
-                                text: @tr("Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first.", root.fw-new);
-                                color: Palette.warn;
-                                wrap: word-wrap;
-                            }
-
-                            HorizontalLayout {
-                                alignment: start;
-                                spacing: 10px;
-                                ActionButton {
-                                    width: 240px;
-                                    label: @tr("Write firmware {}", root.fw-new);
-                                    clicked => {
-                                        root.fw-confirm();
-                                    }
-                                }
-
-                                Chip {
-                                    width: 120px;
-                                    label: @tr("Cancel");
-                                    clicked => {
-                                        root.fw-cancel();
-                                    }
-                                }
-                            }
-                        }
-
-                        if root.fw-state == 2: Text {
-                            text: [@tr("Getting ready..."), @tr("Backing up the current firmware..."), @tr("Writing... Don't unplug the headset."), @tr("Waiting for the headset to come back..."), @tr("Checking what was written...")][root.fw-step];
-                            color: Palette.warn;
-                            wrap: word-wrap;
-                        }
-
-                        if root.platform == 1: Note {
-                            text: @tr("Updating the firmware uses ASUS's tool and needs Windows.");
-                        }
-                    }
-
-                    Plate {
-                        heading: @tr("About this device");
-                        accent: root.accent;
-                        for row in [
-                            { k: @tr("Status"), v: Names.state-label(root.dev.state) },
-                            { k: @tr("USB ID"), v: root.usb-id },
-                            { k: @tr("Connection"), v: root.backend-label() },
-                            { k: @tr("Lighting"), v: @tr("{} LEDs in 2 zones, the left and right ear cups", root.led-count) },
-                            { k: @tr("Equalizer"), v: @tr("On the PC, Armorium's own engine (the headset has none of its own)") },
-                            { k: @tr("Microphone"), v: @tr("On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor") },
-                        ]: HorizontalLayout {
-                            spacing: 16px;
-                            Text {
-                                width: 150px;
-                                text: row.k;
-                                color: Palette.dim;
-                            }
-
-                            Text {
-                                text: row.v;
-                                color: Palette.text;
-                                wrap: word-wrap;
-                                horizontal-stretch: 1;
-                            }
-                        }
-                    }
-                }
+            if root.section == 0 && root.tab == 2: DeviceTab {
+                accent: root.accent;
+                backend: root.backend;
+                dev: root.dev;
+                drv-found: root.drv-found;
+                drv-ours: root.drv-ours;
+                drv-state: root.drv-state;
+                drv-version: root.drv-version;
+                fw-new: root.fw-new;
+                fw-state: root.fw-state;
+                fw-step: root.fw-step;
+                fw-version: root.fw-version;
+                has-profiles: root.has-profiles;
+                led-count: root.led-count;
+                platform: root.platform;
+                profile-active: root.profile-active;
+                profile-auto <=> root.profile-auto;
+                profile-dirty: root.profile-dirty;
+                profile-games: root.profile-games;
+                profile-names: root.profile-names;
+                section: root.section;
+                tab: root.tab;
+                usb-id: root.usb-id;
+                drv-armoury-page() => { root.drv-armoury-page(); }
+                drv-install() => { root.drv-install(); }
+                drv-install-file() => { root.drv-install-file(); }
+                drv-remove() => { root.drv-remove(); }
+                drv-start() => { root.drv-start(); }
+                fw-cancel() => { root.fw-cancel(); }
+                fw-confirm() => { root.fw-confirm(); }
+                fw-update() => { root.fw-update(); }
+                profile-auto-changed(a0) => { root.profile-auto-changed(a0); }
+                profile-delete(a0) => { root.profile-delete(a0); }
+                profile-games-changed(a0, a1) => { root.profile-games-changed(a0, a1); }
+                profile-load(a0) => { root.profile-load(a0); }
+                profile-new(a0) => { root.profile-new(a0); }
+                profile-rename(a0, a1) => { root.profile-rename(a0, a1); }
+                profile-save() => { root.profile-save(); }
+                setup-refresh() => { root.setup-refresh(); }
             }
 
             // -------------------------------------------- Settings
-            if root.section == 1: ScrollView {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    padding: 32px;
-                    padding-top: 4px;
-                    spacing: 18px;
-                    alignment: start;
-
-                    Text {
-                        text: @tr("Settings");
-                        font-family: "Tektur";
-                        font-size: 30px;
-                        font-weight: 700;
-                        color: Palette.text;
-                    }
-
-                    Plate {
-                        heading: @tr("Language");
-                        accent: root.accent;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            alignment: start;
-                            // Language names stay in their own language.
-                            for l[i] in [root.platform == 0 ? @tr("Same as Windows") : @tr("Same as the system"), "English", "Українська", "Deutsch"]: Chip {
-                                width: 140px;
-                                label: l;
-                                accent: root.accent;
-                                selected: root.language == i;
-                                clicked => {
-                                    root.language = i;
-                                    root.language-changed(i);
-                                }
-                            }
-                        }
-                    }
-
-                    Plate {
-                        heading: @tr("Appearance");
-                        accent: root.accent;
-                        SettingRow {
-                            title: @tr("Window background");
-                            note: @tr("Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop.");
-                            HorizontalLayout {
-                                spacing: 8px;
-                                for b in [{ v: 1, l: @tr("Acrylic") }, { v: 2, l: @tr("Mica") }, { v: 0, l: @tr("Solid") }]: Chip {
-                                    y: (parent.height - self.height) / 2;
-                                    width: 92px;
-                                    label: b.l;
-                                    accent: root.accent;
-                                    selected: Theme.backdrop == b.v;
-                                    clicked => {
-                                        Theme.backdrop = b.v;
-                                        root.backdrop-changed(b.v);
-                                    }
-                                }
-                            }
-                        }
-
-                        Rule { }
-
-                        SettingRow {
-                            title: @tr("Animated window glow");
-                            note: @tr("The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.glow-anim;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.glow-anim-changed(on);
-                                    }
-                                }
-                            }
-                        }
-
-                        Rule { }
-
-                        SettingRow {
-                            title: @tr("Headset picture");
-                            note: HeadsetPicture.status == 1 ? @tr("Your picture is shown. Change the files and press Reload.")
-                                : HeadsetPicture.status == 2 ? @tr("Your picture isn't shown: {}", HeadsetPicture.error)
-                                : HeadsetPicture.status == 3 ? @tr("The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload.")
-                                : @tr("Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown.");
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: end;
-                                VerticalLayout {
-                                    alignment: center;
-                                    SmallButton {
-                                        label: @tr("Open folder");
-                                        clicked => {
-                                            root.picture-open-folder();
-                                        }
-                                    }
-                                }
-
-                                VerticalLayout {
-                                    alignment: center;
-                                    SmallButton {
-                                        label: @tr("Reload");
-                                        clicked => {
-                                            root.picture-reload();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if root.can-tray || root.can-autostart || root.can-hotkeys: Plate {
-                        heading: @tr("Tray and startup");
-                        accent: root.accent;
-                        if root.can-tray: SettingRow {
-                            title: @tr("Close to the tray");
-                            note: @tr("The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.close-to-tray;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.close-to-tray-changed(on);
-                                    }
-                                }
-                            }
-                        }
-
-                        if !root.can-tray && root.platform == 1: Note {
-                            text: @tr("This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them.");
-                        }
-
-                        if root.can-autostart: Rule { }
-
-                        if root.can-autostart: SettingRow {
-                            title: root.platform == 0 ? @tr("Start with Windows") : @tr("Start when you sign in");
-                            note: root.platform == 0
-                                ? @tr("Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator.")
-                                : @tr("Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops).");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.autostart;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.autostart-changed(on);
-                                    }
-                                }
-                            }
-                        }
-
-                        if root.can-hotkeys: Rule { }
-
-                        if root.can-hotkeys: SettingRow {
-                            title: @tr("Hotkeys");
-                            note: root.platform == 0
-                                ? @tr("{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own.", root.hotkey-mic, root.hotkey-profile)
-                                : @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.hotkeys;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.hotkeys-changed(on);
-                                    }
-                                }
-                            }
-                        }
-
-                        if root.can-hotkeys && root.platform == 0: HorizontalLayout {
-                            spacing: 10px;
-                            alignment: start;
-                            for k[i] in [
-                                { label: @tr("Microphone"), keys: root.hotkey-mic },
-                                { label: @tr("Next profile"), keys: root.hotkey-profile },
-                            ]: HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    text: k.label;
-                                    color: Palette.dim;
-                                    vertical-alignment: center;
-                                }
-
-                                KeyCapture {
-                                    keys: k.keys;
-                                    accent: root.accent;
-                                    captured(text, ctrl, alt, shift, win) => {
-                                        return root.hotkey-captured(i + 1, text, ctrl, alt, shift, win);
-                                    }
-                                }
-                            }
-
-                            SmallButton {
-                                label: @tr("Reset");
-                                clicked => {
-                                    root.hotkeys-reset();
-                                }
-                            }
-                        }
-                    }
-
-                    Plate {
-                        heading: @tr("Updates");
-                        accent: root.accent;
-                        SettingRow {
-                            title: root.update-state == 3 || root.update-state == 4 || root.update-state == 6
-                                ? @tr("Armorium {} is available", root.update-version)
-                                : root.update-state == 1 ? @tr("Looking for a new version…")
-                                : root.update-state == 2 ? @tr("Armorium {} is the latest version", root.version)
-                                : root.update-state == 5 ? @tr("Couldn't look for updates")
-                                : @tr("Armorium {}", root.version);
-                            note: root.update-state == 5 ? root.update-error
-                                : root.update-state == 4 ? @tr("Downloading… {}%", Math.round(root.update-progress * 100))
-                                : root.update-state == 6 ? @tr("The installer has started; Armorium closes and starts again when it's done.")
-                                : root.update-state == 3 && root.can-self-update ? @tr("Armorium downloads the installer from GitHub, checks it and updates itself. Your settings and profiles stay.")
-                                : root.update-state == 3 ? @tr("Get it from the releases page.")
-                                : @tr("New versions come from the project's releases on GitHub.");
-                            HorizontalLayout {
-                                spacing: 8px;
-                                alignment: end;
-                                VerticalLayout {
-                                    alignment: center;
-                                    if root.update-state == 3 && root.can-self-update: SmallButton {
-                                        label: @tr("Update now");
-                                        clicked => {
-                                            root.update-install();
-                                        }
-                                    }
-                                    if root.update-state == 3 && !root.can-self-update: SmallButton {
-                                        label: @tr("Open the releases page");
-                                        clicked => {
-                                            root.update-page();
-                                        }
-                                    }
-                                    if root.update-state != 3 && root.update-state != 1 && root.update-state != 4 && root.update-state != 6: SmallButton {
-                                        label: @tr("Check now");
-                                        clicked => {
-                                            root.update-check();
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Rule { }
-
-                        SettingRow {
-                            title: @tr("Look for updates automatically");
-                            note: @tr("Once a day; Armorium tells you when there is a new version and installs nothing without you.");
-                            VerticalLayout {
-                                alignment: center;
-                                Toggle {
-                                    on <=> root.update-auto;
-                                    accent: root.accent;
-                                    toggled(on) => {
-                                        root.update-auto-changed(on);
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Plate {
-                        heading: @tr("About");
-                        accent: root.accent;
-                        Text {
-                            text: @tr("Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1).", root.version);
-                            color: Palette.text;
-                            wrap: word-wrap;
-                        }
-
-                        HorizontalLayout {
-                            alignment: start;
-                            AboutSlint {
-                                preferred-width: 220px;
-                            }
-                        }
-                    }
-                }
+            if root.section == 1: SettingsPage {
+                accent: root.accent;
+                autostart <=> root.autostart;
+                can-autostart: root.can-autostart;
+                can-hotkeys: root.can-hotkeys;
+                can-self-update: root.can-self-update;
+                can-tray: root.can-tray;
+                close-to-tray <=> root.close-to-tray;
+                glow-anim <=> root.glow-anim;
+                hotkey-mic: root.hotkey-mic;
+                hotkey-profile: root.hotkey-profile;
+                hotkeys <=> root.hotkeys;
+                language <=> root.language;
+                platform: root.platform;
+                section: root.section;
+                update-auto <=> root.update-auto;
+                update-error: root.update-error;
+                update-progress: root.update-progress;
+                update-state: root.update-state;
+                update-version: root.update-version;
+                version: root.version;
+                autostart-changed(a0) => { root.autostart-changed(a0); }
+                backdrop-changed(a0) => { root.backdrop-changed(a0); }
+                close-to-tray-changed(a0) => { root.close-to-tray-changed(a0); }
+                glow-anim-changed(a0) => { root.glow-anim-changed(a0); }
+                hotkey-captured(a0, a1, a2, a3, a4, a5) => { return root.hotkey-captured(a0, a1, a2, a3, a4, a5); }
+                hotkeys-changed(a0) => { root.hotkeys-changed(a0); }
+                hotkeys-reset() => { root.hotkeys-reset(); }
+                language-changed(a0) => { root.language-changed(a0); }
+                picture-open-folder() => { root.picture-open-folder(); }
+                picture-reload() => { root.picture-reload(); }
+                update-auto-changed(a0) => { root.update-auto-changed(a0); }
+                update-check() => { root.update-check(); }
+                update-install() => { root.update-install(); }
+                update-page() => { root.update-page(); }
             }
         }
     }

@@ -11,7 +11,7 @@ pub const ROG_RED: Rgb = Rgb::new(255, 0, 0);
 
 /// The modes driven from the PC, in UI order (index 0-7): Static, then
 /// the [`anim::NAMES`] animations in their order. The window has its own
-/// translated names for them (ui/app.slint, `mode-label`).
+/// translated names for them (`mode-label` in ui/names.slint).
 pub const PC_MODES: [&str; 8] = [
     "Static", "Breathe", "Rainbow", "Wave", "Cycle", "Strobe", "Flicker", "Starry",
 ];

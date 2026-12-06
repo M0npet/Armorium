@@ -1,0 +1,279 @@
+// The Microphone tab: voice processing presets and sliders, the
+// microphone itself (level, mute, hearing yourself) and the sound engine
+// on it.
+
+import { Palette } from "../theme.slint";
+import { Note, Plate, Chip, Toggle, SettingRow, MicSlider, EnginePlate } from "../widgets.slint";
+import { DeviceEntry } from "../types.slint";
+
+export component MicTab inherits VerticalLayout {
+    in property <color> accent;
+    in property <DeviceEntry> dev;
+    in property <bool> mic-can-monitor;
+    in property <float> mic-clarity;
+    in property <float> mic-compressor;
+    in property <float> mic-denoise;
+    in property <int> mic-effect;
+    in property <int> mic-engine;
+    in property <bool> mic-found;
+    in property <float> mic-gain;
+    in-out property <bool> mic-gate;
+    in property <float> mic-gate-db;
+    in property <float> mic-level;
+    in-out property <bool> mic-low-cut;
+    in-out property <bool> mic-monitor;
+    in-out property <float> mic-monitor-level;
+    in-out property <bool> mic-mute;
+    in-out property <bool> mic-on;
+    in property <float> mic-peak;
+    in property <int> mic-preset;
+    in property <int> section;
+    in property <int> tab;
+    callback mic-changed(int, float);
+    callback mic-install();
+    callback mic-level-changed(float);
+    callback mic-monitor-changed(bool, float);
+    callback mic-mute-toggled(bool);
+    callback mic-preset-picked(int);
+    callback mic-remove();
+    callback mic-toggled(bool);
+
+    vertical-stretch: 1;
+    padding: 32px;
+    padding-top: 18px;
+    spacing: 18px;
+
+    HorizontalLayout {
+        spacing: 8px;
+        for p[i] in [@tr("Natural"), @tr("Clear voice"), @tr("Noisy room"), @tr("Broadcast")]: Chip {
+            width: 124px;
+            label: p;
+            accent: root.accent;
+            selected: root.mic-preset == i;
+            clicked => {
+                root.mic-preset-picked(i);
+            }
+        }
+        if root.mic-preset < 0: Chip {
+            width: 96px;
+            label: @tr("Custom");
+            accent: root.accent;
+            selected: true;
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: @tr("Voice processing");
+            color: root.mic-on ? Palette.text : Palette.dim;
+            vertical-alignment: center;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Toggle {
+                on <=> root.mic-on;
+                accent: root.accent;
+                toggled(on) => {
+                    root.mic-toggled(on);
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 18px;
+        alignment: start;
+        vertical-stretch: 0;
+
+        // Left: the voice chain.
+        Plate {
+            horizontal-stretch: 3;
+            heading: @tr("Voice processing");
+            accent: root.accent;
+            MicSlider {
+                label: @tr("Noise suppression");
+                value: root.mic-denoise;
+                unit: "%";
+                enabled: root.mic-on;
+                accent: root.accent;
+                changed(v) => {
+                    root.mic-changed(0, Math.round(v));
+                }
+            }
+
+            MicSlider {
+                label: @tr("Noise gate");
+                value: root.mic-gate-db;
+                lo: -80;
+                hi: -20;
+                unit: "dB";
+                enabled: root.mic-on && root.mic-gate;
+                accent: root.accent;
+                has-switch: true;
+                on <=> root.mic-gate;
+                changed(v) => {
+                    root.mic-changed(2, Math.round(v));
+                }
+                switched(on) => {
+                    root.mic-changed(1, on ? 1 : 0);
+                }
+            }
+
+            MicSlider {
+                label: @tr("Clarity");
+                value: root.mic-clarity;
+                hi: 12;
+                unit: "dB";
+                enabled: root.mic-on;
+                accent: root.accent;
+                changed(v) => {
+                    root.mic-changed(4, Math.round(v * 2) / 2);
+                }
+            }
+
+            MicSlider {
+                label: @tr("Compressor");
+                value: root.mic-compressor;
+                unit: "%";
+                enabled: root.mic-on;
+                accent: root.accent;
+                changed(v) => {
+                    root.mic-changed(5, Math.round(v));
+                }
+            }
+
+            MicSlider {
+                label: @tr("Gain");
+                value: root.mic-gain;
+                hi: 24;
+                unit: "dB";
+                enabled: root.mic-on;
+                accent: root.accent;
+                changed(v) => {
+                    root.mic-changed(6, Math.round(v * 2) / 2);
+                }
+            }
+
+            SettingRow {
+                title: @tr("Low cut");
+                note: @tr("Removes rumble and desk thumps below 100 Hz.");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.mic-low-cut;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.mic-changed(3, on ? 1 : 0);
+                        }
+                    }
+                }
+            }
+
+            Note {
+                text: @tr("Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech.");
+            }
+        }
+
+        // Right: Windows' side of the microphone.
+        VerticalLayout {
+            horizontal-stretch: 2;
+            spacing: 18px;
+            alignment: start;
+            Plate {
+                heading: @tr("Microphone");
+                accent: root.accent;
+                if !root.mic-found: Note {
+                    text: @tr("Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only.", root.dev.name);
+                }
+                if root.mic-found: MicSlider {
+                    label: @tr("Level");
+                    value: root.mic-level * 100;
+                    unit: "%";
+                    accent: root.accent;
+                    changed(v) => {
+                        root.mic-level-changed(Math.round(v) / 100);
+                    }
+                }
+                if root.mic-found: HorizontalLayout {
+                    spacing: 16px;
+                    height: 30px;
+                    Text {
+                        width: 170px;
+                        text: @tr("Input");
+                        vertical-alignment: center;
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        y: (parent.height - 8px) / 2;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: #ffffff14;
+                        Rectangle {
+                            x: 0;
+                            width: parent.width * min(1, root.mic-peak);
+                            border-radius: 4px;
+                            background: root.mic-mute ? Palette.faint : root.mic-peak > 0.9 ? Palette.bad : Palette.ok;
+                        }
+                    }
+
+                    Text {
+                        width: 76px;
+                        text: root.mic-mute ? @tr("Muted") : "";
+                        color: Palette.warn;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.mic-found && root.mic-can-monitor: MicSlider {
+                    label: @tr("Hear yourself");
+                    value: root.mic-monitor-level * 100;
+                    unit: "%";
+                    enabled: root.mic-monitor;
+                    accent: root.accent;
+                    has-switch: true;
+                    on <=> root.mic-monitor;
+                    changed(v) => {
+                        root.mic-monitor-level = Math.round(v) / 100;
+                        root.mic-monitor-changed(root.mic-monitor, root.mic-monitor-level);
+                    }
+                    switched(on) => {
+                        root.mic-monitor-changed(on, root.mic-monitor-level);
+                    }
+                }
+                if root.mic-found: SettingRow {
+                    title: @tr("Mute");
+                    VerticalLayout {
+                        alignment: center;
+                        Toggle {
+                            on <=> root.mic-mute;
+                            accent: root.accent;
+                            toggled(on) => {
+                                root.mic-mute-toggled(on);
+                            }
+                        }
+                    }
+                }
+            }
+
+            EnginePlate {
+                accent: root.accent;
+                engine: root.mic-engine;
+                effect: root.mic-effect;
+                capture: true;
+                install => {
+                    root.mic-install();
+                }
+                remove => {
+                    root.mic-remove();
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+    }
+}
