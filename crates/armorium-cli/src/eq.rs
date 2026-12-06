@@ -95,6 +95,8 @@ fn remove(_: Option<&str>) -> Result<(), String> {
 }
 
 #[cfg(windows)]
+// `Result` like the version for other systems, which fails.
+#[allow(clippy::unnecessary_wraps)]
 fn outputs() -> Result<(), String> {
     for o in armorium_engine::find_outputs() {
         let mark = if o.active { "*" } else { " " };

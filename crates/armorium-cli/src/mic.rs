@@ -147,6 +147,8 @@ mod windows {
     use super::DEVICE;
     use armorium_engine::volume;
 
+    // `Result` like the version for other systems, which fails.
+    #[allow(clippy::unnecessary_wraps)]
     pub fn inputs() -> Result<(), String> {
         for o in armorium_engine::find_inputs() {
             let mark = if o.active { "*" } else { " " };
