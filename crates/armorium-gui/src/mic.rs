@@ -6,9 +6,9 @@
 //! The meter only runs while the tab is open and the window isn't
 //! minimised; it redraws one small bar.
 
+use crate::app::{minimized, save_failed, save_settings, App, DEVICES, TAB_MIC};
 use crate::endpoint::{self as sys, ENGINE_BUSY, ENGINE_OFF, ENGINE_ON, ENGINE_UNAVAILABLE};
 use crate::ui::AppWindow;
-use crate::{minimized, save_failed, save_settings, App, DEVICES, TAB_MIC};
 use armorium_voice::VoiceState;
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::{cell::RefCell, rc::Rc, time::Duration};
@@ -224,7 +224,7 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
                 l.retry = 0;
                 // The headset may have come back since: start hearing
                 // yourself again if it is on.
-                if let Some(app) = crate::STATUS_APP.with(|a| a.borrow().clone()) {
+                if let Some(app) = crate::app::STATUS_APP.with(|a| a.borrow().clone()) {
                     sync_monitor(&app);
                 }
             }

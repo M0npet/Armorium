@@ -10,9 +10,10 @@
 //! While a game of a profile runs, that profile is loaded; when the last
 //! such game closes, the settings from before come back.
 
+use crate::app::{save_failed, toast, App, Toast, DEVICES, LIGHT_DEVICE};
 use crate::games::{self, Watch};
+use crate::sound::show_audio;
 use crate::ui::AppWindow;
-use crate::{save_failed, show_audio, toast, App, Toast, DEVICES, LIGHT_DEVICE};
 use armorium_engine::profiles::{parse_games, Error, Live, Profiles};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::collections::BTreeMap;
@@ -141,7 +142,7 @@ impl Ctl {
         let devs = self.devs.borrow();
         let Some(d) = devs.get(id) else {
             ui.set_has_profiles(false);
-            crate::sync_tray(ui);
+            crate::desktop::sync_tray(ui);
             return;
         };
         let p = &d.profiles;
@@ -163,7 +164,7 @@ impl Ctl {
         ui.set_profile_auto(p.auto);
         ui.set_profile_game(d.game.clone().unwrap_or_default().into());
         ui.set_profile_dirty(active.is_some_and(|i| self.differs(id, &p.list[i])));
-        crate::sync_tray(ui);
+        crate::desktop::sync_tray(ui);
     }
 
     /// Shows a profile change everywhere it matters.

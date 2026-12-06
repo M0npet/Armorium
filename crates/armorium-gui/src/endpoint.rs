@@ -2,8 +2,8 @@
 //! Microphone tabs: find the endpoint, level and mute, a live meter, and
 //! switching Armorium's sound engine on or off for it.
 
+use crate::app::{toast, Toast, STATUS_APP};
 use crate::ui::AppWindow;
-use crate::{toast, Toast, STATUS_APP};
 use slint::ComponentHandle;
 
 /// `*-engine` in the window: what the engine does on an endpoint.

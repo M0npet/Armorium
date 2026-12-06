@@ -21,7 +21,7 @@ armorium-voice.workspace = true
 armorium-engine.workspace = true
 armorium-setup.workspace = true
 # `unstable-winit-030`: the window has no system frame, so moving and
-# resizing it go through winit (see main.rs).
+# resizing it go through winit (see window.rs).
 slint = { version = "1.19", features = ["unstable-winit-030"] }
 # "Same as Windows" in Settings > Language (Slint already depends on it).
 sys-locale = "0.3"

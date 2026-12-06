@@ -2,9 +2,9 @@
 //! ASUS files on this PC, never shipped) and the ROG Theta 7.1 firmware
 //! (version; update from an official ASUS package the user picks).
 
+use crate::app::{toast, App, Toast, STATUS_APP};
 use crate::ui::AppWindow;
 use crate::worker::Command;
-use crate::{toast, App, Toast, STATUS_APP};
 use armorium_setup::{firmware, rtsuapx, Step};
 use slint::ComponentHandle;
 use std::cell::RefCell;

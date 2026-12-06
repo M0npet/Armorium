@@ -1,11 +1,15 @@
-//! The rest of the Sound tab (the equaliser itself is in `main.rs`): the
-//! effects after the equaliser, the output volume and the engine on the
-//! output, and its sample rate / bit depth. Effects are stored in the engine's settings file (second line,
-//! shared with `armorium sound`).
+//! The Sound tab: the equaliser of the selected device, the effects after
+//! it, the output volume, the engine on the output and the output's sample
+//! rate / bit depth. Effects are stored in the engine's settings file
+//! (second line, shared with `armorium sound`).
 
+use crate::app::{
+    minimized, save_failed, save_settings, toast, App, Toast, DEVICES, STATUS_APP, TAB_EQUALIZER,
+};
 use crate::endpoint::{self as sys, ENGINE_BUSY, ENGINE_OFF, ENGINE_ON, ENGINE_UNAVAILABLE};
+use crate::eq::{self, EqState};
 use crate::ui::AppWindow;
-use crate::{minimized, save_failed, toast, App, Toast, DEVICES, STATUS_APP, TAB_EQUALIZER};
+use crate::{mic, profiles};
 use armorium_engine::OutFormat;
 use armorium_eq::SoundState;
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
@@ -233,4 +237,73 @@ fn refresh(ui: &AppWindow) -> Option<String> {
         None => ui.set_out_engine(ENGINE_UNAVAILABLE),
     }
     Some(id)
+}
+
+/// The equaliser of the selected device: what the sound engine reads
+/// (shared with `armorium eq`), or what older versions kept in the app's
+/// settings.
+pub(crate) fn selected_eq(ui: &AppWindow, app: &App) -> EqState {
+    let id = DEVICES[ui.get_device() as usize].id;
+    armorium_engine::read_settings(id).unwrap_or_else(|| {
+        app.settings
+            .borrow()
+            .eq
+            .get(id)
+            .cloned()
+            .unwrap_or_default()
+    })
+}
+
+/// Shows the selected device's live sound settings on the Sound and
+/// Microphone tabs (after picking a device or loading a profile).
+pub(crate) fn show_audio(ui: &AppWindow, app: &App) {
+    show_eq(ui, app);
+    mic::show(ui);
+    mic::show_monitor(ui, app);
+    show(ui);
+}
+
+pub(crate) fn show_eq(ui: &AppWindow, app: &App) {
+    let e = selected_eq(ui, app);
+    for (i, g) in e.gains.iter().enumerate() {
+        app.eq_gains.set_row_data(i, *g);
+    }
+    ui.set_eq_on(e.on);
+    ui.set_eq_preamp(e.preamp);
+    ui.set_eq_preset(e.preset());
+    ui.set_eq_curve(eq::curve(&e.gains).into());
+}
+
+/// Edits on the Equalizer tab: change the selected device's equaliser,
+/// show it and save it.
+pub(crate) fn equalizer(ui: &AppWindow, app: &Rc<App>) {
+    let edit = {
+        let (weak, app) = (ui.as_weak(), app.clone());
+        Rc::new(move |f: &dyn Fn(&mut EqState)| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut e = selected_eq(&ui, &app);
+            f(&mut e);
+            let id = DEVICES[ui.get_device() as usize].id;
+            if let Err(err) = armorium_engine::write_settings(id, &e) {
+                save_failed(&ui, &app, &err.to_string());
+            }
+            app.settings.borrow_mut().eq.insert(id.to_string(), e);
+            show_eq(&ui, &app);
+            profiles::changed(&ui);
+            save_settings(&ui, &app);
+        })
+    };
+    ui.on_eq_band_changed({
+        let edit = edit.clone();
+        move |i, db| edit(&|e| e.set_band(i as usize, db))
+    });
+    ui.on_eq_preset_picked({
+        let edit = edit.clone();
+        move |i| edit(&|e| e.apply_preset(i as usize))
+    });
+    ui.on_eq_toggled({
+        let edit = edit.clone();
+        move |on| edit(&|e| e.on = on)
+    });
+    ui.on_eq_preamp_changed(move |db| edit(&|e| e.set_preamp(db)));
 }
