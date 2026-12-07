@@ -19,3 +19,5 @@
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod apo;
+#[cfg(windows)]
+mod trace;

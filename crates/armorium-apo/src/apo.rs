@@ -14,19 +14,22 @@ use std::time::{Duration, SystemTime};
 
 use armorium_eq::{engine, EqState, Processor, SoundProcessor, SoundState};
 use armorium_voice::{VoiceProcessor, VoiceState};
+
+use crate::trace::trace;
 use windows::core::{implement, IUnknown, Interface, Ref, Result, BOOL, GUID, HRESULT};
 use windows::Win32::Foundation::{
-    CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_OUTOFMEMORY, E_POINTER, PROPERTYKEY,
-    S_FALSE,
+    CLASS_E_CLASSNOTAVAILABLE, CLASS_E_NOAGGREGATION, E_OUTOFMEMORY, E_POINTER, HANDLE,
+    PROPERTYKEY, S_FALSE,
 };
 use windows::Win32::Media::Audio::Apo::{
-    APOInitSystemEffects, IAudioMediaType, IAudioProcessingObject,
+    APOInitSystemEffects, APOInitSystemEffects2, IAudioMediaType, IAudioProcessingObject,
     IAudioProcessingObjectConfiguration, IAudioProcessingObjectConfiguration_Impl,
     IAudioProcessingObjectRT, IAudioProcessingObjectRT_Impl, IAudioProcessingObject_Impl,
-    IAudioSystemEffects, IAudioSystemEffects_Impl, APOERR_FORMAT_NOT_SUPPORTED,
-    APOERR_NUM_CONNECTIONS_INVALID, APO_CONNECTION_DESCRIPTOR, APO_CONNECTION_PROPERTY, APO_FLAG,
-    APO_FLAG_BITSPERSAMPLE_MUST_MATCH, APO_FLAG_FRAMESPERSECOND_MUST_MATCH, APO_FLAG_INPLACE,
-    APO_REG_PROPERTIES, UNCOMPRESSEDAUDIOFORMAT,
+    IAudioSystemEffects, IAudioSystemEffects2, IAudioSystemEffects2_Impl, IAudioSystemEffects_Impl,
+    APOERR_FORMAT_NOT_SUPPORTED, APOERR_NUM_CONNECTIONS_INVALID, APO_CONNECTION_DESCRIPTOR,
+    APO_CONNECTION_PROPERTY, APO_FLAG, APO_FLAG_BITSPERSAMPLE_MUST_MATCH,
+    APO_FLAG_FRAMESPERSECOND_MUST_MATCH, APO_FLAG_INPLACE, APO_REG_PROPERTIES,
+    UNCOMPRESSEDAUDIOFORMAT,
 };
 use windows::Win32::Media::Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
 use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
@@ -215,6 +218,8 @@ struct Engine {
     rate: f64,
     chain: Option<Chain>,
     version: u64,
+    /// The first block of this stream was traced.
+    traced: bool,
 }
 
 /// The audio processing object.
@@ -222,7 +227,8 @@ struct Engine {
     IAudioProcessingObject,
     IAudioProcessingObjectRT,
     IAudioProcessingObjectConfiguration,
-    IAudioSystemEffects
+    IAudioSystemEffects,
+    IAudioSystemEffects2
 )]
 struct Apo {
     kind: Kind,
@@ -240,6 +246,7 @@ impl Apo {
                 rate: 0.0,
                 chain: None,
                 version: u64::MAX,
+                traced: false,
             }),
             shared: Arc::new(Shared {
                 kind,
@@ -314,13 +321,46 @@ fn float_format(t: &IAudioMediaType) -> Option<UNCOMPRESSEDAUDIOFORMAT> {
     ok.then_some(f)
 }
 
-/// Accepts float formats unchanged, refuses everything else.
-fn check_format(requested: &Ref<'_, IAudioMediaType>) -> Result<IAudioMediaType> {
+/// Accepts a float format unchanged when it has the same channels and rate
+/// as the other side (if the engine gave one): the APO works in place and
+/// says so in its flags. Refuses everything else.
+fn check_format(
+    kind: Kind,
+    what: &str,
+    opposite: &Ref<'_, IAudioMediaType>,
+    requested: &Ref<'_, IAudioMediaType>,
+) -> Result<IAudioMediaType> {
     let t = requested.ok()?;
-    match float_format(t) {
-        Some(_) => Ok(t.clone()),
-        None => Err(APOERR_FORMAT_NOT_SUPPORTED.into()),
+    let req = float_format(t);
+    let opp = opposite.as_ref().map(float_format);
+    let ok = match (&req, &opp) {
+        (Some(r), Some(Some(o))) => {
+            r.dwSamplesPerFrame == o.dwSamplesPerFrame && r.fFramesPerSecond == o.fFramesPerSecond
+        }
+        // The other side isn't float: we can't run in place next to it.
+        (Some(_), Some(None)) => false,
+        (Some(_), None) => true,
+        (None, _) => false,
+    };
+    trace!(
+        "{kind:?} {what}: requested {} opposite {} -> {}",
+        describe(req.as_ref()),
+        opp.map_or_else(|| "none".to_owned(), |o| describe(o.as_ref())),
+        if ok { "ok" } else { "refused" }
+    );
+    if ok {
+        Ok(t.clone())
+    } else {
+        Err(APOERR_FORMAT_NOT_SUPPORTED.into())
     }
+}
+
+/// A short description of a format for the trace.
+fn describe(f: Option<&UNCOMPRESSEDAUDIOFORMAT>) -> String {
+    f.map_or_else(
+        || "not float32".to_owned(),
+        |f| format!("{}ch {}Hz", f.dwSamplesPerFrame, f.fFramesPerSecond),
+    )
 }
 
 /// Copies `s` into a fixed UTF-16 field, cut to fit, zero-terminated.
@@ -389,34 +429,53 @@ impl IAudioProcessingObject_Impl for Apo_Impl {
     }
 
     fn Initialize(&self, cbdatasize: u32, pbydata: *const u8) -> Result<()> {
+        let size = cbdatasize as usize;
+        // APOInitSystemEffects and APOInitSystemEffects2 start with the same
+        // fields. APOInitSystemEffects3 (only sent to APOs that implement
+        // IAudioSystemEffects3, which this one doesn't) is laid out
+        // differently and is never read as one of them.
         let init = if !pbydata.is_null()
-            && cbdatasize as usize >= std::mem::size_of::<APOInitSystemEffects>()
+            && (size == std::mem::size_of::<APOInitSystemEffects>()
+                || size == std::mem::size_of::<APOInitSystemEffects2>())
         {
-            // SAFETY: Windows passes an APOInitSystemEffects (or the larger
-            // APOInitSystemEffects2, which starts with the same fields) of
-            // `cbdatasize` bytes; it lives for the duration of this call.
+            // SAFETY: Windows passes a structure of `cbdatasize` bytes that
+            // lives for the duration of this call; the size says which one.
             Some(unsafe { &*(pbydata as *const APOInitSystemEffects) })
         } else {
             None
         };
-        self.start_watching(settings_path(self.kind, init));
+        if size == std::mem::size_of::<APOInitSystemEffects2>() && !pbydata.is_null() {
+            // SAFETY: as above.
+            let v2 = unsafe { &*(pbydata as *const APOInitSystemEffects2) };
+            trace!(
+                "{:?} Initialize v2: mode {:?}, discovery only {}",
+                self.kind,
+                v2.AudioProcessingMode,
+                v2.InitializeForDiscoveryOnly.as_bool()
+            );
+        } else {
+            trace!("{:?} Initialize: {size} bytes", self.kind);
+        }
+        let path = settings_path(self.kind, init);
+        trace!("{:?} settings {}", self.kind, path.display());
+        self.start_watching(path);
         Ok(())
     }
 
     fn IsInputFormatSupported(
         &self,
-        _opposite: Ref<'_, IAudioMediaType>,
+        opposite: Ref<'_, IAudioMediaType>,
         requested: Ref<'_, IAudioMediaType>,
     ) -> Result<IAudioMediaType> {
-        check_format(&requested)
+        check_format(self.kind, "input", &opposite, &requested)
     }
 
     fn IsOutputFormatSupported(
         &self,
-        _opposite: Ref<'_, IAudioMediaType>,
+        opposite: Ref<'_, IAudioMediaType>,
         requested: Ref<'_, IAudioMediaType>,
     ) -> Result<IAudioMediaType> {
-        check_format(&requested)
+        check_format(self.kind, "output", &opposite, &requested)
     }
 
     fn GetInputChannelCount(&self) -> Result<u32> {
@@ -434,18 +493,31 @@ impl IAudioProcessingObjectConfiguration_Impl for Apo_Impl {
         ninputs: u32,
         inputs: *const *const APO_CONNECTION_DESCRIPTOR,
         noutputs: u32,
-        _outputs: *const *const APO_CONNECTION_DESCRIPTOR,
+        outputs: *const *const APO_CONNECTION_DESCRIPTOR,
     ) -> Result<()> {
         if ninputs != 1 || noutputs != 1 || inputs.is_null() {
+            trace!(
+                "{:?} LockForProcess: {ninputs} in, {noutputs} out",
+                self.kind
+            );
             return Err(APOERR_NUM_CONNECTIONS_INVALID.into());
         }
         // SAFETY: Windows passes `ninputs` valid descriptor pointers.
         let desc = unsafe { (*inputs).as_ref() }.ok_or(windows::core::Error::from(E_POINTER))?;
-        let format = desc
-            .pFormat
-            .as_ref()
-            .and_then(float_format)
-            .ok_or(windows::core::Error::from(APOERR_FORMAT_NOT_SUPPORTED))?;
+        let format = desc.pFormat.as_ref().and_then(float_format);
+        // SAFETY: Windows passes `noutputs` valid descriptor pointers.
+        let out = unsafe { outputs.as_ref().and_then(|o| o.as_ref()) }
+            .and_then(|d| d.pFormat.as_ref().and_then(float_format));
+        trace!(
+            "{:?} LockForProcess: in {} out {}",
+            self.kind,
+            describe(format.as_ref()),
+            describe(out.as_ref())
+        );
+        let format = format.ok_or(windows::core::Error::from(APOERR_FORMAT_NOT_SUPPORTED))?;
+        if out.is_some_and(|o| o.dwSamplesPerFrame != format.dwSamplesPerFrame) {
+            return Err(APOERR_FORMAT_NOT_SUPPORTED.into());
+        }
         // The watcher normally starts in Initialize; make sure it runs.
         self.start_watching(settings_path(self.kind, None));
         let mut e = self
@@ -456,6 +528,7 @@ impl IAudioProcessingObjectConfiguration_Impl for Apo_Impl {
         e.rate = f64::from(format.fFramesPerSecond);
         e.chain = Some(Chain::new(self.kind, e.rate));
         e.version = u64::MAX; // load the latest settings on the first block
+        e.traced = false;
         Ok(())
     }
 
@@ -507,6 +580,15 @@ impl IAudioProcessingObjectRT_Impl for Apo_Impl {
                     }
                 }
             }
+            if !e.traced {
+                e.traced = true;
+                trace!(
+                    "{:?} first block: {frames} frames, {channels} ch, flags {}, in place {}",
+                    self.kind,
+                    input.u32BufferFlags.0,
+                    output.pBuffer == input.pBuffer
+                );
+            }
             if input.u32BufferFlags.0 == BUFFER_SILENT {
                 return;
             }
@@ -543,6 +625,27 @@ impl IAudioProcessingObjectRT_Impl for Apo_Impl {
 
 impl IAudioSystemEffects_Impl for Apo_Impl {}
 
+impl IAudioSystemEffects2_Impl for Apo_Impl {
+    fn GetEffectsList(
+        &self,
+        effects: *mut *mut GUID,
+        count: *mut u32,
+        _event: HANDLE,
+    ) -> Result<()> {
+        trace!("{:?} GetEffectsList", self.kind);
+        if effects.is_null() || count.is_null() {
+            return Err(E_POINTER.into());
+        }
+        // No effects Windows needs to know about by name.
+        // SAFETY: checked for null above.
+        unsafe {
+            *effects = std::ptr::null_mut();
+            *count = 0;
+        }
+        Ok(())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Class factory and DLL exports.
 // ---------------------------------------------------------------------------
@@ -567,7 +670,12 @@ impl IClassFactory_Impl for Factory_Impl {
         }
         let apo: IUnknown = Apo::new(self.0).into();
         // SAFETY: `iid` and `object` are valid per the COM contract.
-        unsafe { apo.query(iid, object).ok() }
+        let hr = unsafe { apo.query(iid, object) };
+        // SAFETY: checked for null above.
+        trace!("{:?} CreateInstance {:?} -> {hr:?}", self.0, unsafe {
+            *iid
+        });
+        hr.ok()
     }
 
     fn LockServer(&self, _lock: BOOL) -> Result<()> {

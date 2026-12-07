@@ -27,13 +27,15 @@ mod win {
     use windows::core::{implement, IUnknown, Interface, Ref, Result, BOOL, GUID, HRESULT, PCSTR};
     use windows::Win32::Media::Audio::Apo::{
         APOInitBaseStruct, APOInitSystemEffects2, IAudioMediaType, IAudioMediaType_Impl,
-        IAudioProcessingObject, IAudioProcessingObjectConfiguration, IAudioProcessingObjectRT,
+        IAudioProcessingObject, IAudioProcessingObjectConfiguration,
+        IAudioProcessingObjectNotifications, IAudioProcessingObjectRT, IAudioProcessingObjectVBR,
         IAudioSystemEffects, IAudioSystemEffects2, IAudioSystemEffects3,
-        IAudioProcessingObjectNotifications, IAudioProcessingObjectVBR,
         APO_CONNECTION_BUFFER_TYPE_EXTERNAL, APO_CONNECTION_DESCRIPTOR, APO_CONNECTION_PROPERTY,
         BUFFER_VALID, UNCOMPRESSEDAUDIOFORMAT,
     };
-    use windows::Win32::Media::Audio::{WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0};
+    use windows::Win32::Media::Audio::{
+        WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
+    };
     use windows::Win32::Media::KernelStreaming::WAVE_FORMAT_EXTENSIBLE;
     use windows::Win32::Media::Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
     use windows::Win32::System::Com::{
@@ -62,7 +64,9 @@ mod win {
                 wBitsPerSample: 32,
                 cbSize: 22,
             },
-            Samples: WAVEFORMATEXTENSIBLE_0 { wValidBitsPerSample: 32 },
+            Samples: WAVEFORMATEXTENSIBLE_0 {
+                wValidBitsPerSample: 32,
+            },
             dwChannelMask: mask(channels),
             SubFormat: KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
         };
@@ -115,7 +119,10 @@ mod win {
 
     fn channels_of(t: &IAudioMediaType) -> u32 {
         let mut f = UNCOMPRESSEDAUDIOFORMAT::default();
-        unsafe { t.GetUncompressedAudioFormat(&mut f).map_or(0, |()| f.dwSamplesPerFrame) }
+        unsafe {
+            t.GetUncompressedAudioFormat(&mut f)
+                .map_or(0, |()| f.dwSamplesPerFrame)
+        }
     }
 
     type GetClassObject =
@@ -157,11 +164,17 @@ mod win {
             for (name, iid) in [
                 ("IAudioProcessingObject", IAudioProcessingObject::IID),
                 ("IAudioProcessingObjectRT", IAudioProcessingObjectRT::IID),
-                ("IAudioProcessingObjectConfiguration", IAudioProcessingObjectConfiguration::IID),
+                (
+                    "IAudioProcessingObjectConfiguration",
+                    IAudioProcessingObjectConfiguration::IID,
+                ),
                 ("IAudioSystemEffects", IAudioSystemEffects::IID),
                 ("IAudioSystemEffects2", IAudioSystemEffects2::IID),
                 ("IAudioSystemEffects3", IAudioSystemEffects3::IID),
-                ("IAudioProcessingObjectNotifications", IAudioProcessingObjectNotifications::IID),
+                (
+                    "IAudioProcessingObjectNotifications",
+                    IAudioProcessingObjectNotifications::IID,
+                ),
                 ("IAudioProcessingObjectVBR", IAudioProcessingObjectVBR::IID),
             ] {
                 let mut p = std::ptr::null_mut();
@@ -214,12 +227,30 @@ mod win {
             let t = media_type(ch, 48000);
             let stereo = media_type(2, 48000);
             for (step, r) in [
-                ("IsInputFormatSupported(None, N)", apo.IsInputFormatSupported(None, &t)),
-                ("IsOutputFormatSupported(None, N)", apo.IsOutputFormatSupported(None, &t)),
-                ("IsInputFormatSupported(N, N)", apo.IsInputFormatSupported(&t, &t)),
-                ("IsOutputFormatSupported(N, N)", apo.IsOutputFormatSupported(&t, &t)),
-                ("IsOutputFormatSupported(in 2, out N)", apo.IsOutputFormatSupported(&stereo, &t)),
-                ("IsInputFormatSupported(out N, in 2)", apo.IsInputFormatSupported(&t, &stereo)),
+                (
+                    "IsInputFormatSupported(None, N)",
+                    apo.IsInputFormatSupported(None, &t),
+                ),
+                (
+                    "IsOutputFormatSupported(None, N)",
+                    apo.IsOutputFormatSupported(None, &t),
+                ),
+                (
+                    "IsInputFormatSupported(N, N)",
+                    apo.IsInputFormatSupported(&t, &t),
+                ),
+                (
+                    "IsOutputFormatSupported(N, N)",
+                    apo.IsOutputFormatSupported(&t, &t),
+                ),
+                (
+                    "IsOutputFormatSupported(in 2, out N)",
+                    apo.IsOutputFormatSupported(&stereo, &t),
+                ),
+                (
+                    "IsInputFormatSupported(out N, in 2)",
+                    apo.IsInputFormatSupported(&t, &stereo),
+                ),
             ] {
                 show(step, &r);
                 if let Ok(s) = r {
