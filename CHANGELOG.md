@@ -7,6 +7,14 @@ version may change settings files or the command line).
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-07
+
+### Fixed
+
+- Turning the sound engine on for an output or a microphone failed with
+  "Access is denied" even as Administrator: Armorium asked Windows for more
+  rights on the device's effects key than Windows gives Administrators.
+
 ## [0.0.1] - 2026-12-07
 
 First public version. One device: the ASUS ROG Theta 7.1 headset
@@ -66,5 +74,6 @@ First public version. One device: the ASUS ROG Theta 7.1 headset
 - One exe with the app inside: Start menu entry, Settings → Apps entry,
   silent mode (`/S`), clean uninstall; `SHA256SUMS.txt` with every release.
 
-[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.1...HEAD
+[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.2...HEAD
+[0.0.2]: https://github.com/M0npet/armorium/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/M0npet/armorium/releases/tag/v0.0.1

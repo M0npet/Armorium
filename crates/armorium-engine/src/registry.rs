@@ -6,8 +6,8 @@ use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows_sys::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegOpenKeyExW,
-    RegQueryValueExW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY,
-    KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
+    RegQueryValueExW, RegSetValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, KEY_SET_VALUE,
+    KEY_WOW64_64KEY, KEY_WRITE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
 };
 
 /// UTF-16, zero-terminated.
@@ -33,7 +33,12 @@ impl Drop for Key {
     }
 }
 
-/// Opens `HKLM\<path>` for reading, or for reading and writing.
+/// Opens `HKLM\<path>` for reading, or for reading and changing its values.
+///
+/// Writing asks only for `KEY_SET_VALUE` (setting and deleting values), not
+/// `KEY_WRITE`: Windows gives Administrators exactly that on an endpoint's
+/// `FxProperties` key, and `KEY_WRITE` also asks to create subkeys, which
+/// is refused there ("Access is denied").
 ///
 /// # Errors
 ///
@@ -42,7 +47,7 @@ impl Drop for Key {
 /// [`ErrorKind::PermissionDenied`](io::ErrorKind::PermissionDenied) for
 /// writing without Administrator.
 pub fn open(path: &str, write: bool) -> io::Result<Key> {
-    let access = KEY_READ | KEY_WOW64_64KEY | if write { KEY_WRITE } else { 0 };
+    let access = KEY_READ | KEY_WOW64_64KEY | if write { KEY_SET_VALUE } else { 0 };
     let mut h: HKEY = null_mut();
     // SAFETY: valid zero-terminated path and out pointer.
     check(unsafe { RegOpenKeyExW(HKEY_LOCAL_MACHINE, w(path).as_ptr(), 0, access, &mut h) })?;
