@@ -4,7 +4,9 @@
 //! processing objects* (APOs) inside `audiodg.exe`. This DLL is one: the
 //! installer in the app puts its CLSID in the effect slot of one output
 //! (the headset), and from then on all the sound that goes to that output
-//! passes through [`armorium_eq::Processor`].
+//! passes through [`armorium_eq::Processor`] and the effects. A second
+//! class of the same DLL does the same for a microphone with the voice
+//! chain of `armorium-voice`.
 //!
 //! The app talks to the engine through a text file: the installer stores
 //! its path in the output's effect properties (see

@@ -1,6 +1,6 @@
 [package]
 name = "armorium-apo"
-description = "Armorium sound engine for Windows: an audio processing object (APO) that runs the equaliser inside the Windows audio engine"
+description = "Armorium sound engine for Windows: an audio processing object (APO) that runs the equaliser, the sound effects and the microphone chain inside the Windows audio engine"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,9 +14,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 armorium-eq.workspace = true
-armorium-voice.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+armorium-voice.workspace = true
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Media_Audio",
