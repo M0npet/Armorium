@@ -12,7 +12,7 @@
 // Every visible string goes through @tr() so the app can be translated
 // (translations in lang/<code>/LC_MESSAGES/armorium-gui.po).
 
-import { HeadsetPicture } from "headset.slint";
+import { HeadsetIcon, HeadsetPicture } from "headset.slint";
 import { Names } from "names.slint";
 import { DeviceEntry } from "types.slint";
 import { ProfilePicker } from "profile_picker.slint";
@@ -28,7 +28,7 @@ import "fonts/Onest.ttf";
 
 // Used from Rust (src/window.rs, src/main.rs).
 export { Theme } from "theme.slint";
-export { BuiltinHeadset, HeadsetPicture, MaskArea } from "headset.slint";
+export { BuiltinHeadset, BuiltinIcon, HeadsetPicture, MaskArea } from "headset.slint";
 export { DeviceEntry } from "types.slint";
 
 
@@ -530,11 +530,14 @@ export component AppWindow inherits Window {
                                 }
                             }
 
-                            Icon {
-                                width: 22px;
-                                height: 22px;
-                                commands: Icons.headset;
-                                tint: #ffffffd8;
+                            // Your icon.png, or the Lighting preview's
+                            // picture, lit in the zone colours.
+                            HeadsetIcon {
+                                width: parent.width;
+                                height: parent.height;
+                                glow: root.zone-l;
+                                glow-r: root.zone-r;
+                                lit: root.lit;
                             }
                         }
 

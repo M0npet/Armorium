@@ -12,6 +12,10 @@
 //!   `area-l=x,y,w,h` and `area-r=…` say where in the masks the logos are
 //!   (pixels); without them Armorium finds that out itself when it loads
 //!   the picture. Only that part of a mask is drawn.
+//! - `icon.png`: a square picture for the device in the sidebar
+//!   (optional; without it the sidebar shows the headset above, small).
+//!   `icon-glow.png`, same size, white where the logo is: painted in the
+//!   left zone's colour (optional). Works without `headset.png` too.
 
 use std::path::{Path, PathBuf};
 
@@ -175,6 +179,31 @@ pub fn load(dir: &Path) -> Result<Option<Picture>, String> {
         .map(|t| Glow::parse(&t))
         .unwrap_or_default();
     Ok(Some(Picture { photo, masks, glow }))
+}
+
+/// The sidebar picture: `icon.png` and its optional `icon-glow.png`.
+pub struct Icon {
+    /// `icon.png`.
+    pub image: slint::Image,
+    /// `icon-glow.png`, when it is there.
+    pub glow: Option<slint::Image>,
+}
+
+/// Loads the sidebar picture. `Ok(None)`: there is no `icon.png`.
+pub fn load_icon(dir: &Path) -> Result<Option<Icon>, String> {
+    let path = dir.join("icon.png");
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let glow = dir.join("icon-glow.png");
+    Ok(Some(Icon {
+        image: image(&path)?,
+        glow: if glow.is_file() {
+            Some(image(&glow)?)
+        } else {
+            None
+        },
+    }))
 }
 
 #[cfg(test)]
