@@ -420,6 +420,16 @@ impl Drop for Capture {
     }
 }
 
+/// How often the capture thread checks whether it should listen to
+/// another output (a new pick, or Windows' default changed).
+const OUTPUT_CHECK: Duration = Duration::from_secs(2);
+/// Wait before opening an output again after it could not be opened.
+const OPEN_RETRY: Duration = Duration::from_secs(2);
+/// Wait before opening an output again after reading from it failed.
+const READ_RETRY: Duration = Duration::from_secs(1);
+/// Pause between reads where they don't block by themselves.
+const POLL: Duration = Duration::from_millis(10);
+
 fn listen(run: &AtomicBool, reaction: &AtomicU32, output: &Mutex<String>) {
     let mut source: Option<Box<dyn Source>> = None;
     let mut opened = String::new();
@@ -430,7 +440,7 @@ fn listen(run: &AtomicBool, reaction: &AtomicU32, output: &Mutex<String>) {
     while run.load(Ordering::Relaxed) {
         let now = Instant::now();
         // Another output picked, or the default output changed: reopen.
-        if now.duration_since(checked) >= Duration::from_secs(2) {
+        if now.duration_since(checked) >= OUTPUT_CHECK {
             checked = now;
             let wanted = output.lock().map(|o| o.clone()).unwrap_or_default();
             if source.as_ref().is_some_and(|s| s.stale()) || wanted != opened {
@@ -446,7 +456,7 @@ fn listen(run: &AtomicBool, reaction: &AtomicU32, output: &Mutex<String>) {
                     source = Some(s);
                 }
                 // No output yet (or it went away): try again.
-                Err(_) => retry = now + Duration::from_secs(2),
+                Err(_) => retry = now + OPEN_RETRY,
             }
         }
         an.set_reaction(f32::from_bits(reaction.load(Ordering::Relaxed)));
@@ -463,7 +473,7 @@ fn listen(run: &AtomicBool, reaction: &AtomicU32, output: &Mutex<String>) {
                 Ok(_) => {}
                 Err(_) => {
                     source = None;
-                    retry = now + Duration::from_secs(1);
+                    retry = now + READ_RETRY;
                 }
             }
         }
@@ -473,7 +483,7 @@ fn listen(run: &AtomicBool, reaction: &AtomicU32, output: &Mutex<String>) {
         LEVELS.set(an.levels());
         // Windows hands out what has arrived without waiting.
         if cfg!(windows) || source.is_none() {
-            std::thread::sleep(Duration::from_millis(10));
+            std::thread::sleep(POLL);
         }
     }
     LEVELS.set([0.0; 2]);

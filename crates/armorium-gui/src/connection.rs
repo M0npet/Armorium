@@ -76,14 +76,17 @@ pub(crate) fn open(demo: bool, restarted: bool) -> Result<ThetaLighting> {
     if demo {
         return Ok(ThetaLighting::new(Box::new(worker::Demo)));
     }
-    // Right after a restart the old Armorium may still hold the headset.
-    let tries = if restarted { 6 } else { 1 };
+    // Right after a restart the old Armorium may still hold the headset:
+    // try for up to 3 s.
+    const RESTART_TRIES: u32 = 6;
+    const RESTART_PAUSE: Duration = Duration::from_millis(500);
+    let tries = if restarted { RESTART_TRIES } else { 1 };
     let mut result = armorium_rtsuapx::RtsUapx::open(rog_theta71::IDS[0]);
     for _ in 1..tries {
         if result.is_ok() {
             break;
         }
-        std::thread::sleep(Duration::from_millis(500));
+        std::thread::sleep(RESTART_PAUSE);
         result = armorium_rtsuapx::RtsUapx::open(rog_theta71::IDS[0]);
     }
     Ok(ThetaLighting::new(Box::new(result?)))

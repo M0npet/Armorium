@@ -459,6 +459,7 @@ pub const LEDS: usize = LED_COUNT;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
     /// Counts writes, so tests can see the thread talk to the device.
@@ -533,18 +534,20 @@ mod tests {
 
     #[test]
     fn wake_reopens_a_headset_that_came_back() {
-        // The first handle dies with the sleep; opening works again only
-        // after a few tries (the headset coming back on USB).
+        // The first handle works until the PC sleeps and is dead after it;
+        // opening works again only after a few tries (the headset coming
+        // back on USB).
+        let alive = Arc::new(AtomicBool::new(true));
         let opens = Arc::new(Mutex::new(0));
         let writes = Counter::default();
-        let (o, w) = (opens.clone(), writes.clone());
+        let (o, w, a) = (opens.clone(), writes.clone(), alive.clone());
         let (stx, srx) = mpsc::channel();
         let tx = spawn(
             move || {
                 let mut n = o.lock().unwrap();
                 *n += 1;
                 match *n {
-                    1 => Ok(ThetaLighting::new(Box::new(Dead))),
+                    1 => Ok(ThetaLighting::new(Box::new(Sleepy(a.clone())))),
                     2 | 3 => Err(Error::Transport("not there yet".into())),
                     _ => Ok(ThetaLighting::new(Box::new(w.clone()))),
                 }
@@ -553,8 +556,11 @@ mod tests {
             Instant::now(),
         );
         wait_for(&srx, "Connected");
-        tx.send(Command::Wake).unwrap();
         tx.send(Command::Apply(LightState::default())).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        // Asleep and awake again: the old handle is gone.
+        alive.store(false, Ordering::Relaxed);
+        tx.send(Command::Wake).unwrap();
         // Quiet retries, then one report and the state shown.
         wait_for(&srx, "Connected");
         assert_eq!(*opens.lock().unwrap(), 4);
@@ -567,12 +573,17 @@ mod tests {
         assert!(srx.try_recv().is_err());
     }
 
-    /// A headset handle that stopped working.
-    struct Dead;
+    /// A headset handle that stops working when the flag goes false (the
+    /// PC slept).
+    struct Sleepy(Arc<AtomicBool>);
 
-    impl Transport for Dead {
+    impl Transport for Sleepy {
         fn control_out(&mut self, _req: ControlRequest, _data: &[u8]) -> Result<()> {
-            Err(Error::Transport("device gone".into()))
+            if self.0.load(Ordering::Relaxed) {
+                Ok(())
+            } else {
+                Err(Error::Transport("device gone".into()))
+            }
         }
         fn control_in(&mut self, _req: ControlRequest, _buf: &mut [u8]) -> Result<usize> {
             Err(Error::Transport("device gone".into()))

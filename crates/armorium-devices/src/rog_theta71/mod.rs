@@ -54,6 +54,13 @@ pub const ENE_ADDRESSES: [u8; 2] = [0xCC, 0xCE];
 /// Number of LEDs per ENE controller.
 const LEDS_PER_CONTROLLER: usize = 2;
 
+/// Pause after each step of storing the setting (`0x80A0 ← 0x55`, then
+/// `0xAA`), as ASUS's lighting library waits.
+const STORE_PAUSE: Duration = Duration::from_millis(30);
+/// Pause between resetting the effect and applying it, as ASUS's lighting
+/// library waits.
+const RESET_PAUSE: Duration = Duration::from_millis(20);
+
 /// Number of LEDs on the headset (two per controller). ASUS's
 /// `CAH73::SetLEDColors` takes them in this order: `0xCC` LED 0, `0xCC`
 /// LED 1, `0xCE` LED 0, `0xCE` LED 1.
@@ -265,9 +272,9 @@ impl ThetaLighting {
         }
         self.write_both(REG_EFFECT_RESET, 3)?;
         self.write_both(REG_EFFECT_RESET, 0x55)?;
-        sleep(Duration::from_millis(30));
+        sleep(STORE_PAUSE);
         self.write_both(REG_EFFECT_RESET, 0xAA)?;
-        sleep(Duration::from_millis(30));
+        sleep(STORE_PAUSE);
         Ok(())
     }
 
@@ -369,7 +376,7 @@ impl ThetaLighting {
         // ASUS ignores the result of this call.
         let _ = self.bus.customer_control(4);
         self.write_both(REG_EFFECT_RESET, 2)?;
-        sleep(Duration::from_millis(20));
+        sleep(RESET_PAUSE);
         self.write_both(REG_APPLY, 1)?;
         self.save()?;
         let _ = self.bus.customer_control(5);
