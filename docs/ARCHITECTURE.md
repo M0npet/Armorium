@@ -39,6 +39,7 @@ operating system.
 | `armorium-setup` | Finds RtsUapx inside ASUS's `R2Clib64*.dll`, checks and installs it as a service; reads official ASUS firmware packages and runs ASUS's tool to write them. | Windows; parsing everywhere |
 | `armorium-cli` | The `armorium` command. | through the crates above |
 | `armorium-gui` | The desktop app. | Windows and Linux desktop APIs |
+| `armorium-ui` | Our own small UI toolkit (window, software drawing, text, frame model). It is replacing Slint tab by tab; for now only its `lighting` example uses it. | winit, softbuffer, tiny-skia, cosmic-text |
 | `armorium-installer` | `armorium-installer.exe` (installs, updates, uninstalls) and `armorium-pack` (appends the app to it as a zip). | Windows |
 
 ## Rules that keep it portable and testable

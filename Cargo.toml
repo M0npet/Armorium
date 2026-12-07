@@ -20,6 +20,8 @@
 #                      ASUS files, official ASUS firmware packages).
 #   armorium-cli       command-line front end.
 #   armorium-gui       desktop app (Slint).
+#   armorium-ui        our own small UI toolkit, which is replacing Slint
+#                      tab by tab (see its `lighting` example).
 #   armorium-installer Windows installer / updater / uninstaller (one exe
 #                      with the app packed at its end).
 #
@@ -35,6 +37,7 @@ members = [
     "crates/armorium-rtsuapx",
     "crates/armorium-cli",
     "crates/armorium-gui",
+    "crates/armorium-ui",
     "crates/armorium-eq",
     "crates/armorium-apo",
     "crates/armorium-engine",

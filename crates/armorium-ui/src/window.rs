@@ -1,0 +1,518 @@
+//! The window: opens it, turns its events into frames, shows the pixels.
+//!
+//! Nothing is drawn while nothing happens. Input redraws the window (or
+//! only the two controls the mouse moved between); an animation redraws
+//! just its own rectangle when its next step is due ([`Ui::wake`]).
+
+use std::{
+    num::NonZeroU32,
+    rc::Rc,
+    time::{Duration, Instant},
+};
+
+use tiny_skia::Pixmap;
+use winit::{
+    application::ApplicationHandler,
+    dpi::PhysicalSize,
+    event::{ElementState, MouseButton, StartCause, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    keyboard::{Key as WinitKey, NamedKey},
+    window::{CursorIcon, ResizeDirection, Window, WindowId},
+};
+
+use crate::{
+    canvas::Canvas,
+    geom::Rect,
+    text::Text,
+    ui::{Input, Key, Memory, Ui, WindowCommand},
+};
+
+/// Two presses closer than this, in time and place, are a double click.
+const DOUBLE_CLICK: Duration = Duration::from_millis(400);
+/// How near the window's edge the mouse resizes it (the window has no
+/// system frame).
+const RESIZE_EDGE: f32 = 6.0;
+/// A frame may ask for another one ([`Ui::changed`]); this many in a row
+/// at most, so a mistake in the app can't spin forever.
+const MAX_PASSES: usize = 4;
+/// Where the mouse is when it is not over the window.
+const NOWHERE: (f32, f32) = (-1.0e6, -1.0e6);
+
+/// What the app gives the window.
+pub trait App {
+    /// Describes the whole window: draws it and reacts to input. Runs for
+    /// every frame, also when only a part of the window is redrawn.
+    fn frame(&mut self, ui: &mut Ui<'_>);
+}
+
+/// How the window starts.
+pub struct Options {
+    /// Title (shown in the taskbar; the window draws its own title bar).
+    pub title: String,
+    /// Size in pixels.
+    pub size: (u32, u32),
+    /// Smallest size the user can resize to.
+    pub min_size: (u32, u32),
+    /// Font files for [`Text`].
+    pub fonts: Vec<&'static [u8]>,
+}
+
+type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
+
+struct Shown {
+    window: Rc<Window>,
+    surface: Surface,
+    /// The window's picture; parts of it are redrawn and shown.
+    frame: Pixmap,
+}
+
+struct Runner<A: App> {
+    app: A,
+    options: Options,
+    shown: Option<Shown>,
+    text: Text,
+    memory: Memory,
+    input: Input,
+    /// Redraw everything on the next frame.
+    full: bool,
+    /// Parts to redraw on the next frame.
+    damage: Vec<Rect>,
+    last_press: Option<(Instant, (f32, f32))>,
+    cursor: CursorIcon,
+    error: Option<String>,
+}
+
+/// Opens the window and runs until it is closed.
+///
+/// # Errors
+///
+/// When the window or its drawing surface can't be created.
+pub fn run(app: impl App, options: Options) -> Result<(), String> {
+    let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
+    let mut runner = Runner {
+        text: Text::new(&options.fonts),
+        app,
+        options,
+        shown: None,
+        memory: Memory::default(),
+        input: Input {
+            mouse: NOWHERE,
+            ..Input::default()
+        },
+        full: true,
+        damage: Vec::new(),
+        last_press: None,
+        cursor: CursorIcon::Default,
+        error: None,
+    };
+    event_loop.run_app(&mut runner).map_err(|e| e.to_string())?;
+    runner.error.map_or(Ok(()), Err)
+}
+
+impl<A: App> Runner<A> {
+    fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Shown, String> {
+        let (w, h) = self.options.size;
+        let (mw, mh) = self.options.min_size;
+        let attrs = Window::default_attributes()
+            .with_title(&self.options.title)
+            .with_decorations(false)
+            .with_inner_size(PhysicalSize::new(w, h))
+            .with_min_inner_size(PhysicalSize::new(mw, mh));
+        let window = Rc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
+        let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
+        let mut surface = Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
+        let size = window.inner_size();
+        if let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) {
+            surface.resize(w, h).map_err(|e| e.to_string())?;
+        }
+        let frame =
+            Pixmap::new(size.width.max(1), size.height.max(1)).ok_or("the window has no size")?;
+        Ok(Shown {
+            window,
+            surface,
+            frame,
+        })
+    }
+
+    fn request_redraw(&self) {
+        if let Some(s) = &self.shown {
+            s.window.request_redraw();
+        }
+    }
+
+    /// The mouse moved: redraw the control it left and the one it entered.
+    fn retarget(&mut self) {
+        let (x, y) = self.input.mouse;
+        if self.memory.active.is_some() {
+            self.full = true;
+            self.request_redraw();
+            return;
+        }
+        let new = self.memory.at(x, y);
+        let new_id = new.map(|(_, id)| id);
+        if new_id == self.memory.hot {
+            return;
+        }
+        let old = self.memory.hot;
+        if let Some((r, _)) = self
+            .memory
+            .hits
+            .iter()
+            .rev()
+            .find(|(_, id)| Some(*id) == old)
+        {
+            self.damage.push(*r);
+        }
+        if let Some((r, _)) = new {
+            self.damage.push(r);
+        }
+        self.memory.hot = new_id;
+        self.request_redraw();
+    }
+
+    /// The edge or corner of the window under the mouse, if any.
+    fn resize_edge(&self) -> Option<ResizeDirection> {
+        let s = self.shown.as_ref()?;
+        if self.memory.maximized {
+            return None;
+        }
+        let (x, y) = self.input.mouse;
+        let (w, h) = (s.frame.width() as f32, s.frame.height() as f32);
+        let (l, r) = (x < RESIZE_EDGE, x >= w - RESIZE_EDGE);
+        let (t, b) = (y < RESIZE_EDGE, y >= h - RESIZE_EDGE);
+        Some(match (l, r, t, b) {
+            (true, _, true, _) => ResizeDirection::NorthWest,
+            (_, true, true, _) => ResizeDirection::NorthEast,
+            (true, _, _, true) => ResizeDirection::SouthWest,
+            (_, true, _, true) => ResizeDirection::SouthEast,
+            (true, ..) => ResizeDirection::West,
+            (_, true, ..) => ResizeDirection::East,
+            (_, _, true, _) => ResizeDirection::North,
+            (_, _, _, true) => ResizeDirection::South,
+            _ => return None,
+        })
+    }
+
+    fn set_cursor(&mut self, icon: CursorIcon) {
+        if icon != self.cursor {
+            self.cursor = icon;
+            if let Some(s) = &self.shown {
+                s.window.set_cursor(icon);
+            }
+        }
+    }
+
+    /// Runs the app's frame function over one part of the window.
+    fn pass(&mut self, area: Rect) {
+        let Some(shown) = self.shown.as_mut() else {
+            return;
+        };
+        let size = (shown.frame.width() as f32, shown.frame.height() as f32);
+        let whole = Rect::new(0.0, 0.0, size.0, size.1);
+        let area = area.snap_out().intersect(&whole);
+        if area.is_empty() {
+            return;
+        }
+        self.memory.hits.clear();
+        self.memory.pointer = false;
+        let is_whole = area == whole;
+        // A part is drawn on its own small picture, then copied in.
+        let mut part = if is_whole {
+            None
+        } else {
+            Pixmap::new(area.w as u32, area.h as u32)
+        };
+        let target = match part.as_mut() {
+            Some(p) => p.as_mut(),
+            None => shown.frame.as_mut(),
+        };
+        let mut ui = Ui {
+            canvas: Canvas::new(target, if is_whole { whole } else { area }),
+            text: &mut self.text,
+            input: &self.input,
+            memory: &mut self.memory,
+            size,
+            now: Instant::now(),
+        };
+        self.app.frame(&mut ui);
+        if let Some(p) = part {
+            let stride = shown.frame.width() as usize * 4;
+            let (x, y, w) = (area.x as usize, area.y as usize, area.w as usize * 4);
+            let dst = shown.frame.data_mut();
+            for (row, line) in p.data().chunks_exact(w).enumerate() {
+                let at = (y + row) * stride + x * 4;
+                dst[at..at + w].copy_from_slice(line);
+            }
+        }
+    }
+
+    /// Draws what is due and shows it.
+    fn render(&mut self) {
+        let mut shown_damage: Vec<Rect> = Vec::new();
+        let mut all = false;
+        for _ in 0..MAX_PASSES {
+            if self.full {
+                self.full = false;
+                self.damage.clear();
+                all = true;
+                let whole = self.whole();
+                self.pass(whole);
+            } else {
+                for r in std::mem::take(&mut self.damage) {
+                    self.pass(r);
+                    shown_damage.push(r);
+                }
+            }
+            // One-shot input was seen by this pass.
+            if self.input.released {
+                self.memory.active = None;
+            }
+            self.input.pressed = false;
+            self.input.released = false;
+            self.input.double = false;
+            self.input.typed.clear();
+            self.input.keys.clear();
+            // The frame may have moved controls under the mouse.
+            let (x, y) = self.input.mouse;
+            let hot = if self.memory.active.is_some() {
+                self.memory.hot
+            } else {
+                self.memory.at(x, y).map(|(_, id)| id)
+            };
+            if hot != self.memory.hot {
+                self.memory.hot = hot;
+                self.memory.again = true;
+            }
+            if std::mem::take(&mut self.memory.again) {
+                self.full = true;
+            }
+            if !self.full && self.damage.is_empty() {
+                break;
+            }
+        }
+        self.present(all, &shown_damage);
+        self.after_frame();
+    }
+
+    fn whole(&self) -> Rect {
+        self.shown.as_ref().map_or(Rect::default(), |s| {
+            Rect::new(0.0, 0.0, s.frame.width() as f32, s.frame.height() as f32)
+        })
+    }
+
+    /// Copies the redrawn parts to the window.
+    fn present(&mut self, all: bool, parts: &[Rect]) {
+        let whole = self.whole();
+        let Some(shown) = self.shown.as_mut() else {
+            return;
+        };
+        let width = shown.frame.width() as usize;
+        let Ok(mut buffer) = shown.surface.buffer_mut() else {
+            return;
+        };
+        if buffer.len() != width * shown.frame.height() as usize {
+            return; // the surface is being resized; a new frame follows
+        }
+        // Only a buffer that holds our previous frame can be patched.
+        let parts: Vec<Rect> = if all || buffer.age() != 1 {
+            vec![whole]
+        } else {
+            parts
+                .iter()
+                .map(|r| r.snap_out().intersect(&whole))
+                .filter(|r| !r.is_empty())
+                .collect()
+        };
+        let src = shown.frame.data();
+        for r in &parts {
+            for y in r.y as usize..r.bottom() as usize {
+                let row = y * width;
+                for x in r.x as usize..r.right() as usize {
+                    let p = &src[(row + x) * 4..(row + x) * 4 + 3];
+                    buffer[row + x] =
+                        u32::from(p[0]) << 16 | u32::from(p[1]) << 8 | u32::from(p[2]);
+                }
+            }
+        }
+        let damage: Vec<softbuffer::Rect> = parts
+            .iter()
+            .filter_map(|r| {
+                Some(softbuffer::Rect {
+                    x: r.x as u32,
+                    y: r.y as u32,
+                    width: NonZeroU32::new(r.w as u32)?,
+                    height: NonZeroU32::new(r.h as u32)?,
+                })
+            })
+            .collect();
+        // Nothing useful can be done when showing fails; the next frame
+        // tries again.
+        let _ = buffer.present_with_damage(&damage);
+    }
+
+    /// Carries out what the frame asked of the window.
+    fn after_frame(&mut self) {
+        let pointer = self.memory.pointer;
+        if self.resize_edge().is_none() {
+            self.set_cursor(if pointer {
+                CursorIcon::Pointer
+            } else {
+                CursorIcon::Default
+            });
+        }
+        let Some(w) = self.shown.as_ref().map(|s| s.window.clone()) else {
+            return;
+        };
+        for c in std::mem::take(&mut self.memory.commands) {
+            match c {
+                WindowCommand::Drag => {
+                    // The system takes the mouse; we never see the release.
+                    self.input.down = false;
+                    self.memory.active = None;
+                    let _ = w.drag_window();
+                }
+                WindowCommand::Minimize => w.set_minimized(true),
+                WindowCommand::ToggleMaximize => w.set_maximized(!w.is_maximized()),
+                WindowCommand::Close => {
+                    self.shown = None;
+                    return;
+                }
+            }
+        }
+    }
+
+    fn press(&mut self) {
+        if let Some(dir) = self.resize_edge() {
+            if let Some(s) = &self.shown {
+                let _ = s.window.drag_resize_window(dir);
+            }
+            return;
+        }
+        let now = Instant::now();
+        let (x, y) = self.input.mouse;
+        self.input.double = self.last_press.is_some_and(|(t, (px, py))| {
+            now - t < DOUBLE_CLICK && (px - x).abs() < 4.0 && (py - y).abs() < 4.0
+        });
+        self.last_press = (!self.input.double).then_some((now, (x, y)));
+        self.input.down = true;
+        self.input.pressed = true;
+        self.full = true;
+        self.request_redraw();
+    }
+}
+
+impl<A: App> ApplicationHandler for Runner<A> {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.shown.is_some() {
+            return;
+        }
+        match self.open(event_loop) {
+            Ok(s) => {
+                s.window.request_redraw();
+                self.shown = Some(s);
+            }
+            Err(e) => {
+                self.error = Some(e);
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn new_events(&mut self, _: &ActiveEventLoop, _: StartCause) {
+        // Animation steps that are due.
+        let now = Instant::now();
+        let before = self.damage.len();
+        let damage = &mut self.damage;
+        self.memory.wakes.retain(|&(r, at)| {
+            if at <= now {
+                damage.push(r);
+            }
+            at > now
+        });
+        if self.damage.len() != before {
+            self.request_redraw();
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.shown.is_none() {
+            event_loop.exit();
+            return;
+        }
+        let next = self.memory.wakes.iter().map(|&(_, at)| at).min();
+        event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::RedrawRequested => self.render(),
+            WindowEvent::Resized(size) => {
+                let (Some(w), Some(h)) =
+                    (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
+                else {
+                    return; // minimised
+                };
+                if let Some(s) = self.shown.as_mut() {
+                    let _ = s.surface.resize(w, h);
+                    if let Some(frame) = Pixmap::new(w.get(), h.get()) {
+                        s.frame = frame;
+                    }
+                    self.memory.maximized = s.window.is_maximized();
+                }
+                self.full = true;
+                self.request_redraw();
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                self.input.mouse = (position.x as f32, position.y as f32);
+                if !self.input.down {
+                    if let Some(dir) = self.resize_edge() {
+                        self.set_cursor(dir.into());
+                    } else if self.cursor != CursorIcon::Default
+                        && self.cursor != CursorIcon::Pointer
+                    {
+                        self.set_cursor(CursorIcon::Default);
+                    }
+                }
+                self.retarget();
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.input.mouse = NOWHERE;
+                self.retarget();
+            }
+            WindowEvent::MouseInput {
+                state,
+                button: MouseButton::Left,
+                ..
+            } => {
+                if state == ElementState::Pressed {
+                    self.press();
+                } else if self.input.down {
+                    self.input.down = false;
+                    self.input.released = true;
+                    self.full = true;
+                    self.request_redraw();
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                match event.logical_key {
+                    WinitKey::Named(NamedKey::Enter) => self.input.keys.push(Key::Enter),
+                    WinitKey::Named(NamedKey::Escape) => self.input.keys.push(Key::Escape),
+                    WinitKey::Named(NamedKey::Backspace) => self.input.keys.push(Key::Backspace),
+                    _ => {
+                        if let Some(t) = &event.text {
+                            self.input
+                                .typed
+                                .extend(t.chars().filter(|c| !c.is_control()));
+                        }
+                    }
+                }
+                if self.memory.focus.is_some() {
+                    self.full = true;
+                    self.request_redraw();
+                }
+            }
+            _ => {}
+        }
+    }
+}

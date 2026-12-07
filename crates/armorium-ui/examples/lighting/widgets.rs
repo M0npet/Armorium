@@ -1,0 +1,259 @@
+//! Armorium's controls, drawn with the toolkit: armour plates, chips,
+//! sliders, toggles. They draw and report input; the page decides.
+
+use armorium_ui::{Align, Color, Font, Id, Rect, Ui};
+
+/// The window's colours (the same as the Slint window's `Palette`).
+pub mod palette {
+    use armorium_ui::Color;
+    pub const BG: Color = Color::hex(0x1B_1D22);
+    pub const SIDE: Color = Color::hex(0x16_181C);
+    pub const PLATE: Color = Color::hex(0x23_262D);
+    pub const EDGE: Color = Color::hex(0x3A_3F49);
+    pub const TEXT: Color = Color::hex(0xE8_EAED);
+    pub const DIM: Color = Color::hex(0x8A_909C);
+    pub const FAINT: Color = Color::hex(0x56_5C67);
+    pub const OK: Color = Color::hex(0x4A_DE80);
+    pub const HOVER: Color = Color::hexa(0xFFFF_FF0C);
+    pub const WELL: Color = Color::hex(0x15_171B);
+    pub const DEMO: Color = Color::hex(0x60_A5FA);
+}
+use palette as p;
+
+/// Body text.
+pub const fn onest(size: f32, weight: u16) -> Font {
+    Font::new("Onest", size, weight)
+}
+
+/// Headings, numbers, names.
+pub const fn tektur(size: f32, weight: u16) -> Font {
+    Font::new("Tektur", size, weight)
+}
+
+/// 24x24 line icons (our own drawings).
+pub mod icons {
+    pub const MENU: &str = "M4 7 H20 M4 12 H20 M4 17 H20";
+    pub const SETTINGS: &str = "M 19.0 10.4 L 21.7 10.7 L 21.7 13.3 L 19.0 13.6 L 18.1 15.9 L 19.8 18.0 L 18.0 19.8 L 15.9 18.1 L 13.6 19.0 L 13.3 21.7 L 10.7 21.7 L 10.4 19.0 L 8.1 18.1 L 6.0 19.8 L 4.2 18.0 L 5.9 15.9 L 5.0 13.6 L 2.3 13.3 L 2.3 10.7 L 5.0 10.4 L 5.9 8.1 L 4.2 6.0 L 6.0 4.2 L 8.1 5.9 L 10.4 5.0 L 10.7 2.3 L 13.3 2.3 L 13.6 5.0 L 15.9 5.9 L 18.0 4.2 L 19.8 6.0 L 18.1 8.1 Z M12 9 C13.7 9 15 10.3 15 12 C15 13.7 13.7 15 12 15 C10.3 15 9 13.7 9 12 C9 10.3 10.3 9 12 9 Z";
+    pub const MINIMIZE: &str = "M6 12 H18";
+    pub const MAXIMIZE: &str = "M6.5 6.5 H17.5 V17.5 H6.5 Z";
+    pub const RESTORE: &str = "M8.5 8.5 H17.5 V17.5 H8.5 Z M6.5 15.5 V6.5 H15.5";
+    pub const CLOSE: &str = "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
+    /// Armorium's emblem in a 100x100 box: a shield with a chevron "A".
+    pub const EMBLEM: &str =
+        "M50 6 L88 20 L83 64 L50 94 L17 64 L12 20 Z M32 72 L50 28 L68 72 M40 56 H60";
+}
+
+/// Rows stacked from the top of a column.
+pub struct Stack {
+    area: Rect,
+    gap: f32,
+    first: bool,
+}
+
+impl Stack {
+    pub fn new(area: Rect, gap: f32) -> Self {
+        Self {
+            area,
+            gap,
+            first: true,
+        }
+    }
+
+    /// The next row, `h` pixels high.
+    pub fn row(&mut self, h: f32) -> Rect {
+        if !std::mem::take(&mut self.first) {
+            self.area.take_top(self.gap);
+        }
+        self.area.take_top(h)
+    }
+}
+
+/// An armour plate: a graphite panel with its top-right corner cut off;
+/// the cut carries a short stroke in the lighting colour.
+pub fn plate(ui: &mut Ui<'_>, r: Rect, accent: Color) {
+    if !ui.canvas.sees(r) {
+        return;
+    }
+    const CUT: f32 = 18.0;
+    let (x0, y0, x1, y1) = (r.x + 0.5, r.y + 0.5, r.right() - 0.5, r.bottom() - 0.5);
+    ui.canvas.polygon(
+        &[(x0, y0), (x1 - CUT, y0), (x1, y0 + CUT), (x1, y1), (x0, y1)],
+        p::PLATE,
+        p::EDGE,
+        1.0,
+    );
+    ui.canvas.polyline(
+        &[
+            (x1 - CUT - 14.0, y0),
+            (x1 - CUT, y0),
+            (x1, y0 + CUT),
+            (x1, y0 + CUT + 14.0),
+        ],
+        accent,
+        1.6,
+    );
+}
+
+/// A choice button.
+pub fn chip(
+    ui: &mut Ui<'_>,
+    id: Id,
+    r: Rect,
+    label: &str,
+    selected: bool,
+    accent: Color,
+    numeric: bool,
+) -> bool {
+    let resp = ui.interact(id, r);
+    let (fill, line) = if selected {
+        (accent.alpha(0.16), accent.alpha(0.9))
+    } else if resp.hovered {
+        (Color::hexa(0xFFFF_FF12), Color::hexa(0xFFFF_FF0F))
+    } else {
+        (Color::hexa(0xFFFF_FF08), Color::hexa(0xFFFF_FF0F))
+    };
+    ui.canvas.round(r, 6.0, fill, line, 1.0);
+    let font = match (numeric, selected) {
+        (true, true) => tektur(13.0, 600),
+        (true, false) => tektur(13.0, 500),
+        (false, true) => onest(13.0, 600),
+        (false, false) => onest(13.0, 500),
+    };
+    let ink = if selected { p::TEXT } else { p::DIM };
+    ui.label(r.inset(3.0), label, font, ink, Align::Center);
+    resp.clicked
+}
+
+/// The main action of a plate: a light filled button.
+pub fn action_button(ui: &mut Ui<'_>, id: Id, r: Rect, label: &str, enabled: bool) -> bool {
+    let resp = if enabled {
+        ui.interact(id, r)
+    } else {
+        armorium_ui::Response::default()
+    };
+    let fill = if !enabled {
+        Color::hexa(0xFFFF_FF0D)
+    } else if resp.held {
+        Color::hex(0xC9_CCD1)
+    } else if resp.hovered {
+        Color::WHITE
+    } else {
+        p::TEXT
+    };
+    ui.canvas.round(r, 6.0, fill, Color::NONE, 0.0);
+    let ink = if enabled { p::WELL } else { p::FAINT };
+    ui.label(r, label, onest(14.0, 600), ink, Align::Center);
+    resp.clicked
+}
+
+/// How far along `r` the mouse is, 0.0-1.0.
+fn along(ui: &Ui<'_>, r: Rect) -> f32 {
+    ((ui.input.mouse.0 - r.x) / r.w).clamp(0.0, 1.0)
+}
+
+/// A horizontal 0..1 slider; true when the value changed.
+pub fn slider(
+    ui: &mut Ui<'_>,
+    id: Id,
+    r: Rect,
+    value: &mut f32,
+    enabled: bool,
+    accent: Color,
+) -> bool {
+    let mut changed = false;
+    if enabled {
+        let resp = ui.interact(id, r);
+        if resp.held {
+            let v = along(ui, r);
+            changed = (v - *value).abs() > f32::EPSILON;
+            *value = v;
+        }
+    }
+    let track = Rect::new(r.x, r.y + (r.h - 4.0) / 2.0, r.w, 4.0);
+    ui.canvas
+        .round(track, 2.0, Color::hexa(0xFFFF_FF14), Color::NONE, 0.0);
+    let fill = Rect::new(track.x, track.y, *value * r.w, 4.0);
+    let ink = if enabled { accent } else { p::FAINT };
+    ui.canvas.round(fill, 2.0, ink, Color::NONE, 0.0);
+    let knob = Rect::new(
+        r.x + *value * (r.w - 14.0),
+        r.y + (r.h - 14.0) / 2.0,
+        14.0,
+        14.0,
+    );
+    let ink = if enabled { p::TEXT } else { p::FAINT };
+    ui.canvas.round(knob, 7.0, ink, p::PLATE, 3.0);
+    changed
+}
+
+/// The rainbow bar; gives the picked hue while the mouse is held on it.
+pub fn hue_bar(ui: &mut Ui<'_>, id: Id, r: Rect, hue: f32) -> Option<f32> {
+    let resp = ui.interact(id, Rect::new(r.x, r.y - 4.0, r.w, r.h + 8.0));
+    let stops: Vec<(f32, Color)> = (0..=6)
+        .map(|i| (i as f32 / 6.0, Color::hsv(i as f32 / 6.0, 1.0, 1.0)))
+        .collect();
+    ui.canvas.round_gradient(r, r.h / 2.0, &stops);
+    let knob = Rect::new(r.x + hue * (r.w - 18.0), r.y - 2.0, 18.0, 18.0);
+    ui.canvas.round(
+        knob.inset(-1.5),
+        10.5,
+        Color::NONE,
+        Color::hexa(0x0000_0055),
+        1.5,
+    );
+    ui.canvas.round(knob, 9.0, Color::NONE, Color::WHITE, 3.0);
+    resp.held.then(|| along(ui, r))
+}
+
+/// An on/off switch; true when it was flipped.
+pub fn toggle(ui: &mut Ui<'_>, id: Id, r: Rect, on: &mut bool, accent: Color) -> bool {
+    let resp = ui.interact(id, r);
+    if resp.clicked {
+        *on = !*on;
+    }
+    let fill = if *on {
+        accent
+    } else {
+        Color::hexa(0xFFFF_FF1A)
+    };
+    ui.canvas.round(r, r.h / 2.0, fill, Color::NONE, 0.0);
+    let x = if *on { r.right() - 21.0 } else { r.x + 3.0 };
+    let ink = if *on { p::WELL } else { p::DIM };
+    ui.canvas.round(
+        Rect::new(x, r.y + 3.0, 18.0, 18.0),
+        9.0,
+        ink,
+        Color::NONE,
+        0.0,
+    );
+    resp.clicked
+}
+
+/// A colour to pick with one click.
+pub fn swatch(ui: &mut Ui<'_>, id: Id, r: Rect, c: Color, selected: bool) -> bool {
+    let resp = ui.interact(id, r);
+    let line = if selected { Color::WHITE } else { Color::NONE };
+    ui.canvas.round(r, 6.0, c, line, 2.0);
+    resp.clicked
+}
+
+/// A square button with a line icon (title bar, sidebar).
+pub fn icon_button(ui: &mut Ui<'_>, id: Id, r: Rect, icon: &str, size: f32, danger: bool) -> bool {
+    let resp = ui.interact(id, r);
+    let (fill, ink) = match (resp.hovered, danger) {
+        (true, true) => (Color::hex(0xE8_1123), p::TEXT),
+        (true, false) => (p::HOVER, if size < 20.0 { p::TEXT } else { p::DIM }),
+        _ => (Color::NONE, p::DIM),
+    };
+    let radius = if size < 20.0 { 0.0 } else { 6.0 };
+    ui.canvas.round(r, radius, fill, Color::NONE, 0.0);
+    let glyph = Rect::new(
+        r.x + (r.w - size) / 2.0,
+        r.y + (r.h - size) / 2.0,
+        size,
+        size,
+    );
+    let weight = if size < 20.0 { 1.3 } else { 1.7 };
+    ui.canvas.icon(glyph, icon, 24.0, ink, weight);
+    resp.clicked
+}

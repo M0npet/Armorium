@@ -1,0 +1,26 @@
+[package]
+name = "armorium-ui"
+description = "Armorium's own small UI toolkit: window, software drawing, text, widgets"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+# cosmic-text needs a newer compiler than the rest of the workspace.
+rust-version = "1.95"
+
+[dependencies]
+# The window and its input.
+winit = "0.30"
+# Shows our pixels in the window, without a GPU.
+softbuffer = "0.4"
+# Shapes, gradients and pictures, drawn on the CPU.
+tiny-skia = "0.12"
+# Text shaping and glyph rendering.
+cosmic-text = "0.19"
+
+[dev-dependencies]
+armorium-core.workspace = true
+
+[lints]
+workspace = true
