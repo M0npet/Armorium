@@ -11,7 +11,7 @@ use crate::ui::AppWindow;
 use crate::worker::Command;
 use crate::{model, music, power, profiles, settings};
 use armorium_core::{anim, Rgb};
-use slint::{Color, ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use slint::{Color, ComponentHandle, ModelRc, SharedString, TimerMode, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::Sender;
@@ -21,6 +21,8 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(crate) struct Preview {
     pub(crate) tick: u32,
+    /// Ticks in a row with nothing new to show.
+    pub(crate) quiet: u32,
     pub(crate) zones: Option<(Rgb, Rgb)>,
     pub(crate) halo: Option<(Rgb, Rgb)>,
     pub(crate) accent: Option<Rgb>,
@@ -242,6 +244,7 @@ pub(crate) fn wire(
             let _ = tx.send(Command::Apply(s.clone()));
             app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
             *state.borrow_mut() = s;
+            wake_preview(&app);
             sync_music(&app);
             profiles::changed(&ui);
             // Slider drags change the state many times a second: save once
@@ -343,6 +346,7 @@ pub(crate) fn profile_hook(
                 let _ = tx.send(Command::Apply(s.clone()));
                 app.settings.borrow_mut().device_mut(LIGHT_DEVICE).light = Some(s.clone());
                 *state.borrow_mut() = s;
+                wake_preview(&app);
                 sync_music(&app);
                 save_settings(ui, &app);
             }
@@ -350,65 +354,110 @@ pub(crate) fn profile_hook(
     }
 }
 
-/// Starts the live preview of the zones (see the comment inside); the
-/// caller keeps the returned timer alive.
+/// The preview's frame time while something moves: 30 fps, like the
+/// headset.
+const PREVIEW_FRAME: Duration = Duration::from_millis(33);
+/// The preview's tick while nothing moves (static colour, or the window
+/// minimised or hidden): only to notice what changes without an edit, such
+/// as the window coming back.
+const PREVIEW_IDLE: Duration = Duration::from_millis(250);
+/// Frames with nothing new before the preview slows down to
+/// [`PREVIEW_IDLE`].
+const PREVIEW_SETTLE: u32 = 30;
+
+/// Back to full speed at once: the lighting was just changed.
+pub(crate) fn wake_preview(app: &App) {
+    if app.preview.interval() != PREVIEW_FRAME {
+        app.preview.set_interval(PREVIEW_FRAME);
+    }
+}
+
+/// Starts the live preview of the zones on `app.preview`.
+///
+/// The preview follows the same animation as the headset at 30 fps; it is
+/// small, so redrawing it is cheap. The window glow covers the whole window:
+/// it stays on the main colour unless Settings → Appearance asks it to follow
+/// the animation (then at 10 fps), and the accent colour (buttons, sliders,
+/// plates) stays on the main colour instead of flickering with the
+/// animation: every change of those repaints the whole window. Nothing is
+/// set when it hasn't changed. While nothing moves (a static colour, or the
+/// window minimised or hidden) the timer ticks 4 times a second instead of
+/// 30, so the app doesn't keep the CPU awake; an edit speeds it up again
+/// ([`wake_preview`]).
 pub(crate) fn start_preview(
     ui: &AppWindow,
     app: &Rc<App>,
     state: &Rc<RefCell<LightState>>,
     epoch: Instant,
-) -> Timer {
-    // The live preview follows the same animation as the headset at 30 fps;
-    // it is small, so redrawing it is cheap. The window glow covers the whole
-    // window: it stays on the main colour unless Settings → Appearance asks
-    // it to follow the animation (then at 10 fps), and the accent colour (buttons,
-    // sliders, plates) stays on the main colour instead of flickering with
-    // the animation: every change of those repaints the whole window. Nothing
-    // is set when it hasn't changed, and nothing runs while the window is
-    // minimised.
-    let preview = Timer::default();
-    preview.start(TimerMode::Repeated, Duration::from_millis(33), {
+) {
+    app.preview.start(TimerMode::Repeated, PREVIEW_FRAME, {
         let (weak, state, app) = (ui.as_weak(), state.clone(), app.clone());
         let mut last = Preview::default();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            if minimized(&ui) {
-                return;
-            }
-            let s = state.borrow();
-            let t = epoch.elapsed().as_secs_f32();
-            let c = s.colors_at(t, &[0.0, 1.0], music::LEVELS.get());
-            let zones = (c[0], c[1]);
-            last.tick = last.tick.wrapping_add(1);
-            // Off the Lighting tab only the small headset in the sidebar
-            // shows the zones: 10 fps is plenty there.
-            let full_rate = ui.get_tab() == TAB_LIGHTING;
-            if last.zones != Some(zones) && (full_rate || last.tick % 3 == 0) {
-                ui.set_zone_l(color(c[0]));
-                ui.set_zone_r(color(c[1]));
-                last.zones = Some(zones);
-            }
-            let halo = if s.is_animated() && !app.settings.borrow().glow_anim {
-                let still = anim::scale(s.primary, s.brightness);
-                (still, still)
+            let changed =
+                !minimized(&ui) && draw_preview(&ui, &app, &state.borrow(), epoch, &mut last);
+            let moving = changed || (state.borrow().is_animated() && !minimized(&ui));
+            last.quiet = if moving {
+                0
             } else {
-                zones
+                last.quiet.saturating_add(1)
             };
-            if (last.tick % 3 == 0 || last.halo.is_none()) && last.halo != Some(halo) {
-                ui.set_halo_l(color(halo.0));
-                ui.set_halo_r(color(halo.1));
-                last.halo = Some(halo);
-            }
-            let accent = model::accent(if s.power {
-                s.primary
+            let wanted = if last.quiet >= PREVIEW_SETTLE {
+                PREVIEW_IDLE
             } else {
-                Rgb::new(0, 0, 0)
-            });
-            if last.accent != Some(accent) {
-                ui.set_accent(color(accent));
-                last.accent = Some(accent);
+                PREVIEW_FRAME
+            };
+            if app.preview.interval() != wanted {
+                app.preview.set_interval(wanted);
             }
         }
     });
-    preview
+}
+
+/// One preview frame; `true` when something new was shown.
+fn draw_preview(
+    ui: &AppWindow,
+    app: &App,
+    s: &LightState,
+    epoch: Instant,
+    last: &mut Preview,
+) -> bool {
+    let mut changed = false;
+    let t = epoch.elapsed().as_secs_f32();
+    let c = s.colors_at(t, &[0.0, 1.0], music::LEVELS.get());
+    let zones = (c[0], c[1]);
+    last.tick = last.tick.wrapping_add(1);
+    // Off the Lighting tab only the small headset in the sidebar shows the
+    // zones: 10 fps is plenty there.
+    let full_rate = ui.get_tab() == TAB_LIGHTING;
+    if last.zones != Some(zones) && (full_rate || last.tick.is_multiple_of(3)) {
+        ui.set_zone_l(color(c[0]));
+        ui.set_zone_r(color(c[1]));
+        last.zones = Some(zones);
+        changed = true;
+    }
+    let halo = if s.is_animated() && !app.settings.borrow().glow_anim {
+        let still = anim::scale(s.primary, s.brightness);
+        (still, still)
+    } else {
+        zones
+    };
+    if (last.tick.is_multiple_of(3) || last.halo.is_none()) && last.halo != Some(halo) {
+        ui.set_halo_l(color(halo.0));
+        ui.set_halo_r(color(halo.1));
+        last.halo = Some(halo);
+        changed = true;
+    }
+    let accent = model::accent(if s.power {
+        s.primary
+    } else {
+        Rgb::new(0, 0, 0)
+    });
+    if last.accent != Some(accent) {
+        ui.set_accent(color(accent));
+        last.accent = Some(accent);
+        changed = true;
+    }
+    changed
 }

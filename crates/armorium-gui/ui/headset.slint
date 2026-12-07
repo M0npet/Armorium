@@ -13,6 +13,16 @@ export global BuiltinHeadset {
     out property <image> mask-r: @image-url("../assets/headset/glow-r.png");
 }
 
+// The part of a mask that lights up, in the mask's pixels: only that part
+// is drawn, so a frame of an animation repaints the logos, not the whole
+// preview. `w: 0` means the whole mask.
+export struct MaskArea {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
 export global HeadsetPicture {
     // 0 none (drawn headset), 1 your own, 2 yours has an error (the
     // built-in one is shown), 3 the built-in one
@@ -23,6 +33,8 @@ export global HeadsetPicture {
     in property <bool> masks;
     in property <image> mask-l;
     in property <image> mask-r;
+    in property <MaskArea> area-l;
+    in property <MaskArea> area-r;
     in property <bool> halos: true;
     in property <float> l-x: 0.25;
     in property <float> l-y: 0.72;
@@ -252,6 +264,34 @@ export component DrawnHeadset inherits Rectangle {
     }
 }
 
+// A glow mask fitted like `image-fit: contain` in this box, of which only
+// `area` is drawn.
+component MaskImage inherits Rectangle {
+    in property <image> source;
+    in property <MaskArea> area;
+    in property <color> colorize;
+    property <float> iw: max(1, root.source.width);
+    property <float> ih: max(1, root.source.height);
+    // Picture pixels -> logical pixels, and where the fitted mask starts.
+    property <float> scale: min(root.width / 1px / root.iw, root.height / 1px / root.ih);
+    property <length> left: (root.width - root.iw * root.scale * 1px) / 2;
+    property <length> top: (root.height - root.ih * root.scale * 1px) / 2;
+    property <bool> whole: root.area.w <= 0 || root.area.h <= 0;
+    Image {
+        x: root.left + (root.whole ? 0 : root.area.x) * root.scale * 1px;
+        y: root.top + (root.whole ? 0 : root.area.y) * root.scale * 1px;
+        width: (root.whole ? root.iw : root.area.w) * root.scale * 1px;
+        height: (root.whole ? root.ih : root.area.h) * root.scale * 1px;
+        source: root.source;
+        source-clip-x: root.whole ? 0 : root.area.x;
+        source-clip-y: root.whole ? 0 : root.area.y;
+        source-clip-width: root.whole ? root.iw : root.area.w;
+        source-clip-height: root.whole ? root.ih : root.area.h;
+        image-fit: fill;
+        colorize: root.colorize;
+    }
+}
+
 // The preview: your own picture when there is one (HeadsetPicture),
 // otherwise our drawing. The picture is lit by the zone colours through
 // its masks and/or soft halos over the logos.
@@ -275,21 +315,21 @@ export component HeadsetArt inherits Rectangle {
             image-fit: contain;
         }
 
-        if HeadsetPicture.masks: Image {
+        if HeadsetPicture.masks: MaskImage {
             width: root.width;
             height: root.height;
             source: HeadsetPicture.mask-l;
-            image-fit: contain;
+            area: HeadsetPicture.area-l;
             colorize: root.glow-l;
-            opacity: root.lit ? 1 : 0;
+            visible: root.lit;
         }
-        if HeadsetPicture.masks: Image {
+        if HeadsetPicture.masks: MaskImage {
             width: root.width;
             height: root.height;
             source: HeadsetPicture.mask-r;
-            image-fit: contain;
+            area: HeadsetPicture.area-r;
             colorize: root.glow-r;
-            opacity: root.lit ? 1 : 0;
+            visible: root.lit;
         }
         if HeadsetPicture.halos: Rectangle {
             for z in [

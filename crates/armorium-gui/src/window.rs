@@ -9,7 +9,7 @@ use crate::desktop::{sync_tray, to_tray};
 use crate::lighting::show_music_outputs;
 use crate::picture;
 use crate::settings::{Backdrop, Language};
-use crate::ui::{AppWindow, BuiltinHeadset, HeadsetPicture, Theme};
+use crate::ui::{AppWindow, BuiltinHeadset, HeadsetPicture, MaskArea, Theme};
 use slint::{ComponentHandle, Timer};
 use std::rc::Rc;
 use std::time::Duration;
@@ -68,9 +68,8 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
                 let b = ui.global::<BuiltinHeadset>();
                 g.set_photo(b.get_photo());
                 g.set_masks(true);
-                g.set_mask_l(b.get_mask_l());
-                g.set_mask_r(b.get_mask_r());
                 let gl = picture::Glow::parse(picture::BUILTIN_GLOW);
+                set_masks(g, b.get_mask_l(), b.get_mask_r(), &gl);
                 g.set_halos(gl.halos.unwrap_or(false));
                 g.set_l_x(gl.left.0);
                 g.set_l_y(gl.left.1);
@@ -93,11 +92,10 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
                 Ok(Some(p)) => {
                     g.set_photo(p.photo);
                     g.set_masks(p.masks.is_some());
-                    if let Some((l, r)) = p.masks {
-                        g.set_mask_l(l);
-                        g.set_mask_r(r);
-                    }
                     let gl = p.glow;
+                    if let Some((l, r)) = p.masks {
+                        set_masks(&g, l, r, &gl);
+                    }
                     g.set_halos(gl.halos.unwrap_or_else(|| !g.get_masks()));
                     g.set_l_x(gl.left.0);
                     g.set_l_y(gl.left.1);
@@ -129,6 +127,28 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
         };
         let _ = std::process::Command::new(opener).arg(&dir).spawn();
     });
+}
+
+/// Shows the glow masks; only their lit part is drawn (from `glow.txt`, or
+/// found in the pixels).
+fn set_masks(g: &HeadsetPicture, left: slint::Image, right: slint::Image, glow: &picture::Glow) {
+    let area = |mask: &slint::Image, given: Option<picture::Area>| {
+        given
+            .or_else(|| picture::lit_area(mask))
+            .map_or_else(MaskArea::default, |(x, y, w, h)| {
+                let int = |v: u32| i32::try_from(v).unwrap_or(0);
+                MaskArea {
+                    x: int(x),
+                    y: int(y),
+                    w: int(w),
+                    h: int(h),
+                }
+            })
+    };
+    g.set_area_l(area(&left, glow.area_l));
+    g.set_area_r(area(&right, glow.area_r));
+    g.set_mask_l(left);
+    g.set_mask_r(right);
 }
 
 /// The window backdrop from Settings: shown once the window exists, and

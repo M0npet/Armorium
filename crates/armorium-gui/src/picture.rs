@@ -9,6 +9,9 @@
 //! - `glow.txt`: soft halos over the logos (optional), lines like
 //!   `left=0.25,0.72`, `right=0.75,0.72`, `size=0.42`, `strength=0.85`,
 //!   `halos=on|off`. Positions are fractions of the picture (0..1).
+//!   `area-l=x,y,w,h` and `area-r=…` say where in the masks the logos are
+//!   (pixels); without them Armorium finds that out itself when it loads
+//!   the picture. Only that part of a mask is drawn.
 
 use std::path::{Path, PathBuf};
 
@@ -25,7 +28,14 @@ pub struct Glow {
     pub strength: f32,
     /// Show the halos. `None`: only when there are no masks.
     pub halos: Option<bool>,
+    /// The lit part of `glow-l.png` (see [`lit_area`]), when given.
+    pub area_l: Option<Area>,
+    /// The lit part of `glow-r.png`, when given.
+    pub area_r: Option<Area>,
 }
+
+/// A rectangle in a picture's pixels: x, y, width, height.
+pub type Area = (u32, u32, u32, u32);
 
 impl Default for Glow {
     fn default() -> Self {
@@ -35,6 +45,8 @@ impl Default for Glow {
             size: 0.42,
             strength: 0.85,
             halos: None,
+            area_l: None,
+            area_r: None,
         }
     }
 }
@@ -54,6 +66,16 @@ impl Glow {
             let (x, y) = s.split_once(',')?;
             Some((unit(x)?, unit(y)?))
         };
+        let area = |s: &str| -> Option<Area> {
+            let v: Vec<u32> = s
+                .split(',')
+                .map(|n| n.trim().parse().ok())
+                .collect::<Option<_>>()?;
+            match v[..] {
+                [x, y, w, h] if w > 0 && h > 0 => Some((x, y, w, h)),
+                _ => None,
+            }
+        };
         for line in text.lines() {
             let Some((k, v)) = line.split_once('=') else {
                 continue;
@@ -63,6 +85,8 @@ impl Glow {
                 "right" => g.right = point(v).unwrap_or(g.right),
                 "size" => g.size = unit(v).unwrap_or(g.size),
                 "strength" => g.strength = unit(v).unwrap_or(g.strength),
+                "area-l" => g.area_l = area(v).or(g.area_l),
+                "area-r" => g.area_r = area(v).or(g.area_r),
                 "halos" => match v.trim() {
                     "on" => g.halos = Some(true),
                     "off" => g.halos = Some(false),
@@ -73,6 +97,38 @@ impl Glow {
         }
         g
     }
+}
+
+/// The smallest rectangle around the pixels of `mask` that aren't fully
+/// transparent, as `(x, y, width, height)` in the mask's pixels. Only that
+/// part is drawn in the preview, so an animation frame repaints the logos
+/// instead of the whole picture (see `MaskImage` in `ui/headset.slint`).
+/// Reading the pixels costs a few MB while the app runs, so the built-in
+/// picture names its areas in `glow.txt` instead.
+/// `None` when the pixels can't be read or every pixel is transparent:
+/// then the whole mask is drawn.
+pub fn lit_area(mask: &slint::Image) -> Option<Area> {
+    let pixels = mask.to_rgba8()?;
+    let width = pixels.width() as usize;
+    if width == 0 {
+        return None;
+    }
+    let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+    for (y, row) in pixels.as_slice().chunks_exact(width).enumerate() {
+        let Some(first) = row.iter().position(|p| p.a != 0) else {
+            continue;
+        };
+        let last = row.iter().rposition(|p| p.a != 0).unwrap_or(first);
+        x0 = x0.min(first);
+        x1 = x1.max(last);
+        y0 = y0.min(y);
+        y1 = y;
+    }
+    if x0 == usize::MAX {
+        return None;
+    }
+    let to = |v: usize| u32::try_from(v).ok();
+    Some((to(x0)?, to(y0)?, to(x1 - x0 + 1)?, to(y1 - y0 + 1)?))
 }
 
 /// Halos of the built-in picture (`assets/headset/glow.txt`).
@@ -134,6 +190,23 @@ mod tests {
         assert_eq!(g.strength, 0.85);
         assert_eq!(g.halos, Some(false));
         assert_eq!(Glow::parse(""), Glow::default());
+        let a = Glow::parse("area-l=1, 2,3,4\narea-r=1,2,0,4");
+        assert_eq!((a.area_l, a.area_r), (Some((1, 2, 3, 4)), None));
+        let b = Glow::parse(BUILTIN_GLOW);
+        assert!(b.area_l.is_some() && b.area_r.is_some());
+    }
+
+    #[test]
+    fn lit_area_is_the_box_around_visible_pixels() {
+        use slint::{Rgba8Pixel, SharedPixelBuffer};
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(8, 6);
+        let w = buf.width() as usize;
+        for (x, y) in [(2, 1), (5, 4), (3, 2)] {
+            buf.make_mut_slice()[y * w + x] = Rgba8Pixel::new(255, 255, 255, 40);
+        }
+        assert_eq!(lit_area(&slint::Image::from_rgba8(buf)), Some((2, 1, 4, 4)));
+        let empty = SharedPixelBuffer::<Rgba8Pixel>::new(4, 4);
+        assert_eq!(lit_area(&slint::Image::from_rgba8(empty)), None);
     }
 
     #[test]

@@ -125,6 +125,7 @@ fn new_app(demo: bool) -> Rc<App> {
         eq_gains: Rc::new(VecModel::from(vec![0.0; eq::BANDS])),
         toast_timer: Timer::default(),
         light_timer: Timer::default(),
+        preview: Timer::default(),
         away: RefCell::new(Away::default()),
         tray: RefCell::new(None),
         music: RefCell::new(music::Capture::default()),
@@ -221,7 +222,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     lighting::wire(&ui, &app, &state, &tx);
 
     equalizer(&ui, &app);
-    let mic_timer = Timer::default();
+    let mic_timer = Rc::new(Timer::default());
     mic::wire(&ui, &app, &mic_timer);
     let sound_timer = Timer::default();
     sound::wire(&ui, &app, &sound_timer);
@@ -233,7 +234,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     music_output(&ui, &app);
     updates(&ui, &app);
 
-    let _preview = lighting::start_preview(&ui, &app, &state, epoch);
+    lighting::start_preview(&ui, &app, &state, epoch);
 
     // Status updates from the worker need the toasts too.
     STATUS_APP.with(|a| *a.borrow_mut() = Some(app.clone()));

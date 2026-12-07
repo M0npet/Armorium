@@ -113,11 +113,13 @@ struct Live {
 
 /// How often the tab's timer ticks while the tab is open (15 a second).
 const TICK: Duration = Duration::from_millis(66);
+/// How often it ticks while the tab is closed: only to notice it opening.
+const CLOSED_TICK: Duration = Duration::from_millis(250);
 /// Ticks between tries to open a microphone that failed (about 2 s).
 const METER_RETRY_TICKS: u32 = 30;
 
 /// Wires the tab's callbacks and starts its timer.
-pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
+pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Rc<Timer>) {
     show(ui);
     show_monitor(ui, app);
     ui.set_mic_can_monitor(cfg!(windows));
@@ -233,14 +235,21 @@ fn wire_windows_side(ui: &AppWindow, live: &Rc<RefCell<Live>>) {
     ui.on_mic_remove(move || engine(false));
 }
 
-/// Ticks while the tab is open: the input meter, and a fresh look at
-/// Windows' side whenever the tab opens.
-fn start_timer(ui: &AppWindow, timer: &Timer, live: Rc<RefCell<Live>>) {
-    timer.start(TimerMode::Repeated, TICK, {
-        let weak = ui.as_weak();
+/// Ticks fast while the tab is open: the input meter, and a fresh look at
+/// Windows' side whenever the tab opens. Closed, it only looks a few times
+/// a second whether the tab opened.
+fn start_timer(ui: &AppWindow, timer: &Rc<Timer>, live: Rc<RefCell<Live>>) {
+    timer.start(TimerMode::Repeated, CLOSED_TICK, {
+        let (weak, timer) = (ui.as_weak(), Rc::downgrade(timer));
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let open = ui.get_section() == 0 && ui.get_tab() == TAB_MIC && !minimized(&ui);
+            if let Some(t) = timer.upgrade() {
+                let tick = if open { TICK } else { CLOSED_TICK };
+                if t.interval() != tick {
+                    t.set_interval(tick);
+                }
+            }
             let mut l = live.borrow_mut();
             if open && !l.open {
                 l.input = refresh(&ui, Some(device_id(&ui)));

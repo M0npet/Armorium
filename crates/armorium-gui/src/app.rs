@@ -112,6 +112,9 @@ pub(crate) struct App {
     pub(crate) toast_timer: Timer,
     /// Saves the lighting a moment after the last change.
     pub(crate) light_timer: Timer,
+    /// Draws the zone colours in the preview (see
+    /// [`crate::lighting::start_preview`]).
+    pub(crate) preview: Timer,
     pub(crate) away: RefCell<Away>,
     /// The tray icon, while it exists (Windows).
     pub(crate) tray: RefCell<Option<tray::Tray>>,
