@@ -235,7 +235,15 @@ unsafe extern "system" fn apo_input(
     requested: *mut c_void,
     out: *mut *mut c_void,
 ) -> HRESULT {
-    forward!(this, OFF_APO, inner_apo, IsInputFormatSupported, opposite, requested, out)
+    forward!(
+        this,
+        OFF_APO,
+        inner_apo,
+        IsInputFormatSupported,
+        opposite,
+        requested,
+        out
+    )
 }
 unsafe extern "system" fn apo_output(
     this: *mut c_void,
@@ -243,7 +251,15 @@ unsafe extern "system" fn apo_output(
     requested: *mut c_void,
     out: *mut *mut c_void,
 ) -> HRESULT {
-    forward!(this, OFF_APO, inner_apo, IsOutputFormatSupported, opposite, requested, out)
+    forward!(
+        this,
+        OFF_APO,
+        inner_apo,
+        IsOutputFormatSupported,
+        opposite,
+        requested,
+        out
+    )
 }
 unsafe extern "system" fn apo_channels(this: *mut c_void, n: *mut u32) -> HRESULT {
     forward!(this, OFF_APO, inner_apo, GetInputChannelCount, n)
@@ -294,7 +310,16 @@ unsafe extern "system" fn cfg_lock(
     nout: u32,
     outputs: *const *const APO_CONNECTION_DESCRIPTOR,
 ) -> HRESULT {
-    forward!(this, OFF_CFG, inner_cfg, LockForProcess, nin, inputs, nout, outputs)
+    forward!(
+        this,
+        OFF_CFG,
+        inner_cfg,
+        LockForProcess,
+        nin,
+        inputs,
+        nout,
+        outputs
+    )
 }
 unsafe extern "system" fn cfg_unlock(this: *mut c_void) -> HRESULT {
     forward!(this, OFF_CFG, inner_cfg, UnlockForProcess)
@@ -315,7 +340,15 @@ unsafe extern "system" fn fx_effects(
     count: *mut u32,
     event: HANDLE,
 ) -> HRESULT {
-    forward!(this, OFF_FX, inner_fx, GetEffectsList, effects, count, event)
+    forward!(
+        this,
+        OFF_FX,
+        inner_fx,
+        GetEffectsList,
+        effects,
+        count,
+        event
+    )
 }
 
 static FX_VTBL: IAudioSystemEffects2_Vtbl = IAudioSystemEffects2_Vtbl {

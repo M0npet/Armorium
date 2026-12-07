@@ -660,20 +660,30 @@ impl IClassFactory_Impl for Factory_Impl {
         object: *mut *mut c_void,
     ) -> Result<()> {
         if object.is_null() || iid.is_null() {
+            trace!("{:?} CreateInstance: null pointer", self.0);
             return Err(E_POINTER.into());
         }
         // SAFETY: checked for null above.
-        unsafe { *object = std::ptr::null_mut() };
-        if outer.is_some() {
-            return Err(CLASS_E_NOAGGREGATION.into());
-        }
+        let wanted = unsafe {
+            *object = std::ptr::null_mut();
+            *iid
+        };
         let apo: IUnknown = Apo::new(self.0).into();
+        if let Some(outer) = outer.as_ref() {
+            // The audio engine aggregates APOs: hand back the non-delegating
+            // IUnknown of an aggregate around the APO.
+            trace!("{:?} CreateInstance aggregated {wanted:?}", self.0);
+            if wanted != IUnknown::IID {
+                return Err(CLASS_E_NOAGGREGATION.into());
+            }
+            let inner = crate::aggregate::create(outer.as_raw(), &apo)?;
+            // SAFETY: checked for null above.
+            unsafe { *object = inner };
+            return Ok(());
+        }
         // SAFETY: `iid` and `object` are valid per the COM contract.
         let hr = unsafe { apo.query(iid, object) };
-        // SAFETY: checked for null above.
-        trace!("{:?} CreateInstance {:?} -> {hr:?}", self.0, unsafe {
-            *iid
-        });
+        trace!("{:?} CreateInstance {wanted:?} -> {hr:?}", self.0);
         hr.ok()
     }
 
