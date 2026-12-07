@@ -308,7 +308,21 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, light: LightHook) {
     CTL.with(|x| *x.borrow_mut() = Some(c.clone()));
     c.rewatch();
     c.show(ui);
+    wire_picker(ui, &c);
+    wire_plate(ui, &c);
 
+    let weak = ui.as_weak();
+    games::spawn(c.watch.clone(), move |running| {
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            if let Some(c) = ctl() {
+                c.games_changed(&ui, &running);
+            }
+        });
+    });
+}
+
+/// The "Profile" menu in the device header: load, save changes, new.
+fn wire_picker(ui: &AppWindow, c: &Rc<Ctl>) {
     ui.on_profile_load({
         let (weak, c) = (ui.as_weak(), c.clone());
         move |i| {
@@ -350,6 +364,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, light: LightHook) {
             });
         }
     });
+}
+
+/// The Profiles plate on the Device tab: rename, delete, games and
+/// "Switch for games".
+fn wire_plate(ui: &AppWindow, c: &Rc<Ctl>) {
     ui.on_profile_rename({
         let (weak, c) = (ui.as_weak(), c.clone());
         move |i, name| {
@@ -400,14 +419,5 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, light: LightHook) {
                 Ok(())
             });
         }
-    });
-
-    let weak = ui.as_weak();
-    games::spawn(c.watch.clone(), move |running| {
-        let _ = weak.upgrade_in_event_loop(move |ui| {
-            if let Some(c) = ctl() {
-                c.games_changed(&ui, &running);
-            }
-        });
     });
 }

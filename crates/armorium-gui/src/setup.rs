@@ -8,8 +8,7 @@ use crate::worker::Command;
 use armorium_setup::{firmware, rtsuapx, Step};
 use slint::ComponentHandle;
 use std::cell::RefCell;
-use std::path::PathBuf;
-use std::rc::Rc;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 /// `drv-state` in the window.
@@ -126,9 +125,19 @@ fn pick(_title: &str, _filters: &[(&str, &[&str])]) -> Option<PathBuf> {
     None
 }
 
-/// Wires the plate's callbacks.
-pub fn setup(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
-    let _ = app;
+/// Reads and checks the firmware file the user chose. Files larger than
+/// any ASUS package are refused before reading them.
+fn read_package(path: &Path) -> Result<firmware::Package, String> {
+    let len = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if len > firmware::MAX_FILE {
+        return Err(firmware::PackageError::NotAPackage.to_string());
+    }
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    firmware::open_package(&bytes).map_err(|e| e.to_string())
+}
+
+/// Wires the plate's callbacks: the driver half, then the firmware half.
+pub fn wire(ui: &AppWindow, tx: &Sender<Command>) {
     ui.on_setup_refresh({
         let weak = ui.as_weak();
         move || {
@@ -137,7 +146,13 @@ pub fn setup(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             }
         }
     });
+    wire_driver(ui, tx);
+    wire_firmware(ui, tx);
+    refresh(ui);
+}
 
+/// "Install from Armoury Crate", "Choose file...", "Start" and "Remove".
+fn wire_driver(ui: &AppWindow, tx: &Sender<Command>) {
     ui.on_drv_install({
         let (weak, tx) = (ui.as_weak(), tx.clone());
         move || {
@@ -232,7 +247,10 @@ pub fn setup(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             .arg(ASUS_PAGE)
             .spawn();
     });
+}
 
+/// "Update from ASUS file...", then "Write firmware" or "Cancel".
+fn wire_firmware(ui: &AppWindow, tx: &Sender<Command>) {
     ui.on_fw_update({
         let weak = ui.as_weak();
         move || {
@@ -245,16 +263,7 @@ pub fn setup(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
                     return;
                 };
                 let name = path.display().to_string();
-                let checked = std::fs::metadata(&path)
-                    .map_err(|e| e.to_string())
-                    .and_then(|m| {
-                        if m.len() > firmware::MAX_FILE {
-                            Err(firmware::PackageError::NotAPackage.to_string())
-                        } else {
-                            std::fs::read(&path).map_err(|e| e.to_string())
-                        }
-                    })
-                    .and_then(|b| firmware::open_package(&b).map_err(|e| e.to_string()));
+                let checked = read_package(&path);
                 let _ = weak.upgrade_in_event_loop(move |ui| match checked {
                     Ok(p) => {
                         ui.set_fw_new(firmware::version_text(p.version).into());
@@ -323,6 +332,4 @@ pub fn setup(ui: &AppWindow, app: &Rc<App>, tx: &Sender<Command>) {
             });
         }
     });
-
-    refresh(ui);
 }

@@ -23,7 +23,7 @@ pub fn releases_page() -> String {
 }
 
 /// A release newer than this Armorium.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Release {
     /// `0.2.0` (without the `v` of the tag).
     pub version: String,

@@ -41,7 +41,13 @@ pub(crate) fn tray_and_startup(ui: &AppWindow, app: &Rc<App>, start_hidden: bool
     sync_tray(ui);
     ui.set_close_to_tray(app.settings.borrow().close_to_tray);
     ui.set_hotkeys(app.settings.borrow().hotkeys);
+    wire_closing(ui, app);
+    wire_hotkeys(ui, app);
+    wire_autostart(ui);
+}
 
+/// The window's close button, Alt+F4 and "Close to tray".
+fn wire_closing(ui: &AppWindow, app: &Rc<App>) {
     ui.on_close_window({
         let (weak, app) = (ui.as_weak(), app.clone());
         move || {
@@ -68,6 +74,10 @@ pub(crate) fn tray_and_startup(ui: &AppWindow, app: &Rc<App>, start_hidden: bool
             save_settings(&ui, &app);
         }
     });
+}
+
+/// Hotkeys on/off, a new key combination, "Reset".
+fn wire_hotkeys(ui: &AppWindow, app: &Rc<App>) {
     ui.on_hotkeys_changed({
         let (weak, app) = (ui.as_weak(), app.clone());
         move |on| {
@@ -114,7 +124,10 @@ pub(crate) fn tray_and_startup(ui: &AppWindow, app: &Rc<App>, start_hidden: bool
             apply_hotkeys(&ui, &app);
         }
     });
+}
 
+/// "Start with Windows" (or with the desktop session on Linux).
+fn wire_autostart(ui: &AppWindow) {
     // schtasks takes a moment: not on the UI thread.
     if autostart::AVAILABLE {
         let weak = ui.as_weak();

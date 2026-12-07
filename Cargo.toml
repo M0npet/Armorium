@@ -87,6 +87,8 @@ dbg_macro = "warn"
 todo = "warn"
 missing_errors_doc = "warn"
 missing_panics_doc = "warn"
+# Long functions are split by topic; the limit is clippy's default, 100.
+too_many_lines = "warn"
 
 # Everyday release builds: no debug info in the exe (smaller, loads
 # faster), still quick to rebuild.

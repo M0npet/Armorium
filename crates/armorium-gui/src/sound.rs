@@ -92,8 +92,15 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
             .collect::<Vec<_>>(),
     )));
     show(ui);
+    wire_effects(ui, app);
     let live = Rc::new(RefCell::new(Live::default()));
+    wire_windows_side(ui, &live);
+    start_timer(ui, timer, live);
+}
 
+/// The effects and the per-channel gains, written to the engine's
+/// settings file.
+fn wire_effects(ui: &AppWindow, app: &Rc<App>) {
     let edit = {
         let (weak, app) = (ui.as_weak(), app.clone());
         Rc::new(move |f: &dyn Fn(&mut SoundState)| {
@@ -122,7 +129,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
         }
     });
     ui.on_fx_channel_changed(move |i, db| edit(&|s| s.set_channel(i as usize, db)));
+}
 
+/// What Windows keeps for the output: volume, mute, its format, and
+/// whether the sound engine is installed on it.
+fn wire_windows_side(ui: &AppWindow, live: &Rc<RefCell<Live>>) {
     ui.on_out_volume_changed({
         let (weak, live) = (ui.as_weak(), live.clone());
         move |level| {
@@ -191,8 +202,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
         move || engine(true)
     });
     ui.on_out_remove(move || engine(false));
+}
 
-    // Four times a second: only to notice the tab opening.
+/// Four ticks a second, only to notice the tab opening: then Windows'
+/// side is read again.
+fn start_timer(ui: &AppWindow, timer: &Timer, live: Rc<RefCell<Live>>) {
     timer.start(TimerMode::Repeated, Duration::from_millis(250), {
         let weak = ui.as_weak();
         move || {

@@ -86,163 +86,225 @@ fn run(
     epoch: Instant,
     rx: &Receiver<Command>,
 ) {
-    let connect = || match open() {
-        Ok(l) => {
-            report(Status::Connected);
-            Some(Device::new(l))
-        }
-        Err(e) => {
-            report(Status::Unavailable(e.to_string()));
-            None
-        }
+    let mut thread = DeviceThread {
+        open,
+        report,
+        device: None,
+        correction: None,
+        state: None,
+        blank: false,
+        held: false,
+        resend: Vec::new(),
+        next: Instant::now(),
     };
-    // The colour correction asked for, applied again to a reopened headset.
-    let mut correction: Option<bool> = None;
-    let mut device = connect();
-    let mut state: Option<LightState> = None;
-    let mut blank = false;
-    // A firmware update owns the headset.
-    let mut held = false;
-    // Times to send the state again (after a wake).
-    let mut resend: Vec<Instant> = Vec::new();
+    thread.connect();
     let dt = Duration::from_secs_f64(1.0 / f64::from(FPS));
-    let mut next = Instant::now();
     loop {
-        let animated =
-            device.is_some() && !blank && state.as_ref().is_some_and(LightState::is_animated);
-        // Wait for work: block when idle (until the next resend, if any),
-        // poll between frames otherwise.
-        let first = if animated {
-            resend.clear(); // frames go out anyway
-            match rx.try_recv() {
-                Ok(c) => Some(c),
-                Err(TryRecvError::Empty) => None,
-                Err(TryRecvError::Disconnected) => return,
+        let animated = thread.animated();
+        match thread.wait(rx, animated) {
+            Wait::Quit => return,
+            Wait::Command(first) => {
+                let batch = std::iter::once(first).chain(rx.try_iter());
+                thread.handle(batch);
             }
-        } else if let Some(&at) = resend.first() {
-            match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
-                Ok(c) => Some(c),
-                Err(RecvTimeoutError::Timeout) => {
-                    resend.remove(0);
-                    Some(Command::Resend)
-                }
-                Err(RecvTimeoutError::Disconnected) => return,
+            Wait::Frame => thread.frame(epoch, dt),
+        }
+    }
+}
+
+/// What [`DeviceThread::wait`] came back with.
+enum Wait {
+    /// The app closed the channel.
+    Quit,
+    /// Work to do (more may be queued behind it).
+    Command(Command),
+    /// Nothing arrived and an animation runs: time for its next frame.
+    Frame,
+}
+
+/// Everything the device thread keeps between commands.
+struct DeviceThread<O, R> {
+    open: O,
+    report: R,
+    device: Option<Device>,
+    /// The colour correction asked for, applied again to a reopened headset.
+    correction: Option<bool>,
+    /// The last lighting the app asked for.
+    state: Option<LightState>,
+    /// Lighting kept dark (screen off, locked, asleep).
+    blank: bool,
+    /// A firmware update owns the headset.
+    held: bool,
+    /// Times to send the state again (after a wake).
+    resend: Vec<Instant>,
+    /// When the next animation frame is due.
+    next: Instant,
+}
+
+impl<O, R> DeviceThread<O, R>
+where
+    O: Fn() -> Result<ThetaLighting>,
+    R: Fn(Status),
+{
+    /// Opens the headset, reports the outcome and restores the correction.
+    fn connect(&mut self) {
+        self.device = match (self.open)() {
+            Ok(l) => {
+                (self.report)(Status::Connected);
+                Some(Device::new(l))
             }
-        } else {
-            match rx.recv() {
-                Ok(c) => Some(c),
-                Err(_) => return,
+            Err(e) => {
+                (self.report)(Status::Unavailable(e.to_string()));
+                None
             }
         };
-        if let Some(first) = first {
-            let mut apply = None;
-            let mut wake = false;
-            for cmd in std::iter::once(first).chain(rx.try_iter()) {
-                match cmd {
-                    Command::Apply(s) => apply = Some(s),
-                    Command::Blank(b) => {
-                        blank = b;
-                        apply = apply.or_else(|| state.clone());
-                    }
-                    Command::Hold(on) => {
-                        held = on;
-                        resend.clear();
-                        device = None;
-                        if !on {
-                            device = connect();
-                            restore(&mut device, correction);
-                            apply = apply.or_else(|| state.clone());
-                        }
-                    }
-                    // While held (firmware update), the headset is left alone.
-                    Command::Refresh | Command::Wake if held => {}
-                    Command::Refresh => {
-                        match device.as_mut() {
-                            Some(d) => d.hardware = None,
-                            None => {
-                                device = connect();
-                                restore(&mut device, correction);
-                            }
-                        }
-                        apply = apply.or_else(|| state.clone());
-                    }
-                    Command::Resend => apply = apply.or_else(|| state.clone()),
-                    Command::Wake => {
-                        wake = true;
-                        apply = apply.or_else(|| state.clone());
-                    }
-                    Command::Correction(on) => {
-                        correction = Some(on);
-                        if let Some(d) = device.as_mut() {
-                            d.lighting.set_correction(curve(on));
-                        }
-                    }
-                    other => {
-                        if let Some(d) = device.as_mut() {
-                            if let Err(e) = d.other(&other, &report) {
-                                report(Status::Failed(e.to_string()));
-                                device = None;
-                            }
-                        }
-                    }
-                }
-            }
-            if wake {
-                // The headset may have reset while the PC slept: select its
-                // effect again, and if the old handle is gone, reopen it.
-                if let Some(d) = device.as_mut() {
-                    d.hardware = None;
-                }
-                let now = Instant::now();
-                resend = WAKE_RESEND.iter().map(|d| now + *d).collect();
-            }
-            if let Some(s) = apply {
-                // Dark: the same as the state with its lighting off, sent
-                // as a frame (nothing is stored in the headset).
-                let shown = if blank {
-                    LightState {
-                        power: false,
-                        ..s.clone()
-                    }
-                } else {
-                    s.clone()
-                };
-                let mut sent = device.as_mut().map(|d| d.apply(&shown));
-                if wake && !matches!(sent, Some(Ok(()))) {
-                    // Old handle dead or none: retry quietly while the
-                    // headset comes back on USB.
-                    device = reopen(&open, &report);
-                    restore(&mut device, correction);
-                    sent = device.as_mut().map(|d| d.apply(&shown));
-                }
-                if let Some(Err(e)) = sent {
-                    report(Status::Failed(e.to_string()));
-                    device = None;
-                }
-                state = Some(s);
-                next = Instant::now();
-            }
-            continue;
+        restore(&mut self.device, self.correction);
+    }
+
+    /// Reports a failed write and lets go of the headset.
+    fn fail(&mut self, e: &Error) {
+        (self.report)(Status::Failed(e.to_string()));
+        self.device = None;
+    }
+
+    fn animated(&self) -> bool {
+        self.device.is_some()
+            && !self.blank
+            && self.state.as_ref().is_some_and(LightState::is_animated)
+    }
+
+    /// Waits for work: blocks when idle (until the next resend, if any),
+    /// only polls between frames of an animation.
+    fn wait(&mut self, rx: &Receiver<Command>, animated: bool) -> Wait {
+        if animated {
+            self.resend.clear(); // frames go out anyway
+            return match rx.try_recv() {
+                Ok(c) => Wait::Command(c),
+                Err(TryRecvError::Empty) => Wait::Frame,
+                Err(TryRecvError::Disconnected) => Wait::Quit,
+            };
         }
-        // Next animation frame.
-        let (Some(d), Some(s)) = (device.as_mut(), state.as_ref()) else {
-            continue;
+        if let Some(&at) = self.resend.first() {
+            return match rx.recv_timeout(at.saturating_duration_since(Instant::now())) {
+                Ok(c) => Wait::Command(c),
+                Err(RecvTimeoutError::Timeout) => {
+                    self.resend.remove(0);
+                    Wait::Command(Command::Resend)
+                }
+                Err(RecvTimeoutError::Disconnected) => Wait::Quit,
+            };
+        }
+        rx.recv().map_or(Wait::Quit, Wait::Command)
+    }
+
+    /// Runs a batch of queued commands; the lighting is sent once at the
+    /// end, with the newest state.
+    fn handle(&mut self, batch: impl Iterator<Item = Command>) {
+        let mut apply = None;
+        let mut wake = false;
+        for cmd in batch {
+            match cmd {
+                Command::Apply(s) => apply = Some(s),
+                Command::Blank(b) => {
+                    self.blank = b;
+                    apply = apply.or_else(|| self.state.clone());
+                }
+                Command::Hold(on) => {
+                    self.held = on;
+                    self.resend.clear();
+                    self.device = None;
+                    if !on {
+                        self.connect();
+                        apply = apply.or_else(|| self.state.clone());
+                    }
+                }
+                // While held (firmware update), the headset is left alone.
+                Command::Refresh | Command::Wake if self.held => {}
+                Command::Refresh => {
+                    match self.device.as_mut() {
+                        Some(d) => d.hardware = None,
+                        None => self.connect(),
+                    }
+                    apply = apply.or_else(|| self.state.clone());
+                }
+                Command::Resend => apply = apply.or_else(|| self.state.clone()),
+                Command::Wake => {
+                    wake = true;
+                    apply = apply.or_else(|| self.state.clone());
+                }
+                Command::Correction(on) => {
+                    self.correction = Some(on);
+                    if let Some(d) = self.device.as_mut() {
+                        d.lighting.set_correction(curve(on));
+                    }
+                }
+                other => {
+                    if let Some(d) = self.device.as_mut() {
+                        if let Err(e) = d.other(&other, &self.report) {
+                            self.fail(&e);
+                        }
+                    }
+                }
+            }
+        }
+        if wake {
+            // The headset may have reset while the PC slept: select its
+            // effect again, and if the old handle is gone, reopen it.
+            if let Some(d) = self.device.as_mut() {
+                d.hardware = None;
+            }
+            let now = Instant::now();
+            self.resend = WAKE_RESEND.iter().map(|d| now + *d).collect();
+        }
+        if let Some(s) = apply {
+            self.apply(s, wake);
+        }
+    }
+
+    /// Sends `s` (dark while blanked) and remembers it.
+    fn apply(&mut self, s: LightState, wake: bool) {
+        // Dark: the same as the state with its lighting off, sent as a
+        // frame (nothing is stored in the headset).
+        let shown = if self.blank {
+            LightState {
+                power: false,
+                ..s.clone()
+            }
+        } else {
+            s.clone()
+        };
+        let mut sent = self.device.as_mut().map(|d| d.apply(&shown));
+        if wake && !matches!(sent, Some(Ok(()))) {
+            // Old handle dead or none: retry quietly while the headset
+            // comes back on USB.
+            self.device = reopen(&self.open, &self.report);
+            restore(&mut self.device, self.correction);
+            sent = self.device.as_mut().map(|d| d.apply(&shown));
+        }
+        if let Some(Err(e)) = sent {
+            self.fail(&e);
+        }
+        self.state = Some(s);
+        self.next = Instant::now();
+    }
+
+    /// Shows the next animation frame and waits until the one after is due.
+    fn frame(&mut self, epoch: Instant, dt: Duration) {
+        let (Some(d), Some(s)) = (self.device.as_mut(), self.state.as_ref()) else {
+            return;
         };
         let t = epoch.elapsed().as_secs_f32();
-        if let Err(e) =
-            d.lighting
-                .frame(&s.colors_at(t, &LED_POSITIONS, crate::music::LEVELS.get()))
-        {
-            report(Status::Failed(e.to_string()));
-            device = None;
-            continue;
+        let levels = crate::music::LEVELS.get();
+        if let Err(e) = d.lighting.frame(&s.colors_at(t, &LED_POSITIONS, levels)) {
+            self.fail(&e);
+            return;
         }
-        next += dt;
+        self.next += dt;
         let now = Instant::now();
-        if next <= now {
-            next = now;
+        if self.next <= now {
+            self.next = now;
         } else {
-            wait_until(next);
+            wait_until(self.next);
         }
     }
 }

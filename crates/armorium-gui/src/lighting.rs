@@ -282,7 +282,7 @@ pub(crate) fn wire(
         }
     });
     ui.on_hex_entered({
-        let (weak, app, update) = (ui.as_weak(), app.clone(), update.clone());
+        let (weak, app) = (ui.as_weak(), app.clone());
         move |text| {
             let Some(ui) = weak.upgrade() else { return };
             match model::parse_hex(&text) {

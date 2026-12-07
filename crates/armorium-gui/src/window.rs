@@ -98,7 +98,7 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
                         g.set_mask_r(r);
                     }
                     let gl = p.glow;
-                    g.set_halos(gl.halos.unwrap_or(!g.get_masks()));
+                    g.set_halos(gl.halos.unwrap_or_else(|| !g.get_masks()));
                     g.set_l_x(gl.left.0);
                     g.set_l_y(gl.left.1);
                     g.set_r_x(gl.right.0);

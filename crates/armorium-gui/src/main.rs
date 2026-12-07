@@ -76,30 +76,40 @@ use update::updates;
 use window::{backdrop, headset_picture, language, window_chrome};
 use worker::Command;
 
-fn main() -> std::result::Result<(), slint::PlatformError> {
-    let demo = std::env::args().any(|a| a == "--demo");
-    let start_hidden = std::env::args().any(|a| a == autostart::TRAY_ARG);
-    // Another Armorium already runs: show it instead (a restarted one
-    // replaces the old, which is closing; a demo may run next to it).
-    if !demo && !std::env::args().any(|a| a == RESTARTED) && tray::other_instance(!start_hidden) {
-        return Ok(());
+/// Whether the command line has `arg`.
+fn has_arg(arg: &str) -> bool {
+    std::env::args().any(|a| a == arg)
+}
+
+/// Hands over to another process when this one should not run: an
+/// Armorium that already runs is shown instead (a restarted one replaces
+/// the old, which is closing; a demo may run next to it), and on Windows a
+/// copy without Administrator rights restarts elevated (the headset
+/// driver, the sound engine and the lighting need them). A "No" in the UAC
+/// prompt keeps this one, with the restart button.
+fn handed_over(demo: bool, start_hidden: bool) -> bool {
+    if demo || has_arg(RESTARTED) {
+        return false;
     }
-    // Armorium always runs as Administrator on Windows (the headset driver,
-    // the sound engine and the lighting need it): restart elevated at once.
-    // A "No" in the UAC prompt keeps this one, with the restart button.
+    if tray::other_instance(!start_hidden) {
+        return true;
+    }
     #[cfg(windows)]
-    if !demo && !std::env::args().any(|a| a == RESTARTED) && !elevate::is_admin() {
+    if !elevate::is_admin() {
         if let Ok(exe) = std::env::current_exe() {
             let args: Vec<String> = std::env::args().skip(1).collect();
-            if elevate::run_as_admin(&exe, &elevate::restart_args(&args, RESTARTED, RESTARTED)) {
-                return Ok(());
-            }
+            return elevate::run_as_admin(
+                &exe,
+                &elevate::restart_args(&args, RESTARTED, RESTARTED),
+            );
         }
     }
-    let ui = AppWindow::new()?;
-    let epoch = Instant::now();
+    false
+}
 
-    let app = Rc::new(App {
+/// The app state at start, with the saved settings.
+fn new_app(demo: bool) -> Rc<App> {
+    Rc::new(App {
         demo,
         settings: RefCell::new(Settings::load()),
         devices: Rc::new(VecModel::from(
@@ -120,14 +130,16 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
         music: RefCell::new(music::Capture::default()),
         music_ids: RefCell::new(Vec::new()),
         release: RefCell::new(None),
-    });
+    })
+}
 
-    language(&ui, &app);
-
+/// Properties that are set once: the device list, version, counts and
+/// fixed lists the tabs show.
+fn show_fixed(ui: &AppWindow, app: &App) {
     ui.set_devices(app.devices.clone().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_usb_id(rog_theta71::IDS[0].to_string().into());
-    ui.set_backend(backend(demo));
+    ui.set_backend(backend(app.demo));
     ui.set_led_count(worker::LEDS as i32);
     ui.set_pc_count(model::PC_MODES.len() as i32);
     ui.set_hw_count(i32::from(model::HW_LAST - model::HW_FIRST) + 1);
@@ -145,6 +157,20 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
             .collect::<Vec<_>>(),
     )));
     ui.set_eq_gains(app.eq_gains.clone().into());
+}
+
+fn main() -> std::result::Result<(), slint::PlatformError> {
+    let demo = has_arg("--demo");
+    let start_hidden = has_arg(autostart::TRAY_ARG);
+    if handed_over(demo, start_hidden) {
+        return Ok(());
+    }
+    let ui = AppWindow::new()?;
+    let epoch = Instant::now();
+    let app = new_app(demo);
+
+    language(&ui, &app);
+    show_fixed(&ui, &app);
     show_eq(&ui, &app);
 
     // The lighting from last time; the headset shows it as soon as it opens.
@@ -162,7 +188,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     sync_music(&app);
 
     let weak = ui.as_weak();
-    let restarted = std::env::args().any(|a| a == RESTARTED);
+    let restarted = has_arg(RESTARTED);
     let tx = worker::spawn(
         move || open(demo, restarted),
         move |status| {
@@ -202,7 +228,7 @@ fn main() -> std::result::Result<(), slint::PlatformError> {
     profiles::wire(&ui, &app, lighting::profile_hook(&app, &state, &tx));
     away(&ui, &app, &tx);
     connection(&ui, &app, &tx);
-    setup::setup(&ui, &app, &tx);
+    setup::wire(&ui, &tx);
     headset_picture(&ui);
     music_output(&ui, &app);
     updates(&ui, &app);

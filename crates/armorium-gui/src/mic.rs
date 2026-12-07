@@ -111,12 +111,26 @@ struct Live {
     retry: u32,
 }
 
+/// How often the tab's timer ticks while the tab is open (15 a second).
+const TICK: Duration = Duration::from_millis(66);
+/// Ticks between tries to open a microphone that failed (about 2 s).
+const METER_RETRY_TICKS: u32 = 30;
+
 /// Wires the tab's callbacks and starts its timer.
 pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
     show(ui);
     show_monitor(ui, app);
     ui.set_mic_can_monitor(cfg!(windows));
     sync_monitor(app);
+    wire_monitor(ui, app);
+    wire_voice(ui, app);
+    let live = Rc::new(RefCell::new(Live::default()));
+    wire_windows_side(ui, &live);
+    start_timer(ui, timer, live);
+}
+
+/// "Hear yourself": on/off and its level, per device.
+fn wire_monitor(ui: &AppWindow, app: &Rc<App>) {
     ui.on_mic_monitor_changed({
         let (weak, app) = (ui.as_weak(), app.clone());
         move |on, level| {
@@ -131,8 +145,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
             sync_monitor(&app);
         }
     });
-    let live = Rc::new(RefCell::new(Live::default()));
+}
 
+/// The voice chain: presets, switches and sliders, written to the
+/// engine's settings file.
+fn wire_voice(ui: &AppWindow, app: &Rc<App>) {
     let edit = {
         let (weak, app) = (ui.as_weak(), app.clone());
         Rc::new(move |f: &dyn Fn(&mut VoiceState)| {
@@ -166,7 +183,11 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
             _ => {}
         });
     });
+}
 
+/// What Windows keeps for the microphone: its level, mute, and whether
+/// the sound engine is installed on it.
+fn wire_windows_side(ui: &AppWindow, live: &Rc<RefCell<Live>>) {
     ui.on_mic_level_changed({
         let (weak, live) = (ui.as_weak(), live.clone());
         move |level| {
@@ -210,10 +231,12 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
         move || engine(true)
     });
     ui.on_mic_remove(move || engine(false));
+}
 
-    // 15 ticks a second while the tab is open: the input meter, and a
-    // fresh look at Windows' side whenever the tab opens.
-    timer.start(TimerMode::Repeated, Duration::from_millis(66), {
+/// Ticks while the tab is open: the input meter, and a fresh look at
+/// Windows' side whenever the tab opens.
+fn start_timer(ui: &AppWindow, timer: &Timer, live: Rc<RefCell<Live>>) {
+    timer.start(TimerMode::Repeated, TICK, {
         let weak = ui.as_weak();
         move || {
             let Some(ui) = weak.upgrade() else { return };
@@ -238,7 +261,7 @@ pub fn wire(ui: &AppWindow, app: &Rc<App>, timer: &Timer) {
             if open && l.meter.is_none() && ui.get_mic_engine() != ENGINE_BUSY {
                 if l.retry == 0 {
                     l.meter = l.input.as_deref().and_then(|id| sys::Meter::start(id).ok());
-                    l.retry = 30;
+                    l.retry = METER_RETRY_TICKS;
                 } else {
                     l.retry -= 1;
                 }
