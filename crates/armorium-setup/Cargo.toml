@@ -1,0 +1,27 @@
+[package]
+name = "armorium-setup"
+description = "Driver and firmware setup for Armorium: RtsUapx from the PC's own ASUS files, official ASUS firmware packages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sha2 = "0.10"
+# Official firmware packages come as zip files (deflate only).
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Cryptography",
+    "Win32_Security_WinTrust",
+    "Win32_System_Services",
+    "Win32_Devices_DeviceAndDriverInstallation",
+] }
+
+[lints]
+workspace = true

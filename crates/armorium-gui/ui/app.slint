@@ -1,0 +1,1029 @@
+// Armorium main window.
+//
+// Navigation starts from the device: the sidebar lists the connected
+// devices, and each device shows only the tabs it supports (Lighting,
+// Sound, Microphone, Device). Settings at the bottom of the sidebar are
+// global.
+//
+// Look: graphite "armour plates" with one cut corner, our own title bar,
+// and a window that glows with the headset (left half in the left cup's
+// colour, right half in the right cup's). Text: Tektur for headings and
+// numbers, Onest for everything else (both SIL OFL 1.1, see ui/fonts).
+// Every visible string goes through @tr() so the app can be translated
+// (translations in lang/<code>/LC_MESSAGES/armorium-gui.po).
+
+import { HeadsetPicture } from "headset.slint";
+import { Names } from "names.slint";
+import { DeviceEntry } from "types.slint";
+import { ProfilePicker } from "profile_picker.slint";
+import { Palette, Theme, Icons } from "theme.slint";
+import { Icon, IconButton, WinButton, Rule, SmallButton, Tab, Toggle } from "widgets.slint";
+import { LightingTab } from "tabs/lighting.slint";
+import { SoundTab } from "tabs/sound.slint";
+import { MicTab } from "tabs/mic.slint";
+import { DeviceTab } from "tabs/device.slint";
+import { SettingsPage } from "tabs/settings.slint";
+import "fonts/Tektur.ttf";
+import "fonts/Onest.ttf";
+
+// Used from Rust (src/window.rs, src/main.rs).
+export { Theme } from "theme.slint";
+export { BuiltinHeadset, HeadsetPicture, MaskArea } from "headset.slint";
+export { DeviceEntry } from "types.slint";
+
+
+export component AppWindow inherits Window {
+    title: "Armorium";
+    icon: @image-url("../assets/armorium-256.png");
+    no-frame: true;
+    preferred-width: 1240px;
+    preferred-height: 800px;
+    min-width: 1000px;
+    min-height: 660px;
+    // Never fully transparent: Windows passes clicks on alpha-0 pixels
+    // through to whatever is behind the window.
+    background: Theme.glass ? #0000000d : Palette.bg;
+    default-font-family: "Onest";
+    default-font-size: 14px;
+
+    // Devices and navigation
+    in property <[DeviceEntry]> devices;
+    in-out property <int> device: 0;
+    in-out property <int> section: 0; // 0 the selected device, 1 Settings
+    in-out property <int> tab: 0; // a value from the device's `tabs`
+    in-out property <bool> sidebar-open: true;
+
+    // Selected device's information
+    in property <string> usb-id;
+    in property <int> backend; // 0 demo, 1 RtsUapx, 2 none on this OS
+    in property <int> led-count;
+    in property <string> version;
+
+    // Lighting data from Rust
+    in property <int> pc-count: 8;
+    in property <int> hw-count: 13;
+    in property <int> music-index: 21; // after the headset's effects
+    in property <[color]> swatches;
+    in property <color> zone-l: #ff0000;
+    in property <color> zone-r: #ff0000;
+    // The window glow: the zones at a lower rate (it repaints everything).
+    in property <color> halo-l: #ff0000;
+    in property <color> halo-r: #ff0000;
+    in property <color> accent: Palette.rog;
+    in property <float> hue;
+    in property <bool> win-maximized;
+
+    // Lighting state edited here, read by Rust on state-changed()
+    in-out property <int> mode: 0;
+    in-out property <color> primary: #ff0000;
+    in-out property <color> secondary: #0040ff;
+    in-out property <int> slot: 0; // 0 colour 1, 1 colour 2
+    in-out property <float> speed: 0.5;
+    in-out property <float> brightness: 1.0;
+    in-out property <bool> power: true;
+    in-out property <bool> correction: true;
+    in-out property <string> hex-text: "FF0000";
+
+    // Equalizer of the selected device
+    in property <[float]> eq-gains; // dB per band, -12..12
+    in property <[string]> eq-freqs;
+    in property <string> eq-curve; // path in a 1000 x 240 box
+    in-out property <bool> eq-on;
+    in property <int> eq-preset; // -1 custom
+    in property <float> eq-preamp; // dB, -12..0
+
+    // Effects after the equaliser. Fields of fx-changed(field, v): 0 bass
+    // dB, 1 clarity dB, 2 compressor %, 3 surround (0/1), 4 reverb
+    // (0 off, 1 room, 2 hall), 5 reset everything.
+    in property <float> fx-bass;
+    in property <float> fx-clarity;
+    in property <float> fx-compressor;
+    in-out property <bool> fx-surround;
+    in property <int> fx-reverb;
+    in property <[float]> fx-channels; // dB, FL FR C LFE BL BR SL SR
+    in property <[string]> fx-names;
+    // Windows' side of the output.
+    in property <bool> out-found;
+    in property <float> out-volume; // 0..1
+    in-out property <bool> out-mute;
+    in property <int> out-engine; // like mic-engine
+    in property <int> out-effect; // like mic-effect
+    // Sample rate and bit depth (Windows): "driver default" first, then
+    // the formats the output takes.
+    in property <[string]> out-formats;
+    in-out property <int> out-format; // -1 while unknown
+    in property <bool> out-format-busy;
+    callback out-format-picked(int);
+    out property <string> format-default-label: @tr("Driver default");
+    out property <string> bit-word: @tr("bit");
+
+    // Microphone of the selected device. Fields of mic-changed(field, v):
+    // 0 noise suppression %, 1 gate on (0/1), 2 gate threshold dBFS,
+    // 3 low cut (0/1), 4 clarity dB, 5 compressor %, 6 gain dB.
+    in-out property <bool> mic-on;
+    in property <int> mic-preset; // -1 custom
+    in property <float> mic-denoise;
+    in-out property <bool> mic-gate;
+    in property <float> mic-gate-db: -50;
+    in-out property <bool> mic-low-cut;
+    in property <float> mic-clarity;
+    in property <float> mic-compressor;
+    in property <float> mic-gain;
+    // Windows' side: level, mute, live peak, the engine on the microphone.
+    in property <bool> mic-found; // the device's microphone is in Windows
+    in property <float> mic-level; // 0..1
+    in-out property <bool> mic-mute;
+    in property <float> mic-peak; // 0..1
+    // 0 unavailable, 1 not installed, 2 installed, 3 working on it
+    in property <int> mic-engine;
+    // What sits in the microphone's effect slot when the engine doesn't:
+    // 0 nothing, 1 Fortemedia (ASUS AI noise cancelling), 2 something else
+    in property <int> mic-effect;
+    // Hearing yourself in the headset (sidetone; Windows only)
+    in property <bool> mic-can-monitor;
+    in-out property <bool> mic-monitor;
+    in-out property <float> mic-monitor-level; // 0..1
+
+    // Profiles of the selected device (sound: equaliser, effects, microphone)
+    in property <bool> has-profiles;
+    in property <[string]> profile-names;
+    in property <[string]> profile-games; // per profile, "cs2.exe, valorant.exe"
+    in property <int> profile-active: -1;
+    in property <bool> profile-dirty; // the live sound differs from it
+    in property <string> profile-game; // running game that loaded it
+    in-out property <bool> profile-auto;
+
+    // Settings
+    in-out property <int> language: 0; // 0 system, 1 English, 2 Ukrainian, 3 German
+    in-out property <bool> off-screen: true;
+    in-out property <bool> off-lock;
+    in-out property <bool> off-sleep: true;
+
+    // Tray and startup: the desktop shows the tray icon, closing hides the
+    // window there, start at sign-in (Windows: a Task Scheduler task;
+    // Linux: an autostart entry), hotkeys.
+    in property <int> platform; // 0 Windows, 1 Linux, 2 other
+    // Device > Driver and firmware.
+    in property <int> drv-state; // 0 not on this system, 1 missing, 2 stopped, 3 running, 4 working
+    in property <string> drv-version; // "" if not a known build
+    in property <bool> drv-ours; // installed by Armorium (may be removed)
+    in property <bool> drv-found; // found in Armoury Crate on this PC
+    in property <string> fw-version; // "" without the headset
+    in property <int> fw-state; // 0 idle, 1 asking, 2 writing
+    in property <string> fw-new; // version of the package waiting for a yes
+    in property <int> fw-step; // 0 starting, 1 backup, 2 write, 3 reconnect, 4 verify
+    callback setup-refresh();
+    callback drv-install();
+    callback drv-start();
+    callback drv-install-file();
+    callback drv-remove();
+    callback drv-armoury-page();
+    callback fw-update();
+    callback fw-confirm();
+    callback fw-cancel();
+    // Settings > Tray and startup: your own hotkeys (Windows).
+    in property <string> hotkey-mic: "Ctrl+Alt+M";
+    in property <string> hotkey-profile: "Ctrl+Alt+P";
+    // 1 microphone, 2 next profile; key text and Ctrl, Alt, Shift, Win.
+    callback hotkey-captured(int, string, bool, bool, bool, bool) -> bool;
+    callback hotkeys-reset();
+    // Lighting > Music: which output it follows (0 the default one).
+    in property <[string]> music-outputs; // names, the default one first
+    in-out property <int> music-output;
+    callback music-output-picked(int);
+    callback music-outputs-refresh();
+    out property <string> default-output-label: @tr("Default output");
+    // Settings > Updates.
+    in property <int> update-state; // 0 not checked, 1 checking, 2 latest, 3 available, 4 downloading, 5 failed, 6 installer started
+    in property <string> update-version;
+    in property <string> update-error;
+    in property <float> update-progress; // 0..1 while downloading
+    in-out property <bool> update-auto: true;
+    in property <bool> can-self-update; // Windows: download and install
+    callback update-check();
+    callback update-install();
+    callback update-auto-changed(bool);
+    callback update-page();
+    in property <bool> can-tray;
+    in property <bool> can-autostart;
+    in property <bool> can-hotkeys;
+    in-out property <bool> close-to-tray: true;
+    in-out property <bool> autostart;
+    in-out property <bool> hotkeys: true;
+    // The tray menu's words, read by Rust: open, mute microphone, exit,
+    // profiles.
+    out property <[string]> tray-labels: [@tr("Open Armorium"), @tr("Mute microphone"), @tr("Exit"), @tr("Profiles")];
+
+    // Connection: restarting as Administrator exists on Windows only.
+    in property <bool> can-elevate;
+    in property <bool> needs-admin;
+
+    // Messages: kind picks the sentence, arg fills it in.
+    // 0 none, 1 bad hex, 2 saving, 3 saved, 4 settings not saved,
+    // 5 backdrop unavailable, 6 not connected, 7 not connected (needs admin),
+    // 8 connection lost, 9 not restarted
+    in property <int> toast-kind;
+    in property <string> toast-arg;
+
+    callback device-picked(int);
+    callback state-changed();
+    callback color-picked(color);
+    callback hue-picked(float);
+    callback hex-entered(string);
+    callback save-default();
+    callback correction-changed(bool);
+    callback backdrop-changed(int);
+    in-out property <bool> glow-anim;
+    callback glow-anim-changed(bool);
+    callback language-changed(int);
+    callback eq-band-changed(int, float);
+    callback eq-preset-picked(int);
+    callback eq-toggled(bool);
+    callback eq-preamp-changed(float);
+    callback fx-changed(int, float);
+    callback fx-channel-changed(int, float);
+    callback out-volume-changed(float);
+    callback out-mute-toggled(bool);
+    callback out-install();
+    callback out-remove();
+    callback mic-toggled(bool);
+    callback mic-preset-picked(int);
+    callback mic-changed(int, float);
+    callback mic-level-changed(float);
+    callback mic-mute-toggled(bool);
+    callback mic-monitor-changed(bool, float); // on, level
+    callback mic-install();
+    callback mic-remove();
+    callback profile-load(int);
+    callback profile-save();
+    callback profile-new(string); // base of the new name ("Profile" -> "Profile 2")
+    callback profile-rename(int, string);
+    callback profile-delete(int);
+    callback profile-games-changed(int, string);
+    callback profile-auto-changed(bool);
+    callback away-changed();
+    callback reconnect();
+    callback restart-admin();
+    callback picture-reload();
+    callback picture-open-folder();
+    callback close-to-tray-changed(bool);
+    callback autostart-changed(bool);
+    callback hotkeys-changed(bool);
+
+    // Window chrome (we draw our own title bar).
+    callback drag-window();
+    callback resize-window(int); // 0 N, 1 S, 2 E, 3 W, 4 NE, 5 NW, 6 SE, 7 SW
+    callback minimize();
+    callback toggle-maximize();
+    callback close-window();
+
+    property <DeviceEntry> dev: root.devices[root.device];
+    property <bool> music: root.mode == root.music-index;
+    property <bool> two-colors: root.mode == 3 || root.mode == 4 || root.mode == 7 || root.music;
+    property <bool> pc-driven: root.mode < root.pc-count || root.music;
+    property <bool> animated: root.mode >= 1 && root.pc-driven;
+    property <color> current: root.slot == 0 ? root.primary : root.secondary;
+    property <bool> lit: root.power;
+    property <length> side-width: root.sidebar-open ? 248px : 72px;
+
+    // Public: Rust shows the same text next to the tray icon.
+    public pure function toast-text() -> string {
+        if root.toast-kind == 1 {
+            return @tr("\"{}\" is not a colour. Use six hex digits, like FF0000.", root.toast-arg);
+        }
+        if root.toast-kind == 2 {
+            return @tr("Saving #{} in the headset...", root.toast-arg);
+        }
+        if root.toast-kind == 3 {
+            return @tr("Saved. The headset now starts with this colour.");
+        }
+        if root.toast-kind == 4 {
+            return @tr("Settings were not saved: {}", root.toast-arg);
+        }
+        if root.toast-kind == 5 {
+            return @tr("This window background isn't available here: {}", root.toast-arg);
+        }
+        if root.toast-kind == 6 {
+            return root.toast-arg;
+        }
+        if root.toast-kind == 7 {
+            return @tr("{}. Start Armorium as Administrator.", root.toast-arg);
+        }
+        if root.toast-kind == 8 {
+            return @tr("Connection lost: {}", root.toast-arg);
+        }
+        if root.toast-kind == 9 {
+            return @tr("Armorium wasn't restarted: Windows didn't get permission.");
+        }
+        if root.toast-kind == 10 {
+            return @tr("The sound engine is on. Windows Audio was restarted.");
+        }
+        if root.toast-kind == 11 {
+            return @tr("The sound engine is off; the device's own effects are back.");
+        }
+        if root.toast-kind == 12 {
+            return @tr("The sound engine wasn't changed: {}", root.toast-arg);
+        }
+        if root.toast-kind == 13 {
+            return @tr("Game profile on: {}", root.toast-arg);
+        }
+        if root.toast-kind == 14 {
+            return @tr("The game was closed: the settings from before are back.");
+        }
+        if root.toast-kind == 15 {
+            return @tr("A profile needs a name.");
+        }
+        if root.toast-kind == 16 {
+            return @tr("Another profile already has this name.");
+        }
+        if root.toast-kind == 17 {
+            return @tr("That's as many profiles as a device can keep.");
+        }
+        if root.toast-kind == 18 {
+            return @tr("Microphone muted.");
+        }
+        if root.toast-kind == 19 {
+            return @tr("Microphone on.");
+        }
+        if root.toast-kind == 20 {
+            return @tr("Profile: {}", root.toast-arg);
+        }
+        if root.toast-kind == 21 {
+            return @tr("The hotkey {} is already used by another program.", root.toast-arg);
+        }
+        if root.toast-kind == 22 {
+            return @tr("Starting with Windows wasn't changed: {}", root.toast-arg);
+        }
+        if root.toast-kind == 23 {
+            return @tr("Windows doesn't have this device's microphone right now.");
+        }
+        if root.toast-kind == 24 {
+            return @tr("This device has no profiles yet.");
+        }
+        if root.toast-kind == 25 {
+            return @tr("Hotkeys aren't available on this desktop: {}", root.toast-arg);
+        }
+        if root.toast-kind == 26 {
+            return @tr("The RtsUapx driver is running (version {}).", root.toast-arg);
+        }
+        if root.toast-kind == 27 {
+            return @tr("The driver wasn't changed: {}", root.toast-arg);
+        }
+        if root.toast-kind == 28 {
+            return @tr("The RtsUapx driver was removed.");
+        }
+        if root.toast-kind == 29 {
+            return @tr("RtsUapx wasn't found in ASUS Armoury Crate on this PC.");
+        }
+        if root.toast-kind == 30 {
+            return @tr("RtsUapx isn't in {}.", root.toast-arg);
+        }
+        if root.toast-kind == 31 {
+            return @tr("The headset now has firmware {}. The old firmware was backed up.", root.toast-arg);
+        }
+        if root.toast-kind == 32 {
+            return @tr("The firmware wasn't updated: {}", root.toast-arg);
+        }
+        if root.toast-kind == 33 {
+            return @tr("Not an ASUS firmware package Armorium can use: {}", root.toast-arg);
+        }
+        if root.toast-kind == 34 {
+            return @tr("Armorium {} is available: Settings → Updates", root.toast-arg);
+        }
+        if root.toast-kind == 35 {
+            return @tr("Armorium wasn't updated: {}", root.toast-arg);
+        }
+        if root.toast-kind == 36 {
+            return @tr("The output format wasn't changed: {}", root.toast-arg);
+        }
+        return "";
+    }
+
+    // ------------------------------------------------- window glow
+    // The window glows with the headset: the left half in the left cup's
+    // colour, the right half in the right cup's.
+    Rectangle {
+        background: Theme.glass ? #1B1D2240 : Palette.bg;
+    }
+
+    for z[i] in [root.halo-l, root.halo-r]: Rectangle {
+        property <length> centre-x: root.side-width + (root.width - root.side-width) * (i == 0 ? 0.24 : 0.62);
+        x: self.centre-x - self.width / 2;
+        y: root.height * 0.42 - self.height / 2;
+        width: max(root.width, root.height) * 0.95;
+        height: self.width;
+        background: @radial-gradient(circle, z.with-alpha(root.lit ? 0.17 : 0) 0%, z.with-alpha(root.lit ? 0.05 : 0) 40%, z.with-alpha(0) 68%);
+    }
+
+    HorizontalLayout {
+        // ------------------------------------------------------ sidebar
+        Rectangle {
+            width: root.side-width;
+            background: Theme.side;
+            animate width { duration: 140ms; }
+
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Palette.edge.with-alpha(0.6);
+            }
+
+            VerticalLayout {
+                padding-left: 12px;
+                padding-right: 12px;
+                padding-bottom: 14px;
+                spacing: 6px;
+
+                // Logo row, also a handle to drag the window.
+                Rectangle {
+                    height: 60px;
+                    TouchArea {
+                        pointer-event(ev) => {
+                            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                                root.drag-window();
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        IconButton {
+                            y: (parent.height - self.height) / 2;
+                            icon: Icons.menu;
+                            clicked => {
+                                root.sidebar-open = !root.sidebar-open;
+                            }
+                        }
+
+                        if root.sidebar-open: HorizontalLayout {
+                            spacing: 9px;
+                            Path {
+                                y: (parent.height - self.height) / 2;
+                                width: 22px;
+                                height: 22px;
+                                viewbox-width: 100;
+                                viewbox-height: 100;
+                                commands: Icons.emblem;
+                                stroke: root.accent;
+                                stroke-width: 2px;
+                                stroke-line-cap: round;
+                                fill: transparent;
+                            }
+
+                            Text {
+                                text: "Armorium";
+                                font-family: "Tektur";
+                                font-size: 19px;
+                                font-weight: 700;
+                                color: Palette.text;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                if root.sidebar-open: HorizontalLayout {
+                    padding-left: 6px;
+                    Text {
+                    text: @tr("Devices");
+                    color: Palette.dim;
+                    font-size: 12.5px;
+                    height: 28px;
+                    vertical-alignment: center;
+                    }
+                }
+
+                // One card per device: a live thumbnail and its status.
+                for d[i] in root.devices: Rectangle {
+                    property <bool> picked: root.section == 0 && root.device == i;
+                    height: 58px;
+                    border-radius: 6px;
+                    background: self.picked ? Theme.plate : dev-ta.has-hover ? Palette.hover : transparent;
+                    border-width: self.picked ? 1px : 0;
+                    border-color: Palette.edge;
+
+                    Rectangle {
+                        x: 0;
+                        y: 12px;
+                        width: 3px;
+                        height: parent.height - 24px;
+                        border-radius: 1.5px;
+                        background: parent.picked ? root.accent : transparent;
+                    }
+
+                    HorizontalLayout {
+                        padding: root.sidebar-open ? 8px : 4px;
+                        padding-left: root.sidebar-open ? 10px : 3px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 42px;
+                            border-radius: 5px;
+                            clip: true;
+                            background: Palette.well;
+                            HorizontalLayout {
+                                Rectangle {
+                                    background: @radial-gradient(circle, (root.lit ? root.zone-l : #000000).with-alpha(0.85) 0%, #15171B00 90%);
+                                }
+
+                                Rectangle {
+                                    background: @radial-gradient(circle, (root.lit ? root.zone-r : #000000).with-alpha(0.85) 0%, #15171B00 90%);
+                                }
+                            }
+
+                            Icon {
+                                width: 22px;
+                                height: 22px;
+                                commands: Icons.headset;
+                                tint: #ffffffd8;
+                            }
+                        }
+
+                        if root.sidebar-open: VerticalLayout {
+                            alignment: center;
+                            spacing: 3px;
+                            Text {
+                                text: d.name;
+                                font-family: "Tektur";
+                                font-weight: 600;
+                                color: Palette.text;
+                                overflow: elide;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 7px;
+                                Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    width: 7px;
+                                    height: 7px;
+                                    border-radius: 3.5px;
+                                    background: Names.state-color(d.state);
+                                }
+
+                                Text {
+                                    text: Names.state-label(d.state);
+                                    color: Palette.dim;
+                                    font-size: 12px;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                            }
+                        }
+                    }
+
+                    dev-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.section = 0;
+                            root.device-picked(i);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                // Settings: global, not tied to a device.
+                Rectangle {
+                    height: 44px;
+                    border-radius: 6px;
+                    background: root.section == 1 ? Theme.plate : set-ta.has-hover ? Palette.hover : transparent;
+                    border-width: root.section == 1 ? 1px : 0;
+                    border-color: Palette.edge;
+                    HorizontalLayout {
+                        padding-left: 18px;
+                        spacing: 16px;
+                        Icon {
+                            y: (parent.height - self.height) / 2;
+                            commands: Icons.settings;
+                            tint: root.section == 1 ? Palette.text : Palette.dim;
+                        }
+
+                        if root.sidebar-open: Text {
+                            text: @tr("Settings");
+                            color: root.section == 1 ? Palette.text : Palette.dim;
+                            font-weight: root.section == 1 ? 600 : 500;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    set-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.section = 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------ content
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            // Title bar: drag to move, double-click to maximise.
+            Rectangle {
+                height: 38px;
+                TouchArea {
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                            root.drag-window();
+                        }
+                    }
+                    double-clicked => {
+                        root.toggle-maximize();
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    WinButton {
+                        icon: Icons.minimize;
+                        clicked => {
+                            root.minimize();
+                        }
+                    }
+
+                    WinButton {
+                        icon: root.win-maximized ? Icons.restore : Icons.maximize;
+                        clicked => {
+                            root.toggle-maximize();
+                        }
+                    }
+
+                    WinButton {
+                        icon: Icons.close;
+                        danger: true;
+                        clicked => {
+                            root.close-window();
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------ device header
+            if root.section == 0: VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: 32px;
+                padding-right: 32px;
+                spacing: 10px;
+                HorizontalLayout {
+                    spacing: 16px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: root.dev.name;
+                            font-family: "Tektur";
+                            font-size: 30px;
+                            font-weight: 700;
+                            color: Palette.text;
+                        }
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Rectangle {
+                                y: (parent.height - self.height) / 2;
+                                width: 8px;
+                                height: 8px;
+                                border-radius: 4px;
+                                background: Names.state-color(root.dev.state);
+                            }
+
+                            Text {
+                                text: Names.state-label(root.dev.state);
+                                color: Palette.dim;
+                                font-size: 13px;
+                                vertical-alignment: center;
+                            }
+
+                            // What to do when the headset isn't in use.
+                            if root.can-elevate && (root.dev.state == 4 || (root.dev.state == 3 && root.needs-admin)): SmallButton {
+                                label: root.dev.state == 4 ? @tr("Use the headset") : @tr("Restart as Administrator");
+                                clicked => {
+                                    root.restart-admin();
+                                }
+                            }
+                            if root.dev.state == 2 || (root.dev.state == 3 && !(root.can-elevate && root.needs-admin)): SmallButton {
+                                label: @tr("Reconnect");
+                                clicked => {
+                                    root.reconnect();
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+
+                    if root.has-profiles: VerticalLayout {
+                        horizontal-stretch: 0;
+                        alignment: center;
+                        ProfilePicker {
+                            names: root.profile-names;
+                            active: root.profile-active;
+                            dirty: root.profile-dirty;
+                            game: root.profile-game;
+                            accent: root.accent;
+                            load(i) => {
+                                root.profile-load(i);
+                            }
+                            save => {
+                                root.profile-save();
+                            }
+                            new-profile => {
+                                root.profile-new(@tr("Profile"));
+                            }
+                            manage => {
+                                root.tab = 2;
+                            }
+                        }
+                    }
+
+                    if root.tab == 0: HorizontalLayout {
+                        horizontal-stretch: 0;
+                        spacing: 12px;
+                        alignment: end;
+                        Text {
+                            text: @tr("Lighting");
+                            color: root.power ? Palette.text : Palette.dim;
+                            vertical-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            Toggle {
+                                on <=> root.power;
+                                accent: root.accent;
+                                toggled(on) => {
+                                    root.state-changed();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    for t in root.dev.tabs: Tab {
+                        label: Names.tab-label(t);
+                        selected: root.tab == t;
+                        accent: root.accent;
+                        clicked => {
+                            root.tab = t;
+                        }
+                    }
+                }
+
+                Rule { }
+            }
+
+            // -------------------------------------------- Lighting tab
+            if root.section == 0 && root.tab == 0: LightingTab {
+                accent: root.accent;
+                animated: root.animated;
+                brightness <=> root.brightness;
+                correction <=> root.correction;
+                current: root.current;
+                hex-text <=> root.hex-text;
+                hue: root.hue;
+                hw-count: root.hw-count;
+                lit: root.lit;
+                mode <=> root.mode;
+                music <=> root.music;
+                music-index: root.music-index;
+                music-output <=> root.music-output;
+                music-outputs: root.music-outputs;
+                off-lock <=> root.off-lock;
+                off-screen <=> root.off-screen;
+                off-sleep <=> root.off-sleep;
+                pc-count: root.pc-count;
+                pc-driven: root.pc-driven;
+                power: root.power;
+                primary: root.primary;
+                secondary: root.secondary;
+                section: root.section;
+                slot <=> root.slot;
+                speed <=> root.speed;
+                swatches: root.swatches;
+                tab: root.tab;
+                two-colors: root.two-colors;
+                zone-l: root.zone-l;
+                zone-r: root.zone-r;
+                away-changed() => { root.away-changed(); }
+                color-picked(a0) => { root.color-picked(a0); }
+                correction-changed(a0) => { root.correction-changed(a0); }
+                hex-entered(a0) => { root.hex-entered(a0); }
+                hue-picked(a0) => { root.hue-picked(a0); }
+                music-output-picked(a0) => { root.music-output-picked(a0); }
+                music-outputs-refresh() => { root.music-outputs-refresh(); }
+                save-default() => { root.save-default(); }
+                state-changed() => { root.state-changed(); }
+            }
+
+            // ----------------------------------------------- Sound tab
+            // The equaliser, the effects after it, the output volume and
+            // the engine on the output.
+            if root.section == 0 && root.tab == 1: SoundTab {
+                accent: root.accent;
+                dev: root.dev;
+                eq-curve: root.eq-curve;
+                eq-freqs: root.eq-freqs;
+                eq-gains: root.eq-gains;
+                eq-on <=> root.eq-on;
+                eq-preamp: root.eq-preamp;
+                eq-preset: root.eq-preset;
+                fx-bass: root.fx-bass;
+                fx-channels: root.fx-channels;
+                fx-clarity: root.fx-clarity;
+                fx-compressor: root.fx-compressor;
+                fx-names: root.fx-names;
+                fx-reverb: root.fx-reverb;
+                fx-surround <=> root.fx-surround;
+                out-effect: root.out-effect;
+                out-engine: root.out-engine;
+                out-format <=> root.out-format;
+                out-format-busy: root.out-format-busy;
+                out-formats: root.out-formats;
+                out-found: root.out-found;
+                out-mute <=> root.out-mute;
+                out-volume: root.out-volume;
+                section: root.section;
+                tab: root.tab;
+                eq-band-changed(a0, a1) => { root.eq-band-changed(a0, a1); }
+                eq-preamp-changed(a0) => { root.eq-preamp-changed(a0); }
+                eq-preset-picked(a0) => { root.eq-preset-picked(a0); }
+                eq-toggled(a0) => { root.eq-toggled(a0); }
+                fx-changed(a0, a1) => { root.fx-changed(a0, a1); }
+                fx-channel-changed(a0, a1) => { root.fx-channel-changed(a0, a1); }
+                out-format-picked(a0) => { root.out-format-picked(a0); }
+                out-install() => { root.out-install(); }
+                out-mute-toggled(a0) => { root.out-mute-toggled(a0); }
+                out-remove() => { root.out-remove(); }
+                out-volume-changed(a0) => { root.out-volume-changed(a0); }
+            }
+
+            // ------------------------------------------ Microphone tab
+            if root.section == 0 && root.tab == 3: MicTab {
+                accent: root.accent;
+                dev: root.dev;
+                mic-can-monitor: root.mic-can-monitor;
+                mic-clarity: root.mic-clarity;
+                mic-compressor: root.mic-compressor;
+                mic-denoise: root.mic-denoise;
+                mic-effect: root.mic-effect;
+                mic-engine: root.mic-engine;
+                mic-found: root.mic-found;
+                mic-gain: root.mic-gain;
+                mic-gate <=> root.mic-gate;
+                mic-gate-db: root.mic-gate-db;
+                mic-level: root.mic-level;
+                mic-low-cut <=> root.mic-low-cut;
+                mic-monitor <=> root.mic-monitor;
+                mic-monitor-level <=> root.mic-monitor-level;
+                mic-mute <=> root.mic-mute;
+                mic-on <=> root.mic-on;
+                mic-peak: root.mic-peak;
+                mic-preset: root.mic-preset;
+                section: root.section;
+                tab: root.tab;
+                mic-changed(a0, a1) => { root.mic-changed(a0, a1); }
+                mic-install() => { root.mic-install(); }
+                mic-level-changed(a0) => { root.mic-level-changed(a0); }
+                mic-monitor-changed(a0, a1) => { root.mic-monitor-changed(a0, a1); }
+                mic-mute-toggled(a0) => { root.mic-mute-toggled(a0); }
+                mic-preset-picked(a0) => { root.mic-preset-picked(a0); }
+                mic-remove() => { root.mic-remove(); }
+                mic-toggled(a0) => { root.mic-toggled(a0); }
+            }
+
+            // ---------------------------------------------- Device tab
+            if root.section == 0 && root.tab == 2: DeviceTab {
+                accent: root.accent;
+                backend: root.backend;
+                dev: root.dev;
+                drv-found: root.drv-found;
+                drv-ours: root.drv-ours;
+                drv-state: root.drv-state;
+                drv-version: root.drv-version;
+                fw-new: root.fw-new;
+                fw-state: root.fw-state;
+                fw-step: root.fw-step;
+                fw-version: root.fw-version;
+                has-profiles: root.has-profiles;
+                led-count: root.led-count;
+                platform: root.platform;
+                profile-active: root.profile-active;
+                profile-auto <=> root.profile-auto;
+                profile-dirty: root.profile-dirty;
+                profile-games: root.profile-games;
+                profile-names: root.profile-names;
+                section: root.section;
+                tab: root.tab;
+                usb-id: root.usb-id;
+                drv-armoury-page() => { root.drv-armoury-page(); }
+                drv-install() => { root.drv-install(); }
+                drv-install-file() => { root.drv-install-file(); }
+                drv-remove() => { root.drv-remove(); }
+                drv-start() => { root.drv-start(); }
+                fw-cancel() => { root.fw-cancel(); }
+                fw-confirm() => { root.fw-confirm(); }
+                fw-update() => { root.fw-update(); }
+                profile-auto-changed(a0) => { root.profile-auto-changed(a0); }
+                profile-delete(a0) => { root.profile-delete(a0); }
+                profile-games-changed(a0, a1) => { root.profile-games-changed(a0, a1); }
+                profile-load(a0) => { root.profile-load(a0); }
+                profile-new(a0) => { root.profile-new(a0); }
+                profile-rename(a0, a1) => { root.profile-rename(a0, a1); }
+                profile-save() => { root.profile-save(); }
+                setup-refresh() => { root.setup-refresh(); }
+            }
+
+            // -------------------------------------------- Settings
+            if root.section == 1: SettingsPage {
+                accent: root.accent;
+                autostart <=> root.autostart;
+                can-autostart: root.can-autostart;
+                can-hotkeys: root.can-hotkeys;
+                can-self-update: root.can-self-update;
+                can-tray: root.can-tray;
+                close-to-tray <=> root.close-to-tray;
+                glow-anim <=> root.glow-anim;
+                hotkey-mic: root.hotkey-mic;
+                hotkey-profile: root.hotkey-profile;
+                hotkeys <=> root.hotkeys;
+                language <=> root.language;
+                platform: root.platform;
+                section: root.section;
+                update-auto <=> root.update-auto;
+                update-error: root.update-error;
+                update-progress: root.update-progress;
+                update-state: root.update-state;
+                update-version: root.update-version;
+                version: root.version;
+                autostart-changed(a0) => { root.autostart-changed(a0); }
+                backdrop-changed(a0) => { root.backdrop-changed(a0); }
+                close-to-tray-changed(a0) => { root.close-to-tray-changed(a0); }
+                glow-anim-changed(a0) => { root.glow-anim-changed(a0); }
+                hotkey-captured(a0, a1, a2, a3, a4, a5) => { return root.hotkey-captured(a0, a1, a2, a3, a4, a5); }
+                hotkeys-changed(a0) => { root.hotkeys-changed(a0); }
+                hotkeys-reset() => { root.hotkeys-reset(); }
+                language-changed(a0) => { root.language-changed(a0); }
+                picture-open-folder() => { root.picture-open-folder(); }
+                picture-reload() => { root.picture-reload(); }
+                update-auto-changed(a0) => { root.update-auto-changed(a0); }
+                update-check() => { root.update-check(); }
+                update-install() => { root.update-install(); }
+                update-page() => { root.update-page(); }
+            }
+        }
+    }
+
+    // Messages, bottom right, above everything.
+    if root.toast-kind != 0: Rectangle {
+        x: root.width - self.width - 24px;
+        y: root.height - self.height - 22px;
+        width: min(460px, root.width - root.side-width - 48px);
+        height: toast-text.preferred-height + 24px;
+        border-radius: 6px;
+        background: #2B2F37f2;
+        border-width: 1px;
+        border-color: root.toast-kind == 3 ? Palette.ok.with-alpha(0.6) : root.toast-kind >= 4 && root.toast-kind != 2 ? Palette.warn.with-alpha(0.6) : Palette.edge;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #00000080;
+        toast-text := Text {
+            x: 14px;
+            width: parent.width - 28px;
+            text: root.toast-text();
+            color: Palette.text;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+    }
+
+    // Resize handles along the edges (the window has no system frame).
+    if !root.win-maximized: Rectangle {
+        for e in [
+            { x: 8px, y: 0, w: root.width - 16px, h: 5px, d: 0, c: MouseCursor.ns-resize },
+            { x: 8px, y: root.height - 5px, w: root.width - 16px, h: 5px, d: 1, c: MouseCursor.ns-resize },
+            { x: root.width - 5px, y: 8px, w: 5px, h: root.height - 16px, d: 2, c: MouseCursor.ew-resize },
+            { x: 0, y: 8px, w: 5px, h: root.height - 16px, d: 3, c: MouseCursor.ew-resize },
+            { x: root.width - 8px, y: 0, w: 8px, h: 8px, d: 4, c: MouseCursor.nesw-resize },
+            { x: 0, y: 0, w: 8px, h: 8px, d: 5, c: MouseCursor.nwse-resize },
+            { x: root.width - 8px, y: root.height - 8px, w: 8px, h: 8px, d: 6, c: MouseCursor.nwse-resize },
+            { x: 0, y: root.height - 8px, w: 8px, h: 8px, d: 7, c: MouseCursor.nesw-resize },
+        ]: TouchArea {
+            x: e.x;
+            y: e.y;
+            width: e.w;
+            height: e.h;
+            mouse-cursor: e.c;
+            pointer-event(ev) => {
+                if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                    root.resize-window(e.d);
+                }
+            }
+        }
+    }
+}

@@ -22,9 +22,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Error::Transport(msg) => write!(f, "transport error: {msg}"),
-            Error::Protocol(msg) => write!(f, "protocol error: {msg}"),
-            Error::NotImplemented(what) => write!(f, "not implemented yet: {what}"),
+            Self::Transport(msg) => write!(f, "transport error: {msg}"),
+            Self::Protocol(msg) => write!(f, "protocol error: {msg}"),
+            Self::NotImplemented(what) => write!(f, "not implemented yet: {what}"),
         }
     }
 }

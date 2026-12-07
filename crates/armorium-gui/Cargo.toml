@@ -1,0 +1,72 @@
+[package]
+name = "armorium-gui"
+description = "Desktop app for Armorium (Slint)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+# Slint 1.19 needs a newer compiler than the rest of the workspace.
+rust-version = "1.95"
+
+[[bin]]
+name = "armorium-gui"
+path = "src/main.rs"
+
+[dependencies]
+armorium-core.workspace = true
+armorium-devices.workspace = true
+armorium-eq.workspace = true
+armorium-voice.workspace = true
+armorium-engine.workspace = true
+armorium-setup.workspace = true
+# `unstable-winit-030`: the window has no system frame, so moving and
+# resizing it go through winit (see window.rs).
+slint = { version = "1.19", features = ["unstable-winit-030"] }
+# "Same as Windows" in Settings > Language (Slint already depends on it).
+sys-locale = "0.3"
+# Looking for a new version on GitHub (Settings > Updates).
+# Native certificates: the Windows store, so antivirus HTTPS scanning and
+# company proxies work.
+ureq = { version = "2", default-features = false, features = ["tls", "native-certs", "proxy-from-env"] }
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+armorium-rtsuapx.workspace = true
+# Picking an ASUS file (Device > Driver and firmware).
+rfd = { version = "0.15", default-features = false }
+# Acrylic / Mica window backdrop (Settings > Appearance).
+window-vibrancy = "0.7"
+# Screen, lock and sleep notifications (lighting off while the PC is away);
+# the tray icon, its menu and the hotkeys.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_RemoteDesktop",
+    "Win32_Security",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Tray icon and menu (StatusNotifierItem), without an async runtime.
+ksni = { version = "0.3.8", default-features = false, features = ["async-io", "blocking"] }
+# Hotkeys through the GlobalShortcuts portal, desktop notifications.
+zbus = "5"
+# Hotkeys on X11 (already used by winit).
+x11rb = "0.13"
+
+[build-dependencies]
+slint-build = "1.19"
+# Icon and version of the exe (only used when building for Windows).
+winresource = "0.1"
+
+[lints]
+workspace = true

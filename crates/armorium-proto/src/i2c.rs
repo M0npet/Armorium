@@ -14,9 +14,20 @@ use armorium_core::Result;
 pub trait I2cBus {
     /// Writes `data` to `command` of the chip at `addr`
     /// (an SMBus "block write" without a length prefix).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Transport`](armorium_core::Error::Transport) when the bus
+    /// could not carry the write, [`Error::Protocol`](armorium_core::Error::Protocol)
+    /// when the data is longer than the bus allows.
     fn write(&mut self, addr: u8, command: u8, data: &[u8]) -> Result<()>;
 
     /// Reads `buf.len()` bytes from `command` of the chip at `addr`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Transport`](armorium_core::Error::Transport) when the bus
+    /// could not carry the read.
     fn read(&mut self, addr: u8, command: u8, buf: &mut [u8]) -> Result<()>;
 }
 

@@ -1,0 +1,323 @@
+// Settings (bottom of the sidebar): language, appearance, tray and
+// start at sign-in, hotkeys, updates and the About block.
+
+import { ScrollView, AboutSlint } from "std-widgets.slint";
+import { Palette, Theme } from "../theme.slint";
+import { HeadsetPicture } from "../headset.slint";
+import { Note, Plate, Rule, Chip, KeyCapture, SmallButton, Toggle, SettingRow } from "../widgets.slint";
+
+export component SettingsPage inherits ScrollView {
+    in property <color> accent;
+    in-out property <bool> autostart;
+    in property <bool> can-autostart;
+    in property <bool> can-hotkeys;
+    in property <bool> can-self-update;
+    in property <bool> can-tray;
+    in-out property <bool> close-to-tray;
+    in-out property <bool> glow-anim;
+    in property <string> hotkey-mic;
+    in property <string> hotkey-profile;
+    in-out property <bool> hotkeys;
+    in-out property <int> language;
+    in property <int> platform;
+    in property <int> section;
+    in-out property <bool> update-auto;
+    in property <string> update-error;
+    in property <float> update-progress;
+    in property <int> update-state;
+    in property <string> update-version;
+    in property <string> version;
+    callback autostart-changed(bool);
+    callback backdrop-changed(int);
+    callback close-to-tray-changed(bool);
+    callback glow-anim-changed(bool);
+    callback hotkey-captured(int, string, bool, bool, bool, bool) -> bool;
+    callback hotkeys-changed(bool);
+    callback hotkeys-reset();
+    callback language-changed(int);
+    callback picture-open-folder();
+    callback picture-reload();
+    callback update-auto-changed(bool);
+    callback update-check();
+    callback update-install();
+    callback update-page();
+
+    vertical-stretch: 1;
+    VerticalLayout {
+        padding: 32px;
+        padding-top: 4px;
+        spacing: 18px;
+        alignment: start;
+
+        Text {
+            text: @tr("Settings");
+            font-family: "Tektur";
+            font-size: 30px;
+            font-weight: 700;
+            color: Palette.text;
+        }
+
+        Plate {
+            heading: @tr("Language");
+            accent: root.accent;
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                // Language names stay in their own language.
+                for l[i] in [root.platform == 0 ? @tr("Same as Windows") : @tr("Same as the system"), "English", "Українська", "Deutsch"]: Chip {
+                    width: 140px;
+                    label: l;
+                    accent: root.accent;
+                    selected: root.language == i;
+                    clicked => {
+                        root.language = i;
+                        root.language-changed(i);
+                    }
+                }
+            }
+        }
+
+        Plate {
+            heading: @tr("Appearance");
+            accent: root.accent;
+            SettingRow {
+                title: @tr("Window background");
+                note: @tr("Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop.");
+                HorizontalLayout {
+                    spacing: 8px;
+                    for b in [{ v: 1, l: @tr("Acrylic") }, { v: 2, l: @tr("Mica") }, { v: 0, l: @tr("Solid") }]: Chip {
+                        y: (parent.height - self.height) / 2;
+                        width: 92px;
+                        label: b.l;
+                        accent: root.accent;
+                        selected: Theme.backdrop == b.v;
+                        clicked => {
+                            Theme.backdrop = b.v;
+                            root.backdrop-changed(b.v);
+                        }
+                    }
+                }
+            }
+
+            Rule { }
+
+            SettingRow {
+                title: @tr("Animated window glow");
+                note: @tr("The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU.");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.glow-anim;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.glow-anim-changed(on);
+                        }
+                    }
+                }
+            }
+
+            Rule { }
+
+            SettingRow {
+                title: @tr("Headset picture");
+                note: HeadsetPicture.status == 1 ? @tr("Your picture is shown. Change the files and press Reload.")
+                    : HeadsetPicture.status == 2 ? @tr("Your picture isn't shown: {}", HeadsetPicture.error)
+                    : HeadsetPicture.status == 3 ? @tr("The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload.")
+                    : @tr("Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown.");
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        SmallButton {
+                            label: @tr("Open folder");
+                            clicked => {
+                                root.picture-open-folder();
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        SmallButton {
+                            label: @tr("Reload");
+                            clicked => {
+                                root.picture-reload();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.can-tray || root.can-autostart || root.can-hotkeys: Plate {
+            heading: @tr("Tray and startup");
+            accent: root.accent;
+            if root.can-tray: SettingRow {
+                title: @tr("Close to the tray");
+                note: @tr("The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area.");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.close-to-tray;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.close-to-tray-changed(on);
+                        }
+                    }
+                }
+            }
+
+            if !root.can-tray && root.platform == 1: Note {
+                text: @tr("This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them.");
+            }
+
+            if root.can-autostart: Rule { }
+
+            if root.can-autostart: SettingRow {
+                title: root.platform == 0 ? @tr("Start with Windows") : @tr("Start when you sign in");
+                note: root.platform == 0
+                    ? @tr("Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator.")
+                    : @tr("Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops).");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.autostart;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.autostart-changed(on);
+                        }
+                    }
+                }
+            }
+
+            if root.can-hotkeys: Rule { }
+
+            if root.can-hotkeys: SettingRow {
+                title: @tr("Hotkeys");
+                note: root.platform == 0
+                    ? @tr("{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own.", root.hotkey-mic, root.hotkey-profile)
+                    : @tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings.");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.hotkeys;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.hotkeys-changed(on);
+                        }
+                    }
+                }
+            }
+
+            if root.can-hotkeys && root.platform == 0: HorizontalLayout {
+                spacing: 10px;
+                alignment: start;
+                for k[i] in [
+                    { label: @tr("Microphone"), keys: root.hotkey-mic },
+                    { label: @tr("Next profile"), keys: root.hotkey-profile },
+                ]: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: k.label;
+                        color: Palette.dim;
+                        vertical-alignment: center;
+                    }
+
+                    KeyCapture {
+                        keys: k.keys;
+                        accent: root.accent;
+                        captured(text, ctrl, alt, shift, win) => {
+                            return root.hotkey-captured(i + 1, text, ctrl, alt, shift, win);
+                        }
+                    }
+                }
+
+                SmallButton {
+                    label: @tr("Reset");
+                    clicked => {
+                        root.hotkeys-reset();
+                    }
+                }
+            }
+        }
+
+        Plate {
+            heading: @tr("Updates");
+            accent: root.accent;
+            SettingRow {
+                title: root.update-state == 3 || root.update-state == 4 || root.update-state == 6
+                    ? @tr("Armorium {} is available", root.update-version)
+                    : root.update-state == 1 ? @tr("Looking for a new version…")
+                    : root.update-state == 2 ? @tr("Armorium {} is the latest version", root.version)
+                    : root.update-state == 5 ? @tr("Couldn't look for updates")
+                    : @tr("Armorium {}", root.version);
+                note: root.update-state == 5 ? root.update-error
+                    : root.update-state == 4 ? @tr("Downloading… {}%", Math.round(root.update-progress * 100))
+                    : root.update-state == 6 ? @tr("The installer has started; Armorium closes and starts again when it's done.")
+                    : root.update-state == 3 && root.can-self-update ? @tr("Armorium downloads the installer from GitHub, checks it and updates itself. Your settings and profiles stay.")
+                    : root.update-state == 3 ? @tr("Get it from the releases page.")
+                    : @tr("New versions come from the project's releases on GitHub.");
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    VerticalLayout {
+                        alignment: center;
+                        if root.update-state == 3 && root.can-self-update: SmallButton {
+                            label: @tr("Update now");
+                            clicked => {
+                                root.update-install();
+                            }
+                        }
+                        if root.update-state == 3 && !root.can-self-update: SmallButton {
+                            label: @tr("Open the releases page");
+                            clicked => {
+                                root.update-page();
+                            }
+                        }
+                        if root.update-state != 3 && root.update-state != 1 && root.update-state != 4 && root.update-state != 6: SmallButton {
+                            label: @tr("Check now");
+                            clicked => {
+                                root.update-check();
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rule { }
+
+            SettingRow {
+                title: @tr("Look for updates automatically");
+                note: @tr("Once a day; Armorium tells you when there is a new version and installs nothing without you.");
+                VerticalLayout {
+                    alignment: center;
+                    Toggle {
+                        on <=> root.update-auto;
+                        accent: root.accent;
+                        toggled(on) => {
+                            root.update-auto-changed(on);
+                        }
+                    }
+                }
+            }
+        }
+
+        Plate {
+            heading: @tr("About");
+            accent: root.accent;
+            Text {
+                text: @tr("Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1).", root.version);
+                color: Palette.text;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                AboutSlint {
+                    preferred-width: 220px;
+                }
+            }
+        }
+    }
+}

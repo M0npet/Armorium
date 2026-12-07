@@ -15,6 +15,7 @@
 //!
 //! This crate has no dependencies and performs no I/O.
 
+pub mod anim;
 mod error;
 mod transport;
 
@@ -76,16 +77,100 @@ pub struct LightingMode {
     pub raw: u8,
 }
 
+/// An RGB colour, 8 bits per channel.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Rgb {
+    /// Red.
+    pub r: u8,
+    /// Green.
+    pub g: u8,
+    /// Blue.
+    pub b: u8,
+}
+
+impl Rgb {
+    /// Builds a colour from its three channels.
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Self { r, g, b }
+    }
+}
+
 /// RGB lighting control.
 pub trait Lighting {
     /// Modes this device accepts.
     fn modes(&self) -> &[LightingMode];
 
     /// Switches to `mode` and applies it immediately.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Protocol`] for a mode this device does not have, and
+    /// whatever the transport returns when the write fails.
     fn set_mode(&mut self, mode: &LightingMode) -> Result<()>;
 
     /// Restores the device's default effect.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns when the write fails.
     fn reset(&mut self) -> Result<()>;
+
+    /// Turns the lighting off.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns when the write fails.
+    fn off(&mut self) -> Result<()>;
+
+    /// Sets one colour for every LED. With `save`, the device keeps it
+    /// after a power cycle. Devices without colour control return
+    /// [`Error::NotImplemented`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotImplemented`] on devices without colour control (the
+    /// default), otherwise whatever the transport returns.
+    fn set_color(&mut self, color: Rgb, save: bool) -> Result<()> {
+        let _ = (color, save);
+        Err(Error::NotImplemented("colour control on this device"))
+    }
+
+    /// Number of individually addressable LEDs (0 if the device can only
+    /// show one colour at a time).
+    fn led_count(&self) -> usize {
+        0
+    }
+
+    /// Where each LED sits, from `0.0` (leftmost) to `1.0` (rightmost), in
+    /// the order of [`set_leds`](Self::set_leds). Animations use it to move
+    /// colour across the device; the default spreads the LEDs evenly.
+    fn led_positions(&self) -> Vec<f32> {
+        let n = self.led_count();
+        (0..n)
+            .map(|i| {
+                if n > 1 {
+                    i as f32 / (n - 1) as f32
+                } else {
+                    0.5
+                }
+            })
+            .collect()
+    }
+
+    /// Shows one colour per LED (`colors.len()` must equal
+    /// [`led_count`](Self::led_count)), without saving. Meant for frames of
+    /// animations driven from the PC, so it should be as short as the
+    /// device allows.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotImplemented`] on devices without per-LED control (the
+    /// default), [`Error::Protocol`] when `colors` has the wrong length, and
+    /// whatever the transport returns.
+    fn set_leds(&mut self, colors: &[Rgb]) -> Result<()> {
+        let _ = colors;
+        Err(Error::NotImplemented("per-LED colours on this device"))
+    }
 }
 
 /// An opened, ready-to-use device.
@@ -117,5 +202,10 @@ pub trait DeviceDriver: Sync {
     fn supported_ids(&self) -> &'static [UsbId];
 
     /// Opens the device behind `transport`.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the driver hits while talking to the device for the first
+    /// time: usually [`Error::Transport`] or [`Error::Protocol`].
     fn open(&self, usb_id: UsbId, transport: Box<dyn Transport>) -> Result<Box<dyn Device>>;
 }

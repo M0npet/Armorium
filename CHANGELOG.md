@@ -1,0 +1,70 @@
+# Changelog
+
+All notable changes to Armorium. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions
+follow [Semantic Versioning](https://semver.org/) (before 1.0, a minor
+version may change settings files or the command line).
+
+## [Unreleased]
+
+## [0.0.1] - 2026-12-07
+
+First public version. One device: the ASUS ROG Theta 7.1 headset
+(`0B05:18A9`), on Windows through Realtek's RtsUapx driver.
+
+### Lighting
+
+- Static colour, seven animations driven from the PC (breathe, rainbow,
+  wave, cycle, strobe, flicker, starry) and the headset's 13 built-in
+  effects; one colour per ear cup.
+- Music mode: each ear cup follows its side of what the PC plays.
+- Colour correction for the headset's LEDs; a startup colour stored in the
+  headset.
+- Lights off while the screen is off, the PC is locked or asleep (per
+  device), and back at once after waking.
+
+### Sound and microphone (Windows)
+
+- Armorium's own sound engine (an audio processing object): 10-band
+  equaliser with presets, bass boost, voice clarity, compressor, virtual
+  7.1, reverb, per-channel gain, limiter.
+- Microphone chain: noise suppression (RNNoise), noise gate, low cut,
+  clarity, compressor, gain, presets; hear yourself.
+- Volume, mute and the output format from the app; the engine goes on and
+  off per device and gives the device its own effects back.
+
+### Profiles
+
+- Sound and lighting saved together; switched from the app, the tray, a
+  hotkey, or automatically while a game runs.
+
+### Desktop app
+
+- Slint app with a device sidebar, a live preview of the headset, Acrylic,
+  Mica or solid background; English, Ukrainian and German.
+- Tray icon, start with the system, global hotkeys, notifications on
+  Windows and Linux (X11 and Wayland); one running copy.
+- Runs as Administrator on Windows (asks once through UAC).
+- Looks for new releases once a day and updates itself on Windows.
+
+### Driver and firmware (Windows)
+
+- Installs RtsUapx from ASUS Armoury Crate's files on the PC (or a file the
+  user picks) after checking its Microsoft signature; removes only its own
+  copy.
+- Shows the headset's firmware version; writes ASUS's official firmware
+  package with ASUS's tool, after backing up the flash.
+
+### Command line
+
+- `armorium` with `theta led`, `eq`, `sound`, `mic`, `profile`, `setup`
+  and `firmware` commands; `--dry-run` prints USB requests without a
+  device.
+
+### Windows installer
+
+- One exe with the app inside: Start menu entry, Settings → Apps entry,
+  silent mode (`/S`), clean uninstall; `SHA256SUMS.txt` with every release.
+
+[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.1...HEAD
+[0.0.1]: https://github.com/M0npet/armorium/releases/tag/v0.0.1

@@ -1,0 +1,148 @@
+// The "Profile" button in the device header and its menu.
+
+import { Palette } from "theme.slint";
+import { MenuItem } from "widgets.slint";
+
+// The device's sound profile, at the top right: the loaded one, a dot when
+// the sound was changed since, and a menu to load, save or make one.
+export component ProfilePicker inherits Rectangle {
+    in property <[string]> names;
+    in property <int> active; // -1 none
+    in property <bool> dirty;
+    in property <string> game; // the running game that loaded it, if any
+    in property <color> accent;
+    callback load(int);
+    callback save();
+    callback new-profile();
+    callback manage();
+    height: 34px;
+    width: min(320px, row.preferred-width);
+    border-radius: 6px;
+    background: ta.has-hover ? #ffffff12 : #ffffff08;
+    border-width: 1px;
+    border-color: #ffffff1a;
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 8px;
+        Text {
+            text: @tr("Profile");
+            color: Palette.faint;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.active >= 0 ? root.names[root.active] : @tr("None");
+            color: root.active >= 0 ? Palette.text : Palette.dim;
+            font-weight: 600;
+            font-size: 13px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 160px;
+        }
+
+        if root.game != "": Text {
+            text: root.game;
+            color: root.accent;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 110px;
+        }
+
+        if root.dirty: Rectangle {
+            y: (parent.height - self.height) / 2;
+            width: 7px;
+            height: 7px;
+            border-radius: 3.5px;
+            background: Palette.warn;
+        }
+
+        Path {
+            y: (parent.height - self.height) / 2;
+            width: 10px;
+            height: 6px;
+            viewbox-width: 10;
+            viewbox-height: 6;
+            commands: "M1 1 L5 5 L9 1";
+            stroke: Palette.dim;
+            stroke-width: 1.5px;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            menu.show();
+        }
+    }
+
+    menu := PopupWindow {
+        x: root.width - self.width;
+        y: root.height + 6px;
+        width: 280px;
+        height: list.preferred-height;
+        Rectangle {
+            border-radius: 8px;
+            background: #23262Df8;
+            border-width: 1px;
+            border-color: Palette.edge;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000090;
+        }
+
+        list := VerticalLayout {
+            padding: 6px;
+            padding-left: 6px;
+            spacing: 2px;
+            if root.names.length == 0: Text {
+                height: 32px;
+                text: @tr("No profiles yet");
+                color: Palette.faint;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            for n[i] in root.names: MenuItem {
+                label: n;
+                selected: i == root.active;
+                accent: root.accent;
+                clicked => {
+                    root.load(i);
+                }
+            }
+            Rectangle {
+                height: 9px;
+                Rectangle {
+                    height: 1px;
+                    background: Palette.edge;
+                }
+            }
+
+            MenuItem {
+                label: root.active >= 0 ? @tr("Save changes to {}", root.names[root.active]) : @tr("Save changes");
+                enabled: root.active >= 0 && root.dirty;
+                accent: root.accent;
+                clicked => {
+                    root.save();
+                }
+            }
+
+            MenuItem {
+                label: @tr("New profile from the current settings");
+                accent: root.accent;
+                clicked => {
+                    root.new-profile();
+                }
+            }
+
+            MenuItem {
+                label: @tr("Manage profiles");
+                accent: root.accent;
+                clicked => {
+                    root.manage();
+                }
+            }
+        }
+    }
+}

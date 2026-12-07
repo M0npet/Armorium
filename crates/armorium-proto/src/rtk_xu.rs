@@ -7,21 +7,23 @@
 //!
 //! | Step     | `bmRequestType` | `bRequest`     | `wValue` | Data stage        |
 //! |----------|-----------------|----------------|----------|-------------------|
-//! | command  | `0x21`          | `0x01` SET_CUR | `0x0A00` | 8-byte command    |
-//! | data out | `0x21`          | `0x01` SET_CUR | `0x0B00` | 8-byte chunks     |
-//! | data in  | `0xA1`          | `0x81` GET_CUR | `0x0B00` | 8-byte chunks     |
+//! | command  | `0x21`          | `0x01` `SET_CUR` | `0x0A00` | 8-byte command    |
+//! | data out | `0x21`          | `0x01` `SET_CUR` | `0x0B00` | 8-byte chunks     |
+//! | data in  | `0xA1`          | `0x81` `GET_CUR` | `0x0B00` | 8-byte chunks     |
 //!
 //! `wIndex` is `(unit_id << 8) | audio_control_interface`.
 //!
 //! The 8-byte command is `[group, opcode, p0 (LE u16), len (LE u16), 0, 0]`.
 //! Bit `0x40` of the opcode marks a read. Data longer than one chunk is sent
-//! as several SET_CUR requests; the last chunk is padded with zeros.
+//! as several `SET_CUR` requests; the last chunk is padded with zeros.
 //!
 //! The layout was taken from a static analysis of Realtek's `R2Clib64.dll`
 //! as shipped with ASUS Armoury Crate (class `CExtUnit`). Only the I²C
-//! "super write" path is implemented here because it is the only one
-//! confirmed end to end (it drives the ROG Theta 7.1 lighting). Reads are
-//! left out on purpose until their data layout is confirmed.
+//! "super write" path is implemented. It is **not** confirmed on hardware:
+//! a USB capture showed that ASUS's software drives the ROG Theta 7.1
+//! lighting with vendor requests instead (see `docs/devices/rog-theta-7.1.md`),
+//! and the Theta's firmware stalls this path. Reads are left out until
+//! their data layout is confirmed.
 
 use armorium_core::{ControlRequest, Direction, Error, Recipient, RequestType, Result, Transport};
 
@@ -83,18 +85,22 @@ impl ExtUnit {
         ((self.unit_id as u16) << 8) | self.interface as u16
     }
 
-    fn set_cur(&self, selector: u8) -> ControlRequest {
+    fn set_cur(self, selector: u8) -> ControlRequest {
         ControlRequest {
             direction: Direction::Out,
             request_type: RequestType::Class,
             recipient: Recipient::Interface,
             request: SET_CUR,
-            value: (selector as u16) << 8,
+            value: u16::from(selector) << 8,
             index: self.w_index(),
         }
     }
 
     /// Sends one 8-byte command.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns for the `SET_CUR` request.
     pub fn command<T: Transport + ?Sized>(
         &self,
         t: &mut T,
@@ -109,6 +115,11 @@ impl ExtUnit {
     }
 
     /// Sends `data` as zero-padded [`CHUNK`]-byte pieces.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns; pieces sent before the failure stay
+    /// sent.
     pub fn write_data<T: Transport + ?Sized>(&self, t: &mut T, data: &[u8]) -> Result<()> {
         for piece in data.chunks(CHUNK) {
             let mut chunk = [0u8; CHUNK];
@@ -126,6 +137,11 @@ impl ExtUnit {
     ///
     /// This does not select an I²C bus: on the ROG Theta 7.1 ASUS's software
     /// passes "bus 2", for which Realtek's library writes nothing to XDATA.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Protocol`] when `reg` is not 1 to 4 bytes or `data` is longer
+    /// than [`I2C_MAX_DATA`]; otherwise whatever the transport returns.
     pub fn i2c_write<T: Transport + ?Sized>(
         &self,
         t: &mut T,
@@ -150,7 +166,7 @@ impl ExtUnit {
         buf[2..2 + reg.len()].copy_from_slice(reg);
         buf[I2C_HEADER..].copy_from_slice(data);
 
-        self.command(t, OP_I2C_SUPER_WRITE, slave as u16, buf.len() as u16)?;
+        self.command(t, OP_I2C_SUPER_WRITE, u16::from(slave), buf.len() as u16)?;
         self.write_data(t, &buf)
     }
 }

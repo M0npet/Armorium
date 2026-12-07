@@ -1,0 +1,7 @@
+left=0.190,0.791
+right=0.836,0.784
+size=0.29
+strength=0.55
+halos=on
+area-l=88,511,124,74
+area-r=636,505,125,76

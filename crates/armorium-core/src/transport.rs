@@ -80,10 +80,20 @@ impl ControlRequest {
 /// A channel to one physical device.
 pub trait Transport {
     /// Sends an OUT control transfer with `data` as its data stage.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Transport`](crate::Error::Transport) when the backend could not deliver the request
+    /// (device unplugged, access denied, driver missing or the device stalled).
     fn control_out(&mut self, req: ControlRequest, data: &[u8]) -> Result<()>;
 
     /// Performs an IN control transfer, filling `buf`. Returns the number of
     /// bytes the device actually sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Transport`](crate::Error::Transport) when the backend could not complete the request,
+    /// for the same reasons as [`control_out`](Self::control_out).
     fn control_in(&mut self, req: ControlRequest, buf: &mut [u8]) -> Result<usize>;
 }
 

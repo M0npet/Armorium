@@ -1,0 +1,18 @@
+# SetLEDColor(5, 0, 0, 255) - blue; ENE stores colours as R, B, G
+# Captured from ASUS AudioLEDCtrl (CAH73) on hardware with theta_led_sniff_v2.ps1, 2026-12-03 16:19-16:20.
+# ASUS first reads the current mode (0x8021); those 3 read requests are left out, as in off.trace.
+001 CUST tail[40 6A 03 00 00 00 00 00] data[]
+002 I2CW tail[40 3E 66 00 00 02 00 00] data[00 81 66]
+003 I2CW tail[40 3E 66 00 00 04 00 00] data[03 03 00 FF 00]
+004 I2CW tail[40 3E 66 00 00 01 00 00] data[01 01]
+005 I2CW tail[40 3E 66 00 00 02 00 00] data[00 81 60]
+006 I2CW tail[40 3E 66 00 00 04 00 00] data[03 03 00 FF 00]
+007 I2CW tail[40 3E 66 00 00 04 00 00] data[03 03 00 FF 00]
+008 I2CW tail[40 3E 67 00 00 02 00 00] data[00 81 60]
+009 I2CW tail[40 3E 67 00 00 04 00 00] data[03 03 00 FF 00]
+010 I2CW tail[40 3E 67 00 00 04 00 00] data[03 03 00 FF 00]
+011 I2CW tail[40 3E 66 00 00 02 00 00] data[00 80 2F]
+012 I2CW tail[40 3E 66 00 00 01 00 00] data[01 01]
+013 I2CW tail[40 3E 67 00 00 02 00 00] data[00 80 2F]
+014 I2CW tail[40 3E 67 00 00 01 00 00] data[01 01]
+015 CUST tail[40 6A 02 00 00 00 00 00] data[]

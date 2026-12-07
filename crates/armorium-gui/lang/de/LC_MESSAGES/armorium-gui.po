@@ -1,0 +1,746 @@
+# Armorium window, de. Keys are the English texts in ui/app.slint.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: de\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Effect {}"
+msgstr "Effekt {}"
+
+msgid "Static"
+msgstr "Statisch"
+
+msgid "Breathe"
+msgstr "Atmen"
+
+msgid "Rainbow"
+msgstr "Regenbogen"
+
+msgid "Wave"
+msgstr "Welle"
+
+msgid "Cycle"
+msgstr "Zyklus"
+
+msgid "Strobe"
+msgstr "Stroboskop"
+
+msgid "Flicker"
+msgstr "Flackern"
+
+msgid "Starry"
+msgstr "Sterne"
+
+msgid "One colour from the PC. Save as startup colour keeps it in the headset."
+msgstr "Eine Farbe vom PC. „Als Startfarbe speichern“ legt sie im Headset ab."
+
+msgid "Runs inside the headset with its saved colour. Speed and brightness can't be changed yet, and picking it is stored in the headset."
+msgstr "Läuft im Headset mit dessen gespeicherter Farbe. Tempo und Helligkeit lassen sich noch nicht ändern, und die Auswahl wird im Headset gespeichert."
+
+msgid "Driven from the PC while Armorium runs. Uses no colours."
+msgstr "Wird vom PC gesteuert, solange Armorium läuft. Nutzt keine Farben."
+
+msgid "Driven from the PC while Armorium runs. Uses colour 1."
+msgstr "Wird vom PC gesteuert, solange Armorium läuft. Nutzt Farbe 1."
+
+msgid "Driven from the PC while Armorium runs. Uses colours 1 and 2."
+msgstr "Wird vom PC gesteuert, solange Armorium läuft. Nutzt Farbe 1 und 2."
+
+msgid "Connecting"
+msgstr "Verbinden"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Connection lost"
+msgstr "Verbindung verloren"
+
+msgid "Not connected"
+msgstr "Nicht verbunden"
+
+msgid "Demo: the headset isn't used"
+msgstr "Demo: Das Headset wird nicht benutzt"
+
+msgid "Lighting"
+msgstr "Beleuchtung"
+
+msgid "Equalizer"
+msgstr "Equalizer"
+
+msgid "Device"
+msgstr "Gerät"
+
+msgid "\"{}\" is not a colour. Use six hex digits, like FF0000."
+msgstr "„{}“ ist keine Farbe. Gib sechs Hex-Ziffern ein, z. B. FF0000."
+
+msgid "Saving #{} in the headset..."
+msgstr "#{} wird im Headset gespeichert…"
+
+msgid "Saved. The headset now starts with this colour."
+msgstr "Gespeichert. Das Headset startet jetzt mit dieser Farbe."
+
+msgid "Settings were not saved: {}"
+msgstr "Einstellungen nicht gespeichert: {}"
+
+msgid "This window background isn't available here: {}"
+msgstr "Dieser Fensterhintergrund ist hier nicht verfügbar: {}"
+
+msgid "{}. Start Armorium as Administrator."
+msgstr "{}. Starte Armorium als Administrator."
+
+msgid "Connection lost: {}"
+msgstr "Verbindung verloren: {}"
+
+msgid "Armorium wasn't restarted: Windows didn't get permission."
+msgstr "Armorium wurde nicht neu gestartet: Windows hat keine Erlaubnis bekommen."
+
+msgid "Demo, nothing is sent"
+msgstr "Demo, es wird nichts gesendet"
+
+msgid "RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"
+msgstr "RtsUapx, der Realtek-Treiber aus Armoury Crate (braucht Administratorrechte)"
+
+msgid "None on this system yet"
+msgstr "Auf diesem System noch keine"
+
+msgid "Devices"
+msgstr "Geräte"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Use the headset"
+msgstr "Headset verwenden"
+
+msgid "Restart as Administrator"
+msgstr "Als Administrator neu starten"
+
+msgid "Reconnect"
+msgstr "Neu verbinden"
+
+msgid "Lighting off"
+msgstr "Beleuchtung aus"
+
+msgid "Effect"
+msgstr "Effekt"
+
+msgid "From the PC"
+msgstr "Vom PC"
+
+msgid "Built into the headset"
+msgstr "Im Headset eingebaut"
+
+msgid "Colour"
+msgstr "Farbe"
+
+msgid "Colour 1"
+msgstr "Farbe 1"
+
+msgid "Colour 2"
+msgstr "Farbe 2"
+
+msgid "Motion"
+msgstr "Bewegung"
+
+msgid "Speed"
+msgstr "Tempo"
+
+msgid "Brightness"
+msgstr "Helligkeit"
+
+msgid "Save as startup colour"
+msgstr "Als Startfarbe speichern"
+
+msgid "Flat"
+msgstr "Neutral"
+
+msgid "Bass boost"
+msgstr "Mehr Bass"
+
+msgid "Voice"
+msgstr "Stimme"
+
+msgid "Treble"
+msgstr "Höhen"
+
+msgid "Footsteps"
+msgstr "Schritte"
+
+msgid "Custom"
+msgstr "Eigene"
+
+msgid "Preamp"
+msgstr "Vorverstärkung"
+
+msgid "About this device"
+msgstr "Über dieses Gerät"
+
+msgid "Status"
+msgstr "Status"
+
+msgid "USB ID"
+msgstr "USB-ID"
+
+msgid "Connection"
+msgstr "Verbindung"
+
+msgid "{} LEDs in 2 zones, the left and right ear cups"
+msgstr "{} LEDs in 2 Zonen, linke und rechte Ohrmuschel"
+
+msgid "On the PC, Armorium's own engine (the headset has none of its own)"
+msgstr "Auf dem PC, Armoriums eigene Engine (das Headset hat keinen eigenen)"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "Same as Windows"
+msgstr "Wie Windows"
+
+msgid "Colour correction"
+msgstr "Farbkorrektur"
+
+msgid "Off while the screen is off"
+msgstr "Aus, wenn der Bildschirm aus ist"
+
+msgid "Off while the PC is locked"
+msgstr "Aus, wenn der PC gesperrt ist"
+
+msgid "Off while the PC sleeps"
+msgstr "Aus, wenn der PC schläft"
+
+msgid "Appearance"
+msgstr "Darstellung"
+
+msgid "Window background"
+msgstr "Fensterhintergrund"
+
+msgid "Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop."
+msgstr "Acrylic macht den Desktop hinter dem Fenster unscharf und kann auf manchen Windows-Builds beim Ziehen ruckeln. Mica ist eine ruhigere Tönung des Hintergrundbilds, nur Windows 11. Solid zeichnet keinen Hintergrund."
+
+msgid "Acrylic"
+msgstr "Acrylic"
+
+msgid "Mica"
+msgstr "Mica"
+
+msgid "Solid"
+msgstr "Einfarbig"
+
+msgid "Headset picture"
+msgstr "Headset-Bild"
+
+msgid "Your picture is shown. Change the files and press Reload."
+msgstr "Dein Bild wird angezeigt. Ändere die Dateien und klick auf „Neu laden“."
+
+msgid "Your picture isn't shown: {}"
+msgstr "Dein Bild wird nicht angezeigt: {}"
+
+msgid "Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown."
+msgstr "Leg headset.png (und optional glow-l.png, glow-r.png, glow.txt) in den Ordner headset von Armorium und klick auf „Neu laden“. Bis dahin wird das gezeichnete Headset angezeigt."
+
+msgid "Open folder"
+msgstr "Ordner öffnen"
+
+msgid "Reload"
+msgstr "Neu laden"
+
+msgid "About"
+msgstr "Über"
+
+msgid "Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1)."
+msgstr "Armorium {}, quelloffene Software zur Steuerung von ASUS- und ROG-Peripherie. MIT-Lizenz. Schriften: Tektur und Onest (SIL Open Font License 1.1)."
+
+
+msgid "Animated window glow"
+msgstr "Animiertes Fensterleuchten"
+
+msgid "The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU."
+msgstr "Das Leuchten hinter dem Fenster folgt den Lichtanimationen. Aus bleibt es in der Hauptfarbe, und die App braucht deutlich weniger CPU."
+
+msgid "Lighting options"
+msgstr "Lichtoptionen"
+
+# Microphone tab
+msgid "Microphone"
+msgstr "Mikrofon"
+
+msgid "On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor"
+msgstr "Auf dem PC, Armoriums eigene Engine: Rauschunterdrückung (RNNoise), Gate, Klarheit, Kompressor"
+
+msgid "Natural"
+msgstr "Natürlich"
+
+msgid "Clear voice"
+msgstr "Klare Stimme"
+
+msgid "Noisy room"
+msgstr "Lauter Raum"
+
+msgid "Broadcast"
+msgstr "Broadcast"
+
+msgid "Voice processing"
+msgstr "Sprachverarbeitung"
+
+msgid "Noise suppression"
+msgstr "Rauschunterdrückung"
+
+msgid "Noise gate"
+msgstr "Noise Gate"
+
+msgid "Clarity"
+msgstr "Klarheit"
+
+msgid "Compressor"
+msgstr "Kompressor"
+
+msgid "Gain"
+msgstr "Verstärkung"
+
+msgid "Low cut"
+msgstr "Low Cut"
+
+msgid "Removes rumble and desk thumps below 100 Hz."
+msgstr "Entfernt Rumpeln und Tischklopfen unter 100 Hz."
+
+msgid "Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech."
+msgstr "Die Rauschunterdrückung ist RNNoise, ein kleines neuronales Netz auf dem PC; sie fügt 20 ms Verzögerung hinzu. Das Gate schaltet zwischen den Wörtern alles stumm, was leiser als die Schwelle ist. Klarheit hebt die Stimme um 3 kHz an; der Kompressor gleicht laute und leise Sprache aus."
+
+msgid "Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only."
+msgstr "Windows führt das Mikrofon von {} nicht. Schließe das Headset an; Pegel und Stummschaltung gibt es nur unter Windows."
+
+msgid "Level"
+msgstr "Pegel"
+
+msgid "Input"
+msgstr "Eingang"
+
+msgid "Muted"
+msgstr "Stumm"
+
+msgid "Mute"
+msgstr "Stummschalten"
+
+msgid "Sound engine"
+msgstr "Sound-Engine"
+
+msgid "On: the microphone goes through Armorium."
+msgstr "An: Das Mikrofon läuft durch Armorium."
+
+msgid "Working on it..."
+msgstr "Wird ausgeführt..."
+
+msgid "Off: these settings are kept but not applied yet."
+msgstr "Aus: Die Einstellungen sind gespeichert, aber noch nicht aktiv."
+
+msgid "Not available here."
+msgstr "Hier nicht verfügbar."
+
+msgid "Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Jetzt nutzt das Mikrofon die KI-Rauschunterdrückung von ASUS (Fortemedia). Beim Einschalten der Engine wird sie gesichert und beim Ausschalten zurückgesetzt."
+
+msgid "Turn the engine off"
+msgstr "Engine ausschalten"
+
+msgid "Turn the engine on"
+msgstr "Engine einschalten"
+
+msgid "Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds."
+msgstr "Braucht Administratorrechte. Windows-Audio startet neu, der Ton ist für ein paar Sekunden weg."
+
+# Sound tab
+msgid "Sound"
+msgstr "Klang"
+
+msgid "Output"
+msgstr "Ausgang"
+
+msgid "Volume"
+msgstr "Lautstärke"
+
+msgid "Effects"
+msgstr "Effekte"
+
+msgid "Voice clarity"
+msgstr "Sprachklarheit"
+
+msgid "Reverb"
+msgstr "Hall"
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Room"
+msgstr "Raum"
+
+msgid "Hall"
+msgstr "Saal"
+
+msgid "Virtual 7.1"
+msgstr "Virtuelles 7.1"
+
+msgid "Reset effects"
+msgstr "Effekte zurücksetzen"
+
+msgid "Windows doesn't list the sound output of {}. Plug the headset in; volume and the engine work on Windows only."
+msgstr "Windows führt den Tonausgang von {} nicht. Schließe das Headset an; Lautstärke und Engine gibt es nur unter Windows."
+
+msgid "On: the sound goes through Armorium."
+msgstr "An: Der Ton läuft durch Armorium."
+
+msgid "Now the device uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Jetzt nutzt das Gerät den Effekt eines anderen Programms. Beim Einschalten der Engine wird er gesichert und beim Ausschalten zurückgesetzt."
+
+msgid "Now Windows' standard effects are used. Turning the engine on saves them and puts them back when you turn the engine off."
+msgstr "Jetzt laufen die Standardeffekte von Windows. Beim Einschalten der Engine werden sie gesichert und beim Ausschalten zurückgesetzt."
+
+msgid "Now there are no effects."
+msgstr "Jetzt gibt es keine Effekte."
+
+msgid "The sound engine is on. Windows Audio was restarted."
+msgstr "Die Sound-Engine ist an. Windows-Audio wurde neu gestartet."
+
+msgid "The sound engine is off; the device's own effects are back."
+msgstr "Die Sound-Engine ist aus; die eigenen Effekte des Geräts sind zurück."
+
+msgid "The sound engine wasn't changed: {}"
+msgstr "Die Sound-Engine wurde nicht geändert: {}"
+
+msgid "Channels"
+msgstr "Kanäle"
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "None"
+msgstr "Keins"
+
+msgid "No profiles yet"
+msgstr "Noch keine Profile"
+
+msgid "Save changes to {}"
+msgstr "Änderungen in „{}“ speichern"
+
+msgid "Save changes"
+msgstr "Änderungen speichern"
+
+msgid "New profile from the current settings"
+msgstr "Neues Profil aus den aktuellen Einstellungen"
+
+msgid "Manage profiles"
+msgstr "Profile verwalten"
+
+msgid "Game profile on: {}"
+msgstr "Spielprofil aktiv: {}"
+
+msgid "The game was closed: the settings from before are back."
+msgstr "Das Spiel wurde beendet: Die vorherigen Einstellungen sind zurück."
+
+msgid "A profile needs a name."
+msgstr "Ein Profil braucht einen Namen."
+
+msgid "Another profile already has this name."
+msgstr "Ein anderes Profil hat schon diesen Namen."
+
+msgid "That's as many profiles as a device can keep."
+msgstr "Mehr Profile kann ein Gerät nicht speichern."
+
+msgid "Profiles"
+msgstr "Profile"
+
+msgid "Switch for games"
+msgstr "Für Spiele umschalten"
+
+msgid "A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back."
+msgstr "Ein Profil speichert Equalizer, Effekte, Mikrofon und Beleuchtung dieses Geräts. Solange eines seiner Spiele läuft, wird es von selbst geladen; wenn du das Spiel beendest, kommen die vorherigen Einstellungen zurück."
+
+msgid "No profiles yet. Set up the sound, microphone and lighting, then make a profile from them."
+msgstr "Noch keine Profile. Stell Klang, Mikrofon und Beleuchtung ein und mach dann ein Profil daraus."
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Games (program files, comma between them)"
+msgstr "Spiele (Programmdateien, durch Komma getrennt)"
+
+msgid "Load"
+msgstr "Laden"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Open Armorium"
+msgstr "Armorium öffnen"
+
+msgid "Mute microphone"
+msgstr "Mikrofon stummschalten"
+
+msgid "Exit"
+msgstr "Beenden"
+
+msgid "Microphone muted."
+msgstr "Mikrofon stumm."
+
+msgid "Microphone on."
+msgstr "Mikrofon an."
+
+msgid "Profile: {}"
+msgstr "Profil: {}"
+
+msgid "The hotkey {} is already used by another program."
+msgstr "Das Tastenkürzel {} nutzt schon ein anderes Programm."
+
+msgid "Starting with Windows wasn't changed: {}"
+msgstr "Der Start mit Windows wurde nicht geändert: {}"
+
+msgid "Windows doesn't have this device's microphone right now."
+msgstr "Windows hat das Mikrofon dieses Geräts gerade nicht."
+
+msgid "This device has no profiles yet."
+msgstr "Dieses Gerät hat noch keine Profile."
+
+msgid "Tray and startup"
+msgstr "Infobereich und Autostart"
+
+msgid "Close to the tray"
+msgstr "In den Infobereich schließen"
+
+msgid "The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area."
+msgstr "Der Schließen-Knopf versteckt das Fenster; Beleuchtung, Profile und Tastenkürzel laufen weiter. Öffnen oder beenden kannst du Armorium über sein Symbol im Infobereich."
+
+msgid "Start with Windows"
+msgstr "Mit Windows starten"
+
+msgid "Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator."
+msgstr "Armorium startet beim Anmelden versteckt im Infobereich, mit Administratorrechten und ohne Nachfrage (eine Aufgabe in der Aufgabenplanung). Zum Umschalten muss Armorium als Administrator laufen."
+
+msgid "Hotkeys"
+msgstr "Tastenkürzel"
+
+
+msgid "Hotkeys aren't available on this desktop: {}"
+msgstr "Tastenkürzel gibt es auf diesem Desktop nicht: {}"
+
+msgid "This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them."
+msgstr "Dieser Desktop zeigt keine Symbole im Infobereich, also beendet das Schließen des Fensters Armorium. Unter GNOME fügt die Erweiterung AppIndicator sie hinzu."
+
+msgid "Start when you sign in"
+msgstr "Beim Anmelden starten"
+
+msgid "Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops)."
+msgstr "Armorium startet beim Anmelden versteckt im Infobereich (ein Eintrag in ~/.config/autostart, den KDE Plasma, GNOME, Xfce und andere Desktops lesen)."
+
+msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings."
+msgstr "Strg+Alt+M schaltet das Mikrofon stumm oder wieder an, Strg+Alt+P lädt das nächste Profil. Unter Wayland fragt der Desktop einmal nach (KDE Plasma, GNOME ab 48, Hyprland), und in seinen Einstellungen kannst du die Tasten ändern."
+
+msgid "Same as the system"
+msgstr "Wie im System"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Reaction"
+msgstr "Reaktion"
+
+msgid "Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2."
+msgstr "Folgt dem, was der PC abspielt: linke Muschel der linke Kanal, rechte der rechte. Leise ist Farbe 1, laut Farbe 2."
+
+msgid "The RtsUapx driver is running (version {})."
+msgstr "Der RtsUapx-Treiber läuft (Version {})."
+
+msgid "The driver wasn't changed: {}"
+msgstr "Der Treiber wurde nicht geändert: {}"
+
+msgid "The RtsUapx driver was removed."
+msgstr "Der RtsUapx-Treiber wurde entfernt."
+
+msgid "RtsUapx wasn't found in ASUS Armoury Crate on this PC."
+msgstr "RtsUapx wurde in ASUS Armoury Crate auf diesem PC nicht gefunden."
+
+msgid "RtsUapx isn't in {}."
+msgstr "In {} ist kein RtsUapx."
+
+msgid "The headset now has firmware {}. The old firmware was backed up."
+msgstr "Das Headset hat jetzt Firmware {}. Die alte Firmware wurde gesichert."
+
+msgid "The firmware wasn't updated: {}"
+msgstr "Die Firmware wurde nicht aktualisiert: {}"
+
+msgid "Not an ASUS firmware package Armorium can use: {}"
+msgstr "Kein ASUS-Firmwarepaket, das Armorium verwenden kann: {}"
+
+msgid "Driver and firmware"
+msgstr "Treiber und Firmware"
+
+msgid "RtsUapx driver"
+msgstr "RtsUapx-Treiber"
+
+msgid "Running, a build Armorium doesn't know yet"
+msgstr "Läuft, eine Version, die Armorium noch nicht kennt"
+
+msgid "Running, version {}"
+msgstr "Läuft, Version {}"
+
+msgid "Installed, but not running"
+msgstr "Installiert, läuft aber nicht"
+
+msgid "Not installed"
+msgstr "Nicht installiert"
+
+msgid "Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing."
+msgstr "In ASUS Armoury Crate auf diesem PC gefunden. Armorium installiert ihn von dort: Es bringt keine Dateien von ASUS oder Realtek mit und lädt nichts herunter."
+
+msgid "The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it."
+msgstr "Die Beleuchtung braucht den RtsUapx-Treiber von Realtek, der mit ASUS Armoury Crate kommt (AURA Headset Component). Installiere Armoury Crate und dann hier den Treiber; danach kannst du Armoury Crate entfernen. Oder wähle eine R2Clib64.dll, die du von einem PC kopiert hast, auf dem sie vorhanden ist."
+
+msgid "Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it."
+msgstr "Von ASUS Armoury Crate installiert. Bevor du Armoury Crate entfernst, sichere R2Clib64.dll aus C:\\Program Files\\ASUS\\AacHeadSet: Der Treiber verschwindet mit ihm."
+
+msgid "Install from Armoury Crate"
+msgstr "Aus Armoury Crate installieren"
+
+msgid "Get Armoury Crate from ASUS"
+msgstr "Armoury Crate bei ASUS holen"
+
+msgid "Choose a file..."
+msgstr "Datei wählen..."
+
+msgid "Start the driver"
+msgstr "Treiber starten"
+
+msgid "Remove the driver"
+msgstr "Treiber entfernen"
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+msgid "Needs Administrator."
+msgstr "Braucht Administratorrechte."
+
+msgid "Firmware"
+msgstr "Firmware"
+
+msgid "The headset isn't plugged in"
+msgstr "Das Headset ist nicht angeschlossen"
+
+msgid "Update from an ASUS file..."
+msgstr "Aus einer ASUS-Datei aktualisieren..."
+
+msgid "Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing."
+msgstr "Nur das offizielle Paket von ASUS wird angenommen (etwa Theta_v0034.zip), geprüft an seinem Fingerabdruck. Armorium lädt nichts herunter."
+
+msgid "Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first."
+msgstr "Firmware {} auf das Headset schreiben? Schließ es direkt am PC an und zieh es nicht ab, bis alles fertig ist. Die aktuelle Firmware wird vorher gesichert."
+
+msgid "Write firmware {}"
+msgstr "Firmware {} schreiben"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Getting ready..."
+msgstr "Wird vorbereitet..."
+
+msgid "Backing up the current firmware..."
+msgstr "Aktuelle Firmware wird gesichert..."
+
+msgid "Writing... Don't unplug the headset."
+msgstr "Wird geschrieben... Zieh das Headset nicht ab."
+
+msgid "Waiting for the headset to come back..."
+msgstr "Warte, bis das Headset wieder da ist..."
+
+msgid "Checking what was written..."
+msgstr "Geschriebenes wird geprüft..."
+
+msgid "Updating the firmware uses ASUS's tool and needs Windows."
+msgstr "Das Firmware-Update nutzt das Tool von ASUS und braucht Windows."
+
+msgid "Armorium downloads the installer from GitHub, checks it and updates itself. Your settings and profiles stay."
+msgstr "Armorium lädt den Installer von GitHub, prüft ihn und aktualisiert sich selbst. Deine Einstellungen und Profile bleiben."
+
+msgid "Armorium wasn't updated: {}"
+msgstr "Armorium wurde nicht aktualisiert: {}"
+
+msgid "Armorium {}"
+msgstr "Armorium {}"
+
+msgid "Armorium {} is available"
+msgstr "Armorium {} ist verfügbar"
+
+msgid "Armorium {} is available: Settings → Updates"
+msgstr "Armorium {} ist verfügbar: Einstellungen → Updates"
+
+msgid "Armorium {} is the latest version"
+msgstr "Armorium {} ist die neueste Version"
+
+msgid "Check now"
+msgstr "Jetzt prüfen"
+
+msgid "Couldn't look for updates"
+msgstr "Updates konnten nicht geprüft werden"
+
+msgid "Default output"
+msgstr "Standardausgang"
+
+msgid "Downloading… {}%"
+msgstr "Wird geladen… {}%"
+
+msgid "Get it from the releases page."
+msgstr "Lade sie von der Release-Seite."
+
+
+msgid "Look for updates automatically"
+msgstr "Automatisch nach Updates suchen"
+
+msgid "Looking for a new version…"
+msgstr "Suche nach einer neuen Version…"
+
+msgid "New versions come from the project's releases on GitHub."
+msgstr "Neue Versionen kommen aus den Releases des Projekts auf GitHub."
+
+msgid "Next profile"
+msgstr "Nächstes Profil"
+
+msgid "Once a day; Armorium tells you when there is a new version and installs nothing without you."
+msgstr "Einmal am Tag; Armorium sagt dir, wenn es eine neue Version gibt, und installiert nichts ohne dich."
+
+msgid "Open the releases page"
+msgstr "Release-Seite öffnen"
+
+msgid "Press the keys…"
+msgstr "Tasten drücken…"
+
+msgid "Reset"
+msgstr "Zurücksetzen"
+
+msgid "The installer has started; Armorium closes and starts again when it's done."
+msgstr "Der Installer läuft; Armorium schließt sich und startet neu, wenn er fertig ist."
+
+msgid "Update now"
+msgstr "Jetzt aktualisieren"
+
+msgid "Updates"
+msgstr "Updates"
+
+msgid "{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own."
+msgstr "{} schaltet das Mikrofon stumm oder an, {} lädt das nächste Profil. Sie funktionieren in Spielen und bei verstecktem Fenster. Klick unten auf eine Taste und drück deine eigene."
+
+msgid "Driver default"
+msgstr "Treiber-Standard"
+
+msgid "Format"
+msgstr "Format"
+
+msgid "Hear yourself"
+msgstr "Dich selbst hören"
+
+msgid "The output format wasn't changed: {}"
+msgstr "Das Ausgabeformat wurde nicht geändert: {}"
+
+msgid "bit"
+msgstr "Bit"
+
+msgid "The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload."
+msgstr "Das eingebaute Bild wird gezeigt. Für dein eigenes lege headset.png (und, wenn du willst, glow-l.png, glow-r.png, glow.txt) in Armoriums headset-Ordner und drück „Neu laden“."

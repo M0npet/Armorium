@@ -1,0 +1,746 @@
+# Armorium window, uk. Keys are the English texts in ui/app.slint.
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: uk\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Effect {}"
+msgstr "Ефект {}"
+
+msgid "Static"
+msgstr "Статичний"
+
+msgid "Breathe"
+msgstr "Дихання"
+
+msgid "Rainbow"
+msgstr "Веселка"
+
+msgid "Wave"
+msgstr "Хвиля"
+
+msgid "Cycle"
+msgstr "Цикл"
+
+msgid "Strobe"
+msgstr "Стробоскоп"
+
+msgid "Flicker"
+msgstr "Мерехтіння"
+
+msgid "Starry"
+msgstr "Зорі"
+
+msgid "One colour from the PC. Save as startup colour keeps it in the headset."
+msgstr "Один колір з ПК. «Зберегти як колір при запуску» залишає його в навушниках."
+
+msgid "Runs inside the headset with its saved colour. Speed and brightness can't be changed yet, and picking it is stored in the headset."
+msgstr "Працює в самих навушниках зі збереженим кольором. Швидкість і яскравість поки не змінюються, а вибір ефекту записується в навушники."
+
+msgid "Driven from the PC while Armorium runs. Uses no colours."
+msgstr "Керується з ПК, поки працює Armorium. Кольори не використовує."
+
+msgid "Driven from the PC while Armorium runs. Uses colour 1."
+msgstr "Керується з ПК, поки працює Armorium. Використовує колір 1."
+
+msgid "Driven from the PC while Armorium runs. Uses colours 1 and 2."
+msgstr "Керується з ПК, поки працює Armorium. Використовує кольори 1 і 2."
+
+msgid "Connecting"
+msgstr "Підключення"
+
+msgid "Connected"
+msgstr "Підключено"
+
+msgid "Connection lost"
+msgstr "Зв’язок втрачено"
+
+msgid "Not connected"
+msgstr "Не підключено"
+
+msgid "Demo: the headset isn't used"
+msgstr "Демо: навушники не використовуються"
+
+msgid "Lighting"
+msgstr "Підсвітка"
+
+msgid "Equalizer"
+msgstr "Еквалайзер"
+
+msgid "Device"
+msgstr "Пристрій"
+
+msgid "\"{}\" is not a colour. Use six hex digits, like FF0000."
+msgstr "«{}» — не колір. Введіть шість шістнадцяткових цифр, наприклад FF0000."
+
+msgid "Saving #{} in the headset..."
+msgstr "Зберігаю #{} у навушниках…"
+
+msgid "Saved. The headset now starts with this colour."
+msgstr "Збережено. Тепер навушники вмикаються з цим кольором."
+
+msgid "Settings were not saved: {}"
+msgstr "Налаштування не збережено: {}"
+
+msgid "This window background isn't available here: {}"
+msgstr "Цей фон вікна тут недоступний: {}"
+
+msgid "{}. Start Armorium as Administrator."
+msgstr "{}. Запустіть Armorium від імені адміністратора."
+
+msgid "Connection lost: {}"
+msgstr "Зв’язок втрачено: {}"
+
+msgid "Armorium wasn't restarted: Windows didn't get permission."
+msgstr "Armorium не перезапущено: Windows не отримала дозволу."
+
+msgid "Demo, nothing is sent"
+msgstr "Демо, нічого не надсилається"
+
+msgid "RtsUapx, the Realtek driver installed with Armoury Crate (needs Administrator)"
+msgstr "RtsUapx — драйвер Realtek, що ставиться з Armoury Crate (потрібні права адміністратора)"
+
+msgid "None on this system yet"
+msgstr "Для цієї системи поки немає"
+
+msgid "Devices"
+msgstr "Пристрої"
+
+msgid "Settings"
+msgstr "Налаштування"
+
+msgid "Use the headset"
+msgstr "Підключити навушники"
+
+msgid "Restart as Administrator"
+msgstr "Перезапустити від імені адміністратора"
+
+msgid "Reconnect"
+msgstr "Підключити знову"
+
+msgid "Lighting off"
+msgstr "Підсвітку вимкнено"
+
+msgid "Effect"
+msgstr "Ефект"
+
+msgid "From the PC"
+msgstr "З ПК"
+
+msgid "Built into the headset"
+msgstr "Вбудовані в навушники"
+
+msgid "Colour"
+msgstr "Колір"
+
+msgid "Colour 1"
+msgstr "Колір 1"
+
+msgid "Colour 2"
+msgstr "Колір 2"
+
+msgid "Motion"
+msgstr "Рух"
+
+msgid "Speed"
+msgstr "Швидкість"
+
+msgid "Brightness"
+msgstr "Яскравість"
+
+msgid "Save as startup colour"
+msgstr "Зберегти як колір при запуску"
+
+msgid "Flat"
+msgstr "Рівний"
+
+msgid "Bass boost"
+msgstr "Більше басів"
+
+msgid "Voice"
+msgstr "Голос"
+
+msgid "Treble"
+msgstr "Високі"
+
+msgid "Footsteps"
+msgstr "Кроки"
+
+msgid "Custom"
+msgstr "Свій"
+
+msgid "Preamp"
+msgstr "Підсилення"
+
+msgid "About this device"
+msgstr "Про пристрій"
+
+msgid "Status"
+msgstr "Стан"
+
+msgid "USB ID"
+msgstr "USB ID"
+
+msgid "Connection"
+msgstr "Підключення"
+
+msgid "{} LEDs in 2 zones, the left and right ear cups"
+msgstr "{} світлодіоди у 2 зонах — ліва і права чашки"
+
+msgid "On the PC, Armorium's own engine (the headset has none of its own)"
+msgstr "На ПК, власний рушій Armorium (у навушниках свого немає)"
+
+msgid "Language"
+msgstr "Мова"
+
+msgid "Same as Windows"
+msgstr "Як у Windows"
+
+msgid "Colour correction"
+msgstr "Корекція кольору"
+
+msgid "Off while the screen is off"
+msgstr "Вимикати, коли екран вимкнено"
+
+msgid "Off while the PC is locked"
+msgstr "Вимикати, коли ПК заблоковано"
+
+msgid "Off while the PC sleeps"
+msgstr "Вимикати, коли ПК спить"
+
+msgid "Appearance"
+msgstr "Вигляд"
+
+msgid "Window background"
+msgstr "Фон вікна"
+
+msgid "Acrylic blurs the desktop behind the window and can lag while dragging on some Windows builds. Mica is a calmer tint of the wallpaper, Windows 11 only. Solid draws no backdrop."
+msgstr "Acrylic розмиває робочий стіл за вікном і на деяких збірках Windows може гальмувати при перетягуванні. Mica — спокійніший відтінок шпалер, лише Windows 11. Solid — без фону."
+
+msgid "Acrylic"
+msgstr "Acrylic"
+
+msgid "Mica"
+msgstr "Mica"
+
+msgid "Solid"
+msgstr "Solid"
+
+msgid "Headset picture"
+msgstr "Зображення навушників"
+
+msgid "Your picture is shown. Change the files and press Reload."
+msgstr "Показано ваше зображення. Змініть файли й натисніть «Оновити»."
+
+msgid "Your picture isn't shown: {}"
+msgstr "Ваше зображення не показано: {}"
+
+msgid "Put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder, then press Reload. Until then the drawn headset is shown."
+msgstr "Покладіть headset.png (і за бажання glow-l.png, glow-r.png, glow.txt) у папку headset програми Armorium і натисніть «Оновити». Доти показано намальовані навушники."
+
+msgid "Open folder"
+msgstr "Відкрити папку"
+
+msgid "Reload"
+msgstr "Оновити"
+
+msgid "About"
+msgstr "Про програму"
+
+msgid "Armorium {}, open-source control software for ASUS and ROG peripherals. MIT licence. Fonts: Tektur and Onest (SIL Open Font License 1.1)."
+msgstr "Armorium {} — відкрита програма для керування периферією ASUS і ROG. Ліцензія MIT. Шрифти: Tektur і Onest (SIL Open Font License 1.1)."
+
+
+msgid "Animated window glow"
+msgstr "Анімоване світіння вікна"
+
+msgid "The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU."
+msgstr "Світіння за вікном повторює анімацію підсвітки. Вимкнено — воно лишається основного кольору, і програма навантажує процесор значно менше."
+
+msgid "Lighting options"
+msgstr "Налаштування підсвітки"
+
+# Microphone tab
+msgid "Microphone"
+msgstr "Мікрофон"
+
+msgid "On the PC, Armorium's own engine: noise suppression (RNNoise), gate, clarity, compressor"
+msgstr "На ПК, власний рушій Armorium: шумозаглушення (RNNoise), гейт, чіткість, компресор"
+
+msgid "Natural"
+msgstr "Природний"
+
+msgid "Clear voice"
+msgstr "Чистий голос"
+
+msgid "Noisy room"
+msgstr "Шумна кімната"
+
+msgid "Broadcast"
+msgstr "Трансляція"
+
+msgid "Voice processing"
+msgstr "Обробка голосу"
+
+msgid "Noise suppression"
+msgstr "Шумозаглушення"
+
+msgid "Noise gate"
+msgstr "Шумовий гейт"
+
+msgid "Clarity"
+msgstr "Чіткість"
+
+msgid "Compressor"
+msgstr "Компресор"
+
+msgid "Gain"
+msgstr "Підсилення"
+
+msgid "Low cut"
+msgstr "Зріз низів"
+
+msgid "Removes rumble and desk thumps below 100 Hz."
+msgstr "Прибирає гул і стуки по столу нижче 100 Гц."
+
+msgid "Noise suppression is RNNoise, a small neural network that runs on the PC; it adds 20 ms of delay. The gate mutes everything quieter than its threshold between words. Clarity lifts the voice around 3 kHz; the compressor evens out loud and quiet speech."
+msgstr "Шумозаглушення — це RNNoise, невелика нейромережа, що працює на ПК; додає 20 мс затримки. Гейт між словами глушить усе, що тихіше за поріг. Чіткість піднімає голос близько 3 кГц; компресор вирівнює гучну й тиху мову."
+
+msgid "Windows doesn't list the microphone of {}. Plug the headset in; level and mute work on Windows only."
+msgstr "Windows не бачить мікрофон {}. Під'єднайте гарнітуру; рівень і вимкнення звуку працюють лише у Windows."
+
+msgid "Level"
+msgstr "Рівень"
+
+msgid "Input"
+msgstr "Вхід"
+
+msgid "Muted"
+msgstr "Вимкнено"
+
+msgid "Mute"
+msgstr "Вимкнути мікрофон"
+
+msgid "Sound engine"
+msgstr "Звуковий рушій"
+
+msgid "On: the microphone goes through Armorium."
+msgstr "Увімкнено: мікрофон іде через Armorium."
+
+msgid "Working on it..."
+msgstr "Виконується..."
+
+msgid "Off: these settings are kept but not applied yet."
+msgstr "Вимкнено: налаштування збережено, але ще не застосовано."
+
+msgid "Not available here."
+msgstr "Тут недоступно."
+
+msgid "Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Зараз мікрофон використовує AI-шумозаглушення ASUS (Fortemedia). Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
+
+msgid "Turn the engine off"
+msgstr "Вимкнути рушій"
+
+msgid "Turn the engine on"
+msgstr "Увімкнути рушій"
+
+msgid "Needs Administrator. Windows Audio restarts, so all sound stops for a few seconds."
+msgstr "Потрібні права адміністратора. Windows Audio перезапуститься — весь звук зникне на кілька секунд."
+
+# Sound tab
+msgid "Sound"
+msgstr "Звук"
+
+msgid "Output"
+msgstr "Вихід"
+
+msgid "Volume"
+msgstr "Гучність"
+
+msgid "Effects"
+msgstr "Ефекти"
+
+msgid "Voice clarity"
+msgstr "Чіткість голосу"
+
+msgid "Reverb"
+msgstr "Реверберація"
+
+msgid "Off"
+msgstr "Вимк."
+
+msgid "Room"
+msgstr "Кімната"
+
+msgid "Hall"
+msgstr "Зал"
+
+msgid "Virtual 7.1"
+msgstr "Віртуальний 7.1"
+
+msgid "Reset effects"
+msgstr "Скинути ефекти"
+
+msgid "Windows doesn't list the sound output of {}. Plug the headset in; volume and the engine work on Windows only."
+msgstr "Windows не бачить звуковий вихід {}. Під'єднайте гарнітуру; гучність і рушій працюють лише у Windows."
+
+msgid "On: the sound goes through Armorium."
+msgstr "Увімкнено: звук іде через Armorium."
+
+msgid "Now the device uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off."
+msgstr "Зараз пристрій використовує ефект іншої програми. Увімкнення рушія зберігає його й повертає, коли рушій вимикають."
+
+msgid "Now Windows' standard effects are used. Turning the engine on saves them and puts them back when you turn the engine off."
+msgstr "Зараз працюють стандартні ефекти Windows. Увімкнення рушія зберігає їх і повертає, коли рушій вимикають."
+
+msgid "Now there are no effects."
+msgstr "Зараз ефектів немає."
+
+msgid "The sound engine is on. Windows Audio was restarted."
+msgstr "Звуковий рушій увімкнено. Windows Audio перезапущено."
+
+msgid "The sound engine is off; the device's own effects are back."
+msgstr "Звуковий рушій вимкнено; власні ефекти пристрою повернуто."
+
+msgid "The sound engine wasn't changed: {}"
+msgstr "Звуковий рушій не змінено: {}"
+
+msgid "Channels"
+msgstr "Канали"
+
+msgid "Profile"
+msgstr "Профіль"
+
+msgid "None"
+msgstr "Немає"
+
+msgid "No profiles yet"
+msgstr "Профілів ще немає"
+
+msgid "Save changes to {}"
+msgstr "Зберегти зміни в «{}»"
+
+msgid "Save changes"
+msgstr "Зберегти зміни"
+
+msgid "New profile from the current settings"
+msgstr "Новий профіль з поточних налаштувань"
+
+msgid "Manage profiles"
+msgstr "Керувати профілями"
+
+msgid "Game profile on: {}"
+msgstr "Увімкнено профіль гри: {}"
+
+msgid "The game was closed: the settings from before are back."
+msgstr "Гру закрито: повернуто попередні налаштування."
+
+msgid "A profile needs a name."
+msgstr "Профілю потрібна назва."
+
+msgid "Another profile already has this name."
+msgstr "Профіль з такою назвою вже є."
+
+msgid "That's as many profiles as a device can keep."
+msgstr "Це найбільша кількість профілів для одного пристрою."
+
+msgid "Profiles"
+msgstr "Профілі"
+
+msgid "Switch for games"
+msgstr "Перемикати для ігор"
+
+msgid "A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back."
+msgstr "Профіль зберігає еквалайзер, ефекти, мікрофон і підсвітку цього пристрою. Поки працює одна з його ігор, він вмикається сам; коли гру закрито, повертаються попередні налаштування."
+
+msgid "No profiles yet. Set up the sound, microphone and lighting, then make a profile from them."
+msgstr "Профілів ще немає. Налаштуйте звук, мікрофон і підсвітку, а потім створіть з них профіль."
+
+msgid "Name"
+msgstr "Назва"
+
+msgid "Games (program files, comma between them)"
+msgstr "Ігри (файли програм, через кому)"
+
+msgid "Load"
+msgstr "Завантажити"
+
+msgid "Delete"
+msgstr "Видалити"
+
+msgid "Open Armorium"
+msgstr "Відкрити Armorium"
+
+msgid "Mute microphone"
+msgstr "Вимкнути мікрофон"
+
+msgid "Exit"
+msgstr "Вийти"
+
+msgid "Microphone muted."
+msgstr "Мікрофон вимкнено."
+
+msgid "Microphone on."
+msgstr "Мікрофон увімкнено."
+
+msgid "Profile: {}"
+msgstr "Профіль: {}"
+
+msgid "The hotkey {} is already used by another program."
+msgstr "Гарячу клавішу {} уже використовує інша програма."
+
+msgid "Starting with Windows wasn't changed: {}"
+msgstr "Автозапуск із Windows не змінено: {}"
+
+msgid "Windows doesn't have this device's microphone right now."
+msgstr "Зараз у Windows немає мікрофона цього пристрою."
+
+msgid "This device has no profiles yet."
+msgstr "У цього пристрою ще немає профілів."
+
+msgid "Tray and startup"
+msgstr "Трей і автозапуск"
+
+msgid "Close to the tray"
+msgstr "Закривати в трей"
+
+msgid "The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area."
+msgstr "Кнопка закриття ховає вікно; підсвітка, профілі й гарячі клавіші працюють далі. Відкрити Armorium чи вийти — через його значок в області сповіщень."
+
+msgid "Start with Windows"
+msgstr "Запускати з Windows"
+
+msgid "Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator."
+msgstr "Armorium запускається прихованим у треї, коли Ви входите в систему, з правами адміністратора й без запиту (завдання в Планувальнику завдань). Щоб змінити це, Armorium має працювати від імені адміністратора."
+
+msgid "Hotkeys"
+msgstr "Гарячі клавіші"
+
+
+msgid "Hotkeys aren't available on this desktop: {}"
+msgstr "Гарячі клавіші недоступні на цьому робочому столі: {}"
+
+msgid "This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them."
+msgstr "Цей робочий стіл не показує значків у треї, тож закриття вікна завершує Armorium. У GNOME їх додає розширення AppIndicator."
+
+msgid "Start when you sign in"
+msgstr "Запускати під час входу"
+
+msgid "Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops)."
+msgstr "Armorium запускається прихованим у треї, коли Ви входите в систему (запис у ~/.config/autostart, його читають KDE Plasma, GNOME, Xfce та інші робочі столи)."
+
+msgid "Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings."
+msgstr "Ctrl+Alt+M вимикає чи вмикає мікрофон, Ctrl+Alt+P завантажує наступний профіль. На Wayland робочий стіл один раз запитає дозвіл (KDE Plasma, GNOME 48 і новіші, Hyprland), а змінити клавіші можна в його налаштуваннях."
+
+msgid "Same as the system"
+msgstr "Як у системі"
+
+msgid "Music"
+msgstr "Музика"
+
+msgid "Reaction"
+msgstr "Реакція"
+
+msgid "Follows what the PC plays, left cup the left channel, right cup the right. Quiet is colour 1, loud is colour 2."
+msgstr "Іде за тим, що грає на ПК: ліва чашка — лівий канал, права — правий. Тихо — колір 1, гучно — колір 2."
+
+msgid "The RtsUapx driver is running (version {})."
+msgstr "Драйвер RtsUapx працює (версія {})."
+
+msgid "The driver wasn't changed: {}"
+msgstr "Драйвер не змінено: {}"
+
+msgid "The RtsUapx driver was removed."
+msgstr "Драйвер RtsUapx видалено."
+
+msgid "RtsUapx wasn't found in ASUS Armoury Crate on this PC."
+msgstr "RtsUapx не знайдено в ASUS Armoury Crate на цьому ПК."
+
+msgid "RtsUapx isn't in {}."
+msgstr "У {} немає RtsUapx."
+
+msgid "The headset now has firmware {}. The old firmware was backed up."
+msgstr "Тепер у гарнітурі прошивка {}. Стару прошивку збережено."
+
+msgid "The firmware wasn't updated: {}"
+msgstr "Прошивку не оновлено: {}"
+
+msgid "Not an ASUS firmware package Armorium can use: {}"
+msgstr "Це не пакет прошивки ASUS, який Armorium може використати: {}"
+
+msgid "Driver and firmware"
+msgstr "Драйвер і прошивка"
+
+msgid "RtsUapx driver"
+msgstr "Драйвер RtsUapx"
+
+msgid "Running, a build Armorium doesn't know yet"
+msgstr "Працює, збірка, якої Armorium ще не знає"
+
+msgid "Running, version {}"
+msgstr "Працює, версія {}"
+
+msgid "Installed, but not running"
+msgstr "Встановлено, але не працює"
+
+msgid "Not installed"
+msgstr "Не встановлено"
+
+msgid "Found in ASUS Armoury Crate on this PC. Armorium installs it from there: it ships no ASUS or Realtek files and downloads nothing."
+msgstr "Знайдено в ASUS Armoury Crate на цьому ПК. Armorium встановить його звідти: сам він не містить файлів ASUS чи Realtek і нічого не завантажує."
+
+msgid "The lighting needs Realtek's RtsUapx driver, which comes with ASUS Armoury Crate (AURA Headset Component). Install Armoury Crate, then install the driver here; Armoury Crate can be removed afterwards. Or choose R2Clib64.dll copied from a PC that has it."
+msgstr "Для підсвітки потрібен драйвер Realtek RtsUapx, який постачається з ASUS Armoury Crate (AURA Headset Component). Встановіть Armoury Crate, потім встановіть драйвер тут; після цього Armoury Crate можна видалити. Або виберіть R2Clib64.dll, скопійований з ПК, де він є."
+
+msgid "Installed by ASUS Armoury Crate. Before removing Armoury Crate, keep a copy of R2Clib64.dll from C:\\Program Files\\ASUS\\AacHeadSet: the driver goes with it."
+msgstr "Встановлено ASUS Armoury Crate. Перед видаленням Armoury Crate збережіть копію R2Clib64.dll з C:\\Program Files\\ASUS\\AacHeadSet: драйвер зникне разом із ним."
+
+msgid "Install from Armoury Crate"
+msgstr "Встановити з Armoury Crate"
+
+msgid "Get Armoury Crate from ASUS"
+msgstr "Завантажити Armoury Crate з ASUS"
+
+msgid "Choose a file..."
+msgstr "Вибрати файл..."
+
+msgid "Start the driver"
+msgstr "Запустити драйвер"
+
+msgid "Remove the driver"
+msgstr "Видалити драйвер"
+
+msgid "Check again"
+msgstr "Перевірити ще раз"
+
+msgid "Needs Administrator."
+msgstr "Потрібні права адміністратора."
+
+msgid "Firmware"
+msgstr "Прошивка"
+
+msgid "The headset isn't plugged in"
+msgstr "Гарнітуру не підключено"
+
+msgid "Update from an ASUS file..."
+msgstr "Оновити з файлу ASUS..."
+
+msgid "Only ASUS's official package is accepted (like Theta_v0034.zip), checked by its fingerprint. Armorium downloads nothing."
+msgstr "Приймається лише офіційний пакет ASUS (наприклад, Theta_v0034.zip), його перевіряють за відбитком. Armorium нічого не завантажує."
+
+msgid "Write firmware {} to the headset? Keep it plugged straight into the PC and don't unplug it until this is done. The current firmware is backed up first."
+msgstr "Записати прошивку {} у гарнітуру? Підключіть її напряму до ПК і не від'єднуйте, доки все не завершиться. Спершу буде збережено поточну прошивку."
+
+msgid "Write firmware {}"
+msgstr "Записати прошивку {}"
+
+msgid "Cancel"
+msgstr "Скасувати"
+
+msgid "Getting ready..."
+msgstr "Підготовка..."
+
+msgid "Backing up the current firmware..."
+msgstr "Збереження поточної прошивки..."
+
+msgid "Writing... Don't unplug the headset."
+msgstr "Запис... Не від'єднуйте гарнітуру."
+
+msgid "Waiting for the headset to come back..."
+msgstr "Очікування, поки гарнітура повернеться..."
+
+msgid "Checking what was written..."
+msgstr "Перевірка записаного..."
+
+msgid "Updating the firmware uses ASUS's tool and needs Windows."
+msgstr "Оновлення прошивки використовує інструмент ASUS і потребує Windows."
+
+msgid "Armorium downloads the installer from GitHub, checks it and updates itself. Your settings and profiles stay."
+msgstr "Armorium завантажить інсталятор із GitHub, перевірить його й оновиться сам. Ваші налаштування й профілі залишаться."
+
+msgid "Armorium wasn't updated: {}"
+msgstr "Armorium не оновлено: {}"
+
+msgid "Armorium {}"
+msgstr "Armorium {}"
+
+msgid "Armorium {} is available"
+msgstr "Доступна версія Armorium {}"
+
+msgid "Armorium {} is available: Settings → Updates"
+msgstr "Доступна версія Armorium {}: Налаштування → Оновлення"
+
+msgid "Armorium {} is the latest version"
+msgstr "Armorium {} — найновіша версія"
+
+msgid "Check now"
+msgstr "Перевірити зараз"
+
+msgid "Couldn't look for updates"
+msgstr "Не вдалося перевірити оновлення"
+
+msgid "Default output"
+msgstr "За замовчуванням"
+
+msgid "Downloading… {}%"
+msgstr "Завантаження… {}%"
+
+msgid "Get it from the releases page."
+msgstr "Завантажте її зі сторінки релізів."
+
+
+msgid "Look for updates automatically"
+msgstr "Перевіряти оновлення автоматично"
+
+msgid "Looking for a new version…"
+msgstr "Шукаємо нову версію…"
+
+msgid "New versions come from the project's releases on GitHub."
+msgstr "Нові версії беруться з релізів проєкту на GitHub."
+
+msgid "Next profile"
+msgstr "Наступний профіль"
+
+msgid "Once a day; Armorium tells you when there is a new version and installs nothing without you."
+msgstr "Раз на день; Armorium повідомить про нову версію й нічого не встановить без вас."
+
+msgid "Open the releases page"
+msgstr "Відкрити сторінку релізів"
+
+msgid "Press the keys…"
+msgstr "Натисніть клавіші…"
+
+msgid "Reset"
+msgstr "Скинути"
+
+msgid "The installer has started; Armorium closes and starts again when it's done."
+msgstr "Інсталятор запущено; Armorium закриється й запуститься знову, коли все буде готово."
+
+msgid "Update now"
+msgstr "Оновити зараз"
+
+msgid "Updates"
+msgstr "Оновлення"
+
+msgid "{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own."
+msgstr "{} вимикає чи вмикає мікрофон, {} завантажує наступний профіль. Працюють в іграх і коли вікно сховане. Натисніть на клавішу нижче й задайте свою."
+
+msgid "Driver default"
+msgstr "Як у драйвері"
+
+msgid "Format"
+msgstr "Формат"
+
+msgid "Hear yourself"
+msgstr "Чути себе"
+
+msgid "The output format wasn't changed: {}"
+msgstr "Формат виходу не змінено: {}"
+
+msgid "bit"
+msgstr "біт"
+
+msgid "The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload."
+msgstr "Показано вбудовану картинку. Щоб поставити свою, покладіть headset.png (і, якщо хочете, glow-l.png, glow-r.png, glow.txt) у папку headset Armorium і натисніть «Оновити»."

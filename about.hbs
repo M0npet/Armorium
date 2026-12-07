@@ -1,0 +1,20 @@
+Armorium uses the following open-source software. Thank you to its authors.
+
+Licences, with the number of crates under each:
+{{#each overview}}
+  {{{name}}} ({{count}})
+{{/each}}
+
+Slint (the crates slint and i-slint-*) is used under the Slint Royalty-free
+License 2.0; its text and the fonts' licence (Tektur and Onest, SIL Open
+Font License 1.1) follow at the end.
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+Used by: {{#each used_by}}{{crate.name}} {{crate.version}}{{#unless @last}}, {{/unless}}{{/each}}
+================================================================================
+
+{{{text}}}
+
+{{/each}}
