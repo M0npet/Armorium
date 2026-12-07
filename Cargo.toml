@@ -3,22 +3,28 @@
 # The workspace is split so that each layer can be read, tested and reused on
 # its own:
 #
-#   armorium-core     – device model: traits every device driver implements.
-#                      No dependencies, no I/O.
-#   armorium-proto    – reusable chip protocols (e.g. the ENE RGB controller)
+#   armorium-core      device model: traits every driver implements, colours,
+#                      animations. No dependencies, no I/O.
+#   armorium-proto     reusable chip protocols (e.g. the ENE RGB controller)
 #                      written against small bus traits, testable with mocks.
-#   armorium-devices  – one module per supported device + the driver registry.
-#   armorium-rtsuapx  – Windows back end (USB control requests through
+#   armorium-devices   one module per supported device + the driver registry.
+#   armorium-rtsuapx   Windows back end (USB control requests through
 #                      Realtek's RtsUapx driver).
-#   armorium-setup    – driver and firmware setup (RtsUapx from the PC's
-#                      own ASUS files, official ASUS firmware packages).
-#   armorium-cli      – command-line front end.
-#   armorium-gui      – desktop app (Slint).
-#   armorium-installer – Windows installer / updater / uninstaller (one exe
+#   armorium-eq        equaliser and sound effects (pure DSP).
+#   armorium-voice     microphone chain: noise suppression and more (pure DSP).
+#   armorium-apo       the sound engine: an audio processing object that runs
+#                      the DSP inside Windows' audio service.
+#   armorium-engine    puts the engine on outputs and microphones; settings
+#                      files, profiles, volume, loopback.
+#   armorium-setup     driver and firmware setup (RtsUapx from the PC's own
+#                      ASUS files, official ASUS firmware packages).
+#   armorium-cli       command-line front end.
+#   armorium-gui       desktop app (Slint).
+#   armorium-installer Windows installer / updater / uninstaller (one exe
 #                      with the app packed at its end).
 #
 # See docs/ARCHITECTURE.md for the big picture and CONTRIBUTING.md for how to
-# add a device.
+# build, check and add a device.
 
 [workspace]
 resolver = "2"

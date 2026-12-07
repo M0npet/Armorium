@@ -43,6 +43,12 @@ jobs:
       - run: cargo doc --no-deps --workspace --exclude armorium-gui --exclude armorium-cli --exclude armorium-installer
         env:
           RUSTDOCFLAGS: -D warnings
+      # Every crate in the Windows app has a licence we may ship
+      # (about.toml); releases build THIRD-PARTY-LICENSES.txt the same way.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
+      - run: cargo about generate --workspace about.hbs -o THIRD-PARTY-LICENSES.txt
 
   windows:
     runs-on: windows-latest

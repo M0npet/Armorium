@@ -51,12 +51,20 @@ block `R B G` twice (both LEDs); `0x802F←1` on both. Shown in the current
 effect (static shows it as is).
 
 **Per-LED colours** (not stored; `CAH73::SetLEDColors` with 4 colours,
-read from the disassembly, not yet captured): as *Colour*, but the user
-colour is LED 0's and each LED gets its own block: `0xCC` LED 0, `0xCC`
-LED 1, `0xCE` LED 0, `0xCE` LED 1 (the controller moves to the next LED
-after each block). Which physical LED is which: to be checked on the
-headset. Armorium's `frame` (for PC-driven animation) sends only the two
-selects, four blocks and the two applies (10 requests).
+read from the disassembly and checked on the headset): as *Colour*, but
+the user colour is LED 0's and each LED gets its own block: `0xCC` LED 0,
+`0xCC` LED 1, `0xCE` LED 0, `0xCE` LED 1 (the controller moves to the next
+LED after each block). `0xCC` lights the **left** ear cup, `0xCE` the
+**right** one; both LEDs of a controller light the same logo, so the
+headset has two zones. Armorium's `frame` (for PC-driven animation) sends
+only the two selects, four blocks and the two applies (10 requests); the
+headset takes about 30 frames a second.
+
+**Colour correction.** The LEDs make green and blue much brighter than
+red, so raw values look wrong (`FF8000` shows yellow). Armorium sends
+`gain · x^gamma` per channel: R `1.0 · x^2.2`, G `0.45 · x^1.3`,
+B `0.55 · x^2.2`, tuned by eye on firmware 0034 (`ColorCorrection::THETA`;
+`--raw` in the CLI turns it off, as ASUS does).
 
 Not for the Theta in ASUS's library: `SetCustomEffect` (devices 6, 7, 9
 only). `SetLEDFrame` writes one byte to `0x80F2` on both controllers
@@ -94,11 +102,23 @@ The Realtek UAC Extension Unit (`bUnitID 0x19`, `wExtensionCode 0x0BDA`,
 `armorium_proto::rtk_xu`) exists too, but ASUS only uses it to identify the
 bridge; firmware 0034 stalls I²C writes sent through it.
 
+## Firmware
+
+* The bridge runs Keil C51 code from a 64 KiB SPI flash; the version is the
+  USB `bcdDevice` (`REV_0034` in the Windows hardware ID).
+* ASUS publishes firmware 0034 as `Theta_v0034.zip` with its update tool
+  (`USB_Audio_FW_Update_Tool_ASUS.exe`, image in its resources). The tool
+  backs up (`-dumpspi`), writes (`-write`) and verifies (`-verify`) through
+  a temporary Realtek driver. `armorium firmware update` drives that tool;
+  Armorium itself never writes the flash and ships no image.
+* The image has no signature or CRC; the boot loader, the USB descriptors
+  and the configuration block at `0xF000` are the same in every image and
+  must never change, so a bad write can always be redone.
+
 ## Unknown — help wanted
 
 * What each effect `2`–`14` looks like, and the speed / direction
   registers (`0x8022`…) for them.
-* Per-LED colours (ASUS writes the same colour to both LEDs).
 * Access to the codec (I²C slave `0x1C`) for output gain. The Theta has no
   hardware EQ.
 * Linux: whether `snd-usb-audio` lets vendor requests through usbfs

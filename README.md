@@ -1,119 +1,117 @@
 # Armorium
 
-Open-source control software for ASUS / ROG peripherals — lighting, audio
-and device settings without Armoury Crate. Runs on **Windows, Linux and
-macOS**.
+Open-source control software for ASUS / ROG peripherals: lighting, sound,
+microphone and device settings without Armoury Crate. Written in Rust, with
+a Slint desktop app, a command-line tool and a Windows installer.
 
-> Status: early. The first driver (ROG Theta 7.1) controls the headset's
-> lighting (off, reset, effects, colour) on Windows without Armoury Crate.
-> See the roadmap below.
+![Lighting](docs/images/lighting.png)
+
+> **Status: early (0.0.1).** One device so far, the ROG Theta 7.1 headset.
+> Lighting is tested on real hardware. The sound engine (equaliser,
+> effects, microphone) is written and unit-tested, but it has not yet been
+> heard on a real headset. Expect rough edges and
+> [report them](https://github.com/M0npet/armorium/issues).
 
 ## Why
 
-ASUS peripherals are configured through Armoury Crate, which is
-Windows-only, heavy, and occasionally refuses to work with a device until it
-is "updated". Armorium aims to be what Razer users have with OpenRazer +
-Polychromatic: a small, community-maintained tool where anyone who owns a
-device can add support for it.
+ASUS peripherals are set up through Armoury Crate, which runs only on
+Windows, is heavy, and sometimes won't work with a device until it has been
+"updated". Armorium aims to be for ASUS what OpenRazer and Polychromatic are
+for Razer: a small, community-maintained tool that anyone who owns a device
+can add support for.
 
-## Supported devices
+## What it does
 
-| Device        | USB ID      | Lighting        | EQ  | Gain |
-|---------------|-------------|-----------------|-----|------|
-| ROG Theta 7.1 | `0B05:18A9` | off / reset / effects / colour on Windows | — | — |
+| | ROG Theta 7.1 (`0B05:18A9`) |
+|---|---|
+| **Lighting** | Static colour, 7 animations driven from the PC (breathe, rainbow, wave, cycle, strobe, flicker, starry), lighting that follows the music, the headset's 13 built-in effects, one colour per ear cup, colour correction for its LEDs, a startup colour stored in the headset. Lights off while the screen is off, the PC is locked or asleep. |
+| **Sound** (Windows) | 10-band equaliser with presets, bass boost, voice clarity, compressor, virtual 7.1, reverb, per-channel gain, volume, output format. Runs in Armorium's own sound engine inside Windows' audio service. |
+| **Microphone** (Windows) | Noise suppression (RNNoise), noise gate, low cut, clarity, compressor, gain, presets, level and mute, hearing yourself. |
+| **Profiles** | Sound and lighting saved together, switched by hand, from the tray or a hotkey, or automatically while a game runs. |
+| **Driver and firmware** (Windows) | Installs Realtek's RtsUapx driver from ASUS files already on the PC; shows the firmware version and writes ASUS's official firmware package with ASUS's own tool, after backing up the flash. |
+| **Desktop** | Tray icon, start with the system, global hotkeys, notifications; English, Ukrainian and German. |
 
-Your device is not here? See [CONTRIBUTING.md](CONTRIBUTING.md) — adding one
-is a single Rust module.
+Platforms:
 
-## Building
+| | Windows 10/11 | Linux | macOS |
+|---|---|---|---|
+| App, tray, autostart, hotkeys | yes | yes (X11 and Wayland) | app only |
+| Headset lighting | yes | not yet (planned through OpenRGB) | not yet |
+| Sound engine, microphone | yes | not yet (planned through PipeWire) | no |
+| Installer, automatic updates | yes | build from source | build from source |
 
-Requires Rust 1.80 or newer (<https://rustup.rs>).
+Your device is not here? See [CONTRIBUTING.md](CONTRIBUTING.md): a device
+is one Rust module.
+
+![Sound](docs/images/sound.png)
+
+## Install (Windows)
+
+Download `Armorium-Setup-<version>-x64.exe` from
+[Releases](https://github.com/M0npet/armorium/releases) and run it. The
+installer isn't code-signed yet, so Windows SmartScreen may warn about it;
+`SHA256SUMS.txt` next to it has its checksum.
+
+Armorium runs as Administrator: Windows only lets elevated programs talk to
+the headset and change the audio engine. Settings → Updates looks for a new
+release once a day and installs it for you. To remove Armorium, use
+Settings → Apps; this takes the sound engine off every device and gives
+them their own effects back.
+
+**Armorium ships no ASUS or Realtek files and downloads nothing from
+ASUS.** The headset is reached through Realtek's RtsUapx driver (signed by
+Microsoft), which Armoury Crate installs. If it is missing, Device → Driver
+and firmware takes it from Armoury Crate's files on the PC (or a file you
+pick), checks its signature and installs it; Armoury Crate can be removed
+afterwards.
+
+## Build from source
+
+Rust 1.95 or newer (<https://rustup.rs>). Windows needs the MSVC build tools;
+Linux needs `libfontconfig-dev` and `libxkbcommon-dev` (Debian/Ubuntu names).
 
 ```sh
-cargo build --release
-./target/release/armorium drivers
-./target/release/armorium theta led off --dry-run   # print the USB requests only
-./target/release/armorium theta led modes
-./target/release/armorium theta led effect static --dry-run
-./target/release/armorium theta led color 255 0 64 --save --dry-run
+cargo run --release -p armorium-gui -- --demo   # the app, no headset needed
+cargo run --release -p armorium-gui             # the app (elevated prompt on Windows)
+cargo build --release -p armorium-cli           # the `armorium` command
+./target/release/armorium help
+./target/release/armorium theta led color 255 0 64 --dry-run   # prints the USB requests only
 ```
 
-On Windows, run `armorium theta led ...` from an elevated prompt. It
-talks to the headset through Realtek's RtsUapx driver (signed by
-Microsoft), which ASUS Armoury Crate installs as the `RtsUapx` service;
-Armoury Crate itself does not need to run. See
-[`crates/armorium-rtsuapx`](crates/armorium-rtsuapx/src/lib.rs).
-
-Armorium ships no ASUS or Realtek files and downloads nothing. If the
-service is missing but Armoury Crate's AURA Headset Component is on the PC
-(or you have its `R2Clib64.dll`), `armorium setup install [FILE]` (or
-Device > Driver and firmware in the app) takes RtsUapx out of it, checks
-its Microsoft signature and installs it; Armoury Crate can be removed
-afterwards. `armorium firmware update Theta_v0034.zip` writes ASUS's
-official firmware package with ASUS's own tool, after backing up the flash
-(see [`crates/armorium-setup`](crates/armorium-setup/src/lib.rs)).
-
-### Desktop app
-
-```sh
-cargo run --release -p armorium-gui            # elevated prompt on Windows
-cargo run --release -p armorium-gui -- --demo  # no headset needed
-```
-
-The app (Slint, needs Rust 1.95+) has a Synapse-style sidebar and a
-Lighting page with a live preview of both ear cups, the PC-driven
-animations, the headset's own effects, a colour picker, speed and
-brightness. On Linux it builds with `libfontconfig-dev` and
-`libxkbcommon-dev` installed.
-
-### Windows installer and updates
+The Windows installer:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\package.ps1   # dist\Armorium-Setup-<version>-x64.exe
 ```
 
-The installer (crate `armorium-installer`) is one exe with the app packed
-at its end. It installs into `%ProgramFiles%\Armorium`, adds a Start menu
-shortcut and an entry in Settings → Apps, and switches an installed sound
-engine over to the new DLL on updates; `uninstall.exe` takes the engine
-off every output and microphone (their own effects come back) and removes
-the RtsUapx driver only if Armorium installed it. `/S` runs without
-questions.
+Pushing a tag `vX.Y.Z` (the version in `Cargo.toml`) builds the installer on
+GitHub Actions and publishes it as a release.
 
-Pushing a tag `vX.Y.Z` (the version in `Cargo.toml`) builds the installer
-on GitHub Actions and publishes a release with `SHA256SUMS.txt`. The app
-(Settings → Updates) looks for the latest release once a day; on Windows
-it downloads the installer, checks its SHA-256 and updates itself. The
-`dist` build profile (fat LTO, one code unit, no symbols) is what
-releases ship.
+## Documentation
 
-## Project layout
-
-```
-crates/
-  armorium-core     device model (traits), no dependencies, no I/O
-  armorium-proto    reusable chip protocols (ENE RGB, ...) + mock buses
-  armorium-devices  one module per device + the driver registry
-  armorium-rtsuapx  Windows back end (Realtek RtsUapx driver)
-  armorium-setup    RtsUapx from the PC's ASUS files, firmware packages
-  armorium-cli      the `armorium` command
-  armorium-gui      the desktop app (Slint)
-  armorium-installer Windows installer, updater and uninstaller
-docs/
-  ARCHITECTURE.md  how the pieces fit together
-  devices/         what is known about each device's protocol
-```
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the crates, threads and
+  the sound engine fit together.
+- [docs/devices/rog-theta-7.1.md](docs/devices/rog-theta-7.1.md): what is
+  known about the headset's protocol.
+- [CONTRIBUTING.md](CONTRIBUTING.md): building, checks, translations,
+  adding a device.
+- [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md).
 
 ## Roadmap
 
-1. USB back end for Linux/macOS (see
-   [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#platforms)).
-2. ROG Theta 7.1: name the effects and their speeds, then gain.
-3. Desktop app: equaliser (Equalizer APO), tray icon.
-4. Background service: turn lighting off when the screen sleeps.
+1. Test the sound engine and the microphone chain on real hardware.
+2. Linux: headset lighting (OpenRGB), equaliser and microphone (PipeWire).
+3. ROG Theta 7.1: names and speeds of the built-in effects, an effect
+   editor.
+4. More ASUS devices.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Armorium is not affiliated with ASUS; "ASUS"
-and "ROG" are trademarks of ASUSTeK Computer Inc. and are used only to name
-the hardware this software works with.
+MIT, see [LICENSE](LICENSE). The licences of the libraries and fonts
+Armorium uses are listed in `THIRD-PARTY-LICENSES.txt`, which comes with
+every release. The app is built with [Slint](https://slint.dev) under its
+Royalty-free License 2.0 (attribution in Settings → About).
+
+Armorium is not affiliated with or endorsed by ASUS. ASUS, ROG and their
+logos are trademarks of ASUSTeK Computer Inc. and are used only to name the
+hardware Armorium works with.

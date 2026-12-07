@@ -283,8 +283,8 @@ mod tests {
 
     #[test]
     fn desktop_entry_quotes_the_path() {
-        let e = desktop_entry("/home/mk/My Apps/armorium-gui");
-        assert!(e.contains("Exec=\"/home/mk/My Apps/armorium-gui\" --tray\n"));
+        let e = desktop_entry("/home/user/My Apps/armorium-gui");
+        assert!(e.contains("Exec=\"/home/user/My Apps/armorium-gui\" --tray\n"));
         assert!(e.starts_with("[Desktop Entry]\nType=Application\n"));
         let e = desktop_entry("/opt/a$b\"c%");
         assert!(e.contains(r#"Exec="/opt/a\\$b\\"c%%" --tray"#), "{e}");
