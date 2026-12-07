@@ -101,6 +101,7 @@ export component AppWindow inherits Window {
     in-out property <bool> fx-surround;
     in property <int> fx-reverb;
     in property <[float]> fx-channels; // dB, FL FR C LFE BL BR SL SR
+    in property <[float]> out-peaks; // 0..1, dB scale, same order
     in property <[string]> fx-names;
     // Windows' side of the output.
     in property <bool> out-found;
@@ -839,6 +840,7 @@ export component AppWindow inherits Window {
                 eq-preset: root.eq-preset;
                 fx-bass: root.fx-bass;
                 fx-channels: root.fx-channels;
+                out-peaks: root.out-peaks;
                 fx-clarity: root.fx-clarity;
                 fx-compressor: root.fx-compressor;
                 fx-names: root.fx-names;

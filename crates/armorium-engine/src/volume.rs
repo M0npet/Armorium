@@ -151,3 +151,41 @@ impl Drop for Meter {
         }
     }
 }
+
+/// Per-channel peak meter of an output. Windows measures an output while
+/// anything plays on it (no stream of our own needed); silent, it reads 0.
+pub struct OutputMeter {
+    meter: IAudioMeterInformation,
+    peaks: Vec<f32>,
+}
+
+impl OutputMeter {
+    /// Opens the meter of output `id`.
+    ///
+    /// # Errors
+    ///
+    /// The COM error when the endpoint cannot be found or has no meter.
+    pub fn open(id: &str) -> io::Result<Self> {
+        let dev = device(id)?;
+        // SAFETY: COM calls on a live device.
+        unsafe {
+            let meter: IAudioMeterInformation = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+            let n = meter.GetMeteringChannelCount().map_err(err)? as usize;
+            Ok(Self {
+                meter,
+                peaks: vec![0.0; n],
+            })
+        }
+    }
+
+    /// Peak of each channel since the last call, 0.0..=1.0, in the
+    /// output's channel order.
+    pub fn channels(&mut self) -> &[f32] {
+        // SAFETY: `meter` is a live interface; the slice has one value per
+        // metered channel.
+        if unsafe { self.meter.GetChannelsPeakValues(&mut self.peaks) }.is_err() {
+            self.peaks.fill(0.0);
+        }
+        &self.peaks
+    }
+}

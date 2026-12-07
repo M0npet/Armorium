@@ -112,6 +112,8 @@ Armorium uses are listed in `THIRD-PARTY-LICENSES.txt`, which comes with
 every release. The app is built with [Slint](https://slint.dev) under its
 Royalty-free License 2.0 (attribution in Settings → About).
 
+[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
+
 Armorium is not affiliated with or endorsed by ASUS. ASUS, ROG and their
 logos are trademarks of ASUSTeK Computer Inc. and are used only to name the
 hardware Armorium works with.

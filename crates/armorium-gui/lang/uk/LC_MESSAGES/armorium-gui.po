@@ -320,7 +320,7 @@ msgid "Muted"
 msgstr "Вимкнено"
 
 msgid "Mute"
-msgstr "Вимкнути мікрофон"
+msgstr "Вимкнути звук"
 
 msgid "Sound engine"
 msgstr "Звуковий рушій"

@@ -17,6 +17,8 @@ export component SoundTab inherits ScrollView {
     in property <int> eq-preset;
     in property <float> fx-bass;
     in property <[float]> fx-channels;
+    // Peak of each channel on the output, 0..1 on a dB scale.
+    in property <[float]> out-peaks;
     in property <float> fx-clarity;
     in property <float> fx-compressor;
     in property <[string]> fx-names;
@@ -335,17 +337,37 @@ export component SoundTab inherits ScrollView {
                         for col in [0, 4]: VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 6px;
-                            for k in [0, 1, 2, 3]: MicSlider {
-                                label: root.fx-names[col + k];
-                                label-width: 34px;
-                                value-width: 50px;
-                                value: root.fx-channels[col + k];
-                                lo: -24;
-                                hi: 6;
-                                unit: "dB";
-                                accent: root.accent;
-                                changed(v) => {
-                                    root.fx-channel-changed(col + k, Math.round(v * 2) / 2);
+                            for k in [0, 1, 2, 3]: HorizontalLayout {
+                                spacing: 8px;
+                                // Level of the channel on the output, like a
+                                // mixer strip (0..1 on a dB scale).
+                                Rectangle {
+                                    width: 4px;
+                                    y: (parent.height - self.height) / 2;
+                                    height: 22px;
+                                    border-radius: 2px;
+                                    background: #ffffff14;
+                                    property <float> level: min(1, root.out-peaks[col + k]);
+                                    Rectangle {
+                                        y: parent.height * (1 - parent.level);
+                                        height: parent.height * parent.level;
+                                        border-radius: 2px;
+                                        background: parent.level > 0.95 ? Palette.bad : Palette.ok;
+                                    }
+                                }
+                                MicSlider {
+                                    horizontal-stretch: 1;
+                                    label: root.fx-names[col + k];
+                                    label-width: 34px;
+                                    value-width: 50px;
+                                    value: root.fx-channels[col + k];
+                                    lo: -24;
+                                    hi: 6;
+                                    unit: "dB";
+                                    accent: root.accent;
+                                    changed(v) => {
+                                        root.fx-channel-changed(col + k, Math.round(v * 2) / 2);
+                                    }
                                 }
                             }
                         }

@@ -69,7 +69,7 @@ pub use sys::*;
 #[cfg(windows)]
 mod sys {
     use armorium_engine::volume;
-    pub use volume::Meter;
+    pub use volume::{Meter, OutputMeter};
 
     /// The active endpoint (an input when `capture`) whose device name
     /// contains `pattern`.
@@ -145,6 +145,17 @@ mod sys {
     //! Other systems: no level, mute or engine yet (PipeWire later).
 
     pub struct Meter;
+
+    pub struct OutputMeter;
+
+    impl OutputMeter {
+        pub fn open(_: &str) -> std::io::Result<Self> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        pub fn channels(&mut self) -> &[f32] {
+            &[]
+        }
+    }
 
     impl Meter {
         pub fn start(_: &str) -> std::io::Result<Self> {

@@ -7,6 +7,30 @@ version may change settings files or the command line).
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-07
+
+### Fixed
+
+- With the sound engine on, the output played nothing: Windows couldn't
+  open any stream on it (`E_NOTIMPL`). The audio engine creates effect
+  APOs inside a COM aggregate, and the engine's class factory refused
+  that. It now supports aggregation; the microphone engine, which uses
+  the same factory, gets the same fix.
+- The engine accepted an input and an output with different channel
+  counts although it only works in place; it now refuses them, as its
+  registration says.
+- Sound tab → Output: the mute row was labelled "Вимкнути мікрофон" in
+  Ukrainian.
+
+### Added
+
+- `armorium-apo` answers to `IAudioSystemEffects2` (with no named
+  effects).
+- An optional trace of what Windows asks the engine: create an empty
+  `%ProgramData%\Armorium\apo-trace.log` that `audiodg.exe` may write to.
+- `cargo run -p armorium-apo --example harness` drives the engine DLL the
+  way the audio engine does, without installing it.
+
 ## [0.0.3] - 2026-12-07
 
 ### Fixed
@@ -90,7 +114,8 @@ First public version. One device: the ASUS ROG Theta 7.1 headset
 - One exe with the app inside: Start menu entry, Settings → Apps entry,
   silent mode (`/S`), clean uninstall; `SHA256SUMS.txt` with every release.
 
-[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.3...HEAD
+[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.4...HEAD
+[0.0.4]: https://github.com/M0npet/armorium/compare/v0.0.3...v0.0.4
 [0.0.3]: https://github.com/M0npet/armorium/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/M0npet/armorium/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/M0npet/armorium/releases/tag/v0.0.1
