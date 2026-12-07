@@ -204,10 +204,10 @@ mod win {
             };
             show(
                 "Initialize(APOInitSystemEffects2)",
-                &apo.Initialize(
-                    std::mem::size_of_val(&init) as u32,
-                    std::ptr::addr_of!(init).cast(),
-                ),
+                &apo.Initialize(std::slice::from_raw_parts(
+                    std::ptr::addr_of!(init).cast::<u8>(),
+                    std::mem::size_of_val(&init),
+                )),
             );
             show("GetLatency", &apo.GetLatency());
 
