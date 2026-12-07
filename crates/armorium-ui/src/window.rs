@@ -13,15 +13,15 @@ use std::{
 use tiny_skia::Pixmap;
 use winit::{
     application::ApplicationHandler,
-    dpi::PhysicalSize,
-    event::{ElementState, MouseButton, StartCause, WindowEvent},
+    dpi::LogicalSize,
+    event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key as WinitKey, NamedKey},
     window::{CursorIcon, ResizeDirection, Window, WindowId},
 };
 
 use crate::{
-    canvas::Canvas,
+    canvas::{to_px, Canvas},
     geom::Rect,
     text::Text,
     ui::{Input, Key, Memory, Ui, WindowCommand},
@@ -35,6 +35,8 @@ const RESIZE_EDGE: f32 = 6.0;
 /// A frame may ask for another one ([`Ui::changed`]); this many in a row
 /// at most, so a mistake in the app can't spin forever.
 const MAX_PASSES: usize = 4;
+/// How far one notch of the mouse wheel scrolls, in units.
+const WHEEL_NOTCH: f32 = 48.0;
 /// Where the mouse is when it is not over the window.
 const NOWHERE: (f32, f32) = (-1.0e6, -1.0e6);
 
@@ -49,12 +51,16 @@ pub trait App {
 pub struct Options {
     /// Title (shown in the taskbar; the window draws its own title bar).
     pub title: String,
-    /// Size in pixels.
+    /// Size in units: pixels on a display at 100 %, more of them on a
+    /// scaled one (see [`Ui::size`]).
     pub size: (u32, u32),
     /// Smallest size the user can resize to.
     pub min_size: (u32, u32),
     /// Font files for [`Text`].
     pub fonts: Vec<&'static [u8]>,
+    /// The app's own magnification on top of the display's: 1.0 draws a
+    /// unit as the display's scale says, 1.25 a quarter bigger.
+    pub zoom: f32,
     /// What shows behind the window. Only Windows draws Acrylic and Mica;
     /// elsewhere the window is solid.
     pub backdrop: Backdrop,
@@ -80,6 +86,8 @@ struct Shown {
     surface: Surface,
     /// The window's picture; parts of it are redrawn and shown.
     frame: Pixmap,
+    /// Pixels per unit on the window's display (1.5 at 150 %).
+    scale: f32,
 }
 
 struct Runner<A: App> {
@@ -91,7 +99,7 @@ struct Runner<A: App> {
     input: Input,
     /// Redraw everything on the next frame.
     full: bool,
-    /// Parts to redraw on the next frame.
+    /// Parts to redraw on the next frame, in units.
     damage: Vec<Rect>,
     last_press: Option<(Instant, (f32, f32))>,
     cursor: CursorIcon,
@@ -129,14 +137,17 @@ impl<A: App> Runner<A> {
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Shown, String> {
         let (w, h) = self.options.size;
         let (mw, mh) = self.options.min_size;
+        let zoom = self.options.zoom;
         let glass = cfg!(windows) && self.options.backdrop != Backdrop::Solid;
         let attrs = Window::default_attributes()
             .with_title(&self.options.title)
             .with_decorations(false)
             // The pixels' own transparency reaches the screen.
             .with_transparent(glass)
-            .with_inner_size(PhysicalSize::new(w, h))
-            .with_min_inner_size(PhysicalSize::new(mw, mh));
+            // In units: the system makes the window bigger on a scaled
+            // display, and we draw everything bigger to match.
+            .with_inner_size(LogicalSize::new(w as f32 * zoom, h as f32 * zoom))
+            .with_min_inner_size(LogicalSize::new(mw as f32 * zoom, mh as f32 * zoom));
         let window = Rc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         #[cfg(windows)]
         {
@@ -151,10 +162,13 @@ impl<A: App> Runner<A> {
         }
         let frame =
             Pixmap::new(size.width.max(1), size.height.max(1)).ok_or("the window has no size")?;
+        let scale = window.scale_factor() as f32 * zoom;
+        self.text.scale = scale;
         Ok(Shown {
             window,
             surface,
             frame,
+            scale,
         })
     }
 
@@ -202,7 +216,10 @@ impl<A: App> Runner<A> {
             return None;
         }
         let (x, y) = self.input.mouse;
-        let (w, h) = (s.frame.width() as f32, s.frame.height() as f32);
+        let (w, h) = (
+            s.frame.width() as f32 / s.scale,
+            s.frame.height() as f32 / s.scale,
+        );
         let (l, r) = (x < RESIZE_EDGE, x >= w - RESIZE_EDGE);
         let (t, b) = (y < RESIZE_EDGE, y >= h - RESIZE_EDGE);
         Some(match (l, r, t, b) {
@@ -227,13 +244,20 @@ impl<A: App> Runner<A> {
         }
     }
 
-    /// Runs the app's frame function over one part of the window.
+    /// Runs the app's frame function over one part of the window (given
+    /// in pixels).
     fn pass(&mut self, area: Rect) {
         let Some(shown) = self.shown.as_mut() else {
             return;
         };
-        let size = (shown.frame.width() as f32, shown.frame.height() as f32);
-        let whole = Rect::new(0.0, 0.0, size.0, size.1);
+        let scale = shown.scale;
+        let whole = Rect::new(
+            0.0,
+            0.0,
+            shown.frame.width() as f32,
+            shown.frame.height() as f32,
+        );
+        let size = (whole.w / scale, whole.h / scale);
         let area = area.snap_out().intersect(&whole);
         if area.is_empty() {
             return;
@@ -255,12 +279,13 @@ impl<A: App> Runner<A> {
             None => shown.frame.as_mut(),
         };
         let mut ui = Ui {
-            canvas: Canvas::new(target, if is_whole { whole } else { area }),
+            canvas: Canvas::new(target, if is_whole { whole } else { area }, scale),
             text: &mut self.text,
             input: &self.input,
             memory: &mut self.memory,
             size,
             now: Instant::now(),
+            clip: None,
         };
         self.app.frame(&mut ui);
         if let Some(p) = part {
@@ -286,7 +311,9 @@ impl<A: App> Runner<A> {
                 let whole = self.whole();
                 self.pass(whole);
             } else {
+                let scale = self.shown.as_ref().map_or(1.0, |s| s.scale);
                 for r in std::mem::take(&mut self.damage) {
+                    let r = to_px(r, scale).snap_out();
                     self.pass(r);
                     shown_damage.push(r);
                 }
@@ -298,6 +325,7 @@ impl<A: App> Runner<A> {
             self.input.pressed = false;
             self.input.released = false;
             self.input.double = false;
+            self.input.wheel = 0.0;
             self.input.typed.clear();
             self.input.keys.clear();
             // The frame may have moved controls under the mouse.
@@ -321,19 +349,21 @@ impl<A: App> Runner<A> {
         self.present(all, &shown_damage);
         #[cfg(windows)]
         crate::win32::publish(
+            self.shown.as_ref().map_or(1.0, |s| s.scale),
             &self.memory.captions,
             self.memory.hits.iter().map(|&(r, _)| r),
         );
         self.after_frame();
     }
 
+    /// The whole window, in pixels.
     fn whole(&self) -> Rect {
         self.shown.as_ref().map_or(Rect::default(), |s| {
             Rect::new(0.0, 0.0, s.frame.width() as f32, s.frame.height() as f32)
         })
     }
 
-    /// Copies the redrawn parts to the window.
+    /// Copies the redrawn parts (in pixels) to the window.
     fn present(&mut self, all: bool, parts: &[Rect]) {
         let whole = self.whole();
         let Some(shown) = self.shown.as_mut() else {
@@ -500,8 +530,28 @@ impl<A: App> ApplicationHandler for Runner<A> {
                 self.full = true;
                 self.request_redraw();
             }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                // Moved to a display with another scale (or the user
+                // changed it). The system resizes the window to match;
+                // `Resized` follows and draws the frame.
+                if let Some(s) = self.shown.as_mut() {
+                    s.scale = scale_factor as f32 * self.options.zoom;
+                    self.text.scale = s.scale;
+                }
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let scale = self.shown.as_ref().map_or(1.0, |s| s.scale);
+                // Down the page is positive.
+                self.input.wheel -= match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y * WHEEL_NOTCH,
+                    MouseScrollDelta::PixelDelta(p) => p.y as f32 / scale,
+                };
+                self.full = true;
+                self.request_redraw();
+            }
             WindowEvent::CursorMoved { position, .. } => {
-                self.input.mouse = (position.x as f32, position.y as f32);
+                let scale = self.shown.as_ref().map_or(1.0, |s| s.scale);
+                self.input.mouse = (position.x as f32 / scale, position.y as f32 / scale);
                 if !self.input.down {
                     if let Some(dir) = self.resize_edge() {
                         self.set_cursor(dir.into());
@@ -544,7 +594,7 @@ impl<A: App> ApplicationHandler for Runner<A> {
                         }
                     }
                 }
-                if self.memory.focus.is_some() {
+                if self.memory.focus.is_some() || self.memory.popup.is_some() {
                     self.full = true;
                     self.request_redraw();
                 }

@@ -3,6 +3,10 @@
 //! A [`Canvas`] covers one rectangle of the window, the part being redrawn.
 //! Everything is given in window coordinates; what falls outside is skipped
 //! early, so redrawing a small part of the window costs little.
+//!
+//! Window coordinates are the app's units: on a display scaled to 150 %
+//! one unit is 1.5 pixels. The canvas does the multiplying, so shapes and
+//! text stay sharp at any scale; only [`Canvas::pixel`] counts real pixels.
 
 use std::cell::RefCell;
 
@@ -103,29 +107,86 @@ pub struct Layer {
 /// A drawing surface over one part of the window.
 pub struct Canvas<'a> {
     pm: PixmapMut<'a>,
-    /// The part of the window this canvas covers.
-    area: Rect,
+    /// The part of the window this canvas covers, in pixels.
+    px: Rect,
+    /// Pixels per unit.
+    scale: f32,
+}
+
+/// `r` in pixels at `scale` pixels per unit.
+pub(crate) fn to_px(r: Rect, scale: f32) -> Rect {
+    Rect::new(r.x * scale, r.y * scale, r.w * scale, r.h * scale)
+}
+
+/// `r` in pixels, its edges moved to the nearest pixel edge: two shapes
+/// that touch in units still touch in pixels.
+fn round_px(r: Rect, scale: f32) -> Rect {
+    let (x, y) = ((r.x * scale).round(), (r.y * scale).round());
+    Rect::new(
+        x,
+        y,
+        (r.right() * scale).round() - x,
+        (r.bottom() * scale).round() - y,
+    )
 }
 
 impl<'a> Canvas<'a> {
-    /// A canvas over `pm`, which shows the window's `area` (whole pixels,
-    /// the same size as `pm`).
-    pub fn new(pm: PixmapMut<'a>, area: Rect) -> Self {
-        Self { pm, area }
+    /// A canvas over `pm`, which shows the part `px` of the window (in
+    /// whole pixels, the same size as `pm`) at `scale` pixels per unit.
+    pub fn new(pm: PixmapMut<'a>, px: Rect, scale: f32) -> Self {
+        Self { pm, px, scale }
     }
 
     /// The part of the window being drawn.
     pub fn area(&self) -> Rect {
-        self.area
+        to_px(self.px, 1.0 / self.scale)
+    }
+
+    /// Pixels per unit.
+    pub fn scale(&self) -> f32 {
+        self.scale
     }
 
     /// Whether anything in `r` would be visible.
     pub fn sees(&self, r: Rect) -> bool {
-        r.intersects(&self.area)
+        to_px(r, self.scale).intersects(&self.px)
     }
 
+    /// From units to this canvas's pixels.
     fn ts(&self) -> Transform {
-        Transform::from_translate(-self.area.x, -self.area.y)
+        Transform::from_scale(self.scale, self.scale).post_translate(-self.px.x, -self.px.y)
+    }
+
+    /// A copy of the pixels under `r` (cut to this canvas) with the place
+    /// they came from, for drawing that must not spill outside `r`: draw
+    /// on a canvas over the copy, then [`Canvas::put`] it back.
+    pub(crate) fn cut(&self, r: Rect) -> Option<(Pixmap, Rect)> {
+        let at = to_px(r, self.scale).snap_out().intersect(&self.px);
+        if at.is_empty() {
+            return None;
+        }
+        let mut pm = Pixmap::new(at.w as u32, at.h as u32)?;
+        let stride = self.pm.width() as usize * 4;
+        let (x, y) = ((at.x - self.px.x) as usize, (at.y - self.px.y) as usize);
+        let w = at.w as usize * 4;
+        let src = self.pm.as_ref().data();
+        for (row, line) in pm.data_mut().chunks_exact_mut(w).enumerate() {
+            let from = (y + row) * stride + x * 4;
+            line.copy_from_slice(&src[from..from + w]);
+        }
+        Some((pm, at))
+    }
+
+    /// Puts back what [`Canvas::cut`] gave.
+    pub(crate) fn put(&mut self, pm: &Pixmap, at: Rect) {
+        let stride = self.pm.width() as usize * 4;
+        let (x, y) = ((at.x - self.px.x) as usize, (at.y - self.px.y) as usize);
+        let w = at.w as usize * 4;
+        let dst = self.pm.data_mut();
+        for (row, line) in pm.data().chunks_exact(w).enumerate() {
+            let to = (y + row) * stride + x * 4;
+            dst[to..to + w].copy_from_slice(line);
+        }
     }
 
     /// Draws `draw` over `r` through `layer`: it only runs when `key` (a
@@ -138,7 +199,8 @@ impl<'a> Canvas<'a> {
         key: u64,
         draw: impl FnOnce(&mut Canvas<'_>),
     ) {
-        let r = r.snap_out();
+        let visible = self.sees(r);
+        let r = to_px(r, self.scale).snap_out();
         if r.is_empty() {
             return;
         }
@@ -150,16 +212,16 @@ impl<'a> Canvas<'a> {
             let Some(mut pm) = Pixmap::new(r.w as u32, r.h as u32) else {
                 return;
             };
-            draw(&mut Canvas::new(pm.as_mut(), r));
+            draw(&mut Canvas::new(pm.as_mut(), r, self.scale));
             layer.kept = Some((key, r, pm));
         }
-        if !self.sees(r) {
+        if !visible {
             return;
         }
         if let Some((_, _, pm)) = &layer.kept {
             self.pm.draw_pixmap(
-                (r.x - self.area.x) as i32,
-                (r.y - self.area.y) as i32,
+                (r.x - self.px.x) as i32,
+                (r.y - self.px.y) as i32,
                 pm.as_ref(),
                 &PixmapPaint::default(),
                 Transform::identity(),
@@ -173,10 +235,12 @@ impl<'a> Canvas<'a> {
         if c.a == 0 || !self.sees(r) {
             return;
         }
+        let r = round_px(r, self.scale);
         if let Some(rect) = tiny_skia::Rect::from_xywh(r.x, r.y, r.w, r.h) {
             let mut p = solid(c);
             p.anti_alias = false;
-            self.pm.fill_rect(rect, &p, self.ts(), None);
+            let ts = Transform::from_translate(-self.px.x, -self.px.y);
+            self.pm.fill_rect(rect, &p, ts, None);
         }
     }
 
@@ -309,17 +373,21 @@ impl<'a> Canvas<'a> {
             ..Stroke::default()
         };
         let ts = Transform::from_scale(r.w / view, r.h / view)
-            .post_translate(r.x - self.area.x, r.y - self.area.y);
+            .post_translate(r.x, r.y)
+            .post_concat(self.ts());
         self.pm.stroke_path(&path, &solid(line), &stroke, ts, None);
     }
 
     /// A picture stretched to `r`.
     pub fn image(&mut self, img: &Image, r: Rect) {
-        let r = r.snap_out();
-        if !self.sees(r) || r.is_empty() {
+        if !self.sees(r) {
             return;
         }
-        let (x, y) = ((r.x - self.area.x) as i32, (r.y - self.area.y) as i32);
+        let r = to_px(r, self.scale).snap_out();
+        if r.is_empty() {
+            return;
+        }
+        let (x, y) = ((r.x - self.px.x) as i32, (r.y - self.px.y) as i32);
         let pm = &mut self.pm;
         img.with_scaled(r.w as u32, r.h as u32, |scaled| {
             pm.draw_pixmap(
@@ -337,7 +405,7 @@ impl<'a> Canvas<'a> {
     /// Only the mask's `part` (in the mask file's own pixels) is looked at:
     /// pass the box around its lit pixels to keep this cheap.
     pub fn mask(&mut self, img: &Image, r: Rect, part: Rect, c: Color) {
-        let r = r.snap_out();
+        let r = to_px(r, self.scale).snap_out();
         let (iw, ih) = img.size();
         let lit = Rect::new(
             r.x + part.x / iw * r.w,
@@ -347,11 +415,11 @@ impl<'a> Canvas<'a> {
         )
         .snap_out()
         .intersect(&r)
-        .intersect(&self.area);
+        .intersect(&self.px);
         if lit.is_empty() || c.a == 0 {
             return;
         }
-        let (ox, oy) = (self.area.x, self.area.y);
+        let (ox, oy) = (self.px.x, self.px.y);
         let stride = self.pm.width() as usize * 4;
         let out = self.pm.data_mut();
         img.with_scaled(r.w as u32, r.h as u32, |scaled| {
@@ -373,9 +441,9 @@ impl<'a> Canvas<'a> {
     }
 
     /// Blends one pixel of colour `c` with coverage `a` (0-255): the way
-    /// text is drawn.
+    /// text is drawn. `x` and `y` count the window's real pixels.
     pub fn pixel(&mut self, x: i32, y: i32, c: Color, a: u32) {
-        let (px, py) = (x - self.area.x as i32, y - self.area.y as i32);
+        let (px, py) = (x - self.px.x as i32, y - self.px.y as i32);
         if px < 0 || py < 0 || px >= self.pm.width() as i32 || py >= self.pm.height() as i32 {
             return;
         }
@@ -514,7 +582,7 @@ mod tests {
     #[test]
     fn drawing_outside_the_area_is_skipped() {
         let mut pm = Pixmap::new(10, 10).unwrap();
-        let mut c = Canvas::new(pm.as_mut(), Rect::new(100.0, 100.0, 10.0, 10.0));
+        let mut c = Canvas::new(pm.as_mut(), Rect::new(100.0, 100.0, 10.0, 10.0), 1.0);
         c.fill(Rect::new(0.0, 0.0, 50.0, 50.0), Color::WHITE);
         c.fill(Rect::new(105.0, 105.0, 50.0, 50.0), Color::WHITE);
         c.pixel(100, 100, Color::WHITE, 255);
@@ -522,5 +590,34 @@ mod tests {
         assert_eq!(pm.pixel(0, 0).unwrap().alpha(), 255);
         assert_eq!(pm.pixel(1, 1).unwrap().alpha(), 0);
         assert_eq!(pm.pixel(6, 6).unwrap().alpha(), 255);
+    }
+
+    #[test]
+    fn a_scaled_canvas_draws_in_units() {
+        // The window's pixels 30..50 at 150 %: units 20..33.3.
+        let mut pm = Pixmap::new(20, 20).unwrap();
+        let mut c = Canvas::new(pm.as_mut(), Rect::new(30.0, 30.0, 20.0, 20.0), 1.5);
+        assert!(c.sees(Rect::new(21.0, 21.0, 1.0, 1.0)));
+        assert!(!c.sees(Rect::new(10.0, 10.0, 9.0, 9.0)));
+        // Units 22..24 are pixels 33..36: 3..6 on this canvas.
+        c.fill(Rect::new(22.0, 22.0, 2.0, 2.0), Color::WHITE);
+        assert_eq!(pm.pixel(2, 2).unwrap().alpha(), 0);
+        assert_eq!(pm.pixel(3, 3).unwrap().alpha(), 255);
+        assert_eq!(pm.pixel(5, 5).unwrap().alpha(), 255);
+        assert_eq!(pm.pixel(6, 6).unwrap().alpha(), 0);
+    }
+
+    #[test]
+    fn a_cut_goes_back_where_it_came_from() {
+        let mut pm = Pixmap::new(10, 10).unwrap();
+        let mut c = Canvas::new(pm.as_mut(), Rect::new(0.0, 0.0, 10.0, 10.0), 1.0);
+        let (mut part, at) = c.cut(Rect::new(4.0, 4.0, 20.0, 2.0)).unwrap();
+        assert_eq!(at, Rect::new(4.0, 4.0, 6.0, 2.0));
+        Canvas::new(part.as_mut(), at, 1.0).fill(Rect::new(0.0, 0.0, 99.0, 99.0), Color::WHITE);
+        c.put(&part, at);
+        assert_eq!(pm.pixel(4, 4).unwrap().alpha(), 255);
+        assert_eq!(pm.pixel(9, 5).unwrap().alpha(), 255);
+        assert_eq!(pm.pixel(3, 4).unwrap().alpha(), 0);
+        assert_eq!(pm.pixel(4, 6).unwrap().alpha(), 0);
     }
 }

@@ -23,7 +23,7 @@ const CACHE_LIMIT: usize = 600;
 pub struct Font {
     /// Family name, as inside the font file.
     pub family: &'static str,
-    /// Size in pixels.
+    /// Size in window units (pixels at 100 % display scale).
     pub size: f32,
     /// Weight: 400 regular, 500 medium, 600 semibold.
     pub weight: u16,
@@ -84,6 +84,9 @@ pub struct Text {
     fonts: FontSystem,
     glyphs: SwashCache,
     shaped: HashMap<Key, Shaped>,
+    /// Pixels per window unit: text is shaped at its real pixel size, so
+    /// it is as sharp on a scaled display as on a plain one.
+    pub(crate) scale: f32,
 }
 
 impl Text {
@@ -98,6 +101,7 @@ impl Text {
             fonts: FontSystem::new_with_locale_and_db("en-US".into(), db),
             glyphs: SwashCache::new(),
             shaped: HashMap::new(),
+            scale: 1.0,
         }
     }
 
@@ -110,8 +114,9 @@ impl Text {
             font,
             0.0,
             Fit::Line,
+            self.scale,
         );
-        (s.w, s.h)
+        (s.w / self.scale, s.h / self.scale)
     }
 
     /// Height of `text` wrapped at `width`, at most `lines` lines.
@@ -123,8 +128,9 @@ impl Text {
             font,
             width,
             Fit::Wrap(lines),
+            self.scale,
         )
-        .h
+        .h / self.scale
     }
 
     /// Draws `text` inside `r`.
@@ -143,7 +149,10 @@ impl Text {
         if !canvas.sees(r) || color.a == 0 || text.is_empty() {
             return;
         }
-        let s = shape(&mut self.shaped, &mut self.fonts, text, font, r.w, fit);
+        let k = canvas.scale();
+        let s = shape(&mut self.shaped, &mut self.fonts, text, font, r.w, fit, k);
+        // From here on in pixels.
+        let r = crate::canvas::to_px(r, k);
         let x = match ax {
             Align::Start => r.x,
             Align::Center => r.x + (r.w - s.w) / 2.0,
@@ -169,7 +178,8 @@ impl Text {
     }
 }
 
-/// Shapes `text`, or finds it shaped already.
+/// Shapes `text`, or finds it shaped already. `font.size` and `width` are
+/// in units; the result is in pixels.
 fn shape<'a>(
     shaped: &'a mut HashMap<Key, Shaped>,
     fonts: &mut FontSystem,
@@ -177,21 +187,23 @@ fn shape<'a>(
     font: Font,
     width: f32,
     fit: Fit,
+    scale: f32,
 ) -> &'a mut Shaped {
     if shaped.len() > CACHE_LIMIT {
         shaped.clear();
     }
     let bounded = fit != Fit::Line;
+    let (size, width) = (font.size * scale, width * scale);
     let key = Key {
         text: text.to_owned(),
         family: font.family,
-        size: font.size.to_bits(),
+        size: size.to_bits(),
         weight: font.weight,
         width: if bounded { width.to_bits() } else { 0 },
         fit,
     };
     shaped.entry(key).or_insert_with(|| {
-        let mut buffer = Buffer::new(fonts, Metrics::new(font.size, font.size * LINE));
+        let mut buffer = Buffer::new(fonts, Metrics::new(size, size * LINE));
         match fit {
             Fit::Line => buffer.set_wrap(Wrap::None),
             Fit::Elide => {

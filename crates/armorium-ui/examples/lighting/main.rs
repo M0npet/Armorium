@@ -2,7 +2,7 @@
 //! of Slint. A demo: it drives no headset and saves nothing. It exists to
 //! compare the two by look and by CPU use before the app moves over.
 //!
-//! `cargo run --release -p armorium-ui --example lighting [-- uk|de|en [acrylic|mica|solid]]`
+//! `cargo run --release -p armorium-ui --example lighting [-- uk|de|en [acrylic|mica|solid [zoom]]]`
 //! (the backdrop only shows on Windows; Acrylic by default).
 
 // The example shares the app's plain-data model and doesn't use all of it.
@@ -56,7 +56,18 @@ struct Demo {
     /// The window's background with its glows: gradients over the whole
     /// window, drawn once per colour and size.
     backdrop: Layer,
+    /// Music: which output it listens to (an index into [`OUTPUTS`]).
+    output: usize,
+    /// Height of the right column's content in the last frame.
+    right_h: f32,
 }
+
+/// Stand-ins for the PC's sound outputs (the demo asks no device).
+const OUTPUTS: [&str; 3] = [
+    "Default output",
+    "Headphones (ROG Theta 7.1)",
+    "VG279QM (NVIDIA High Definition Audio)",
+];
 
 impl Demo {
     fn zones(&self) -> (Color, Color) {
@@ -461,6 +472,8 @@ impl Demo {
             1.0
         };
         let slots_h = if two { 38.0 + 14.0 } else { 0.0 };
+        // Music has its output picker beside the "Motion" heading.
+        let motion_h = if music { 30.0 } else { 20.0 };
         let h = 16.0
             + 20.0
             + 14.0
@@ -473,7 +486,7 @@ impl Demo {
             + 14.0
             + 1.0
             + 14.0
-            + 20.0
+            + motion_h
             + 14.0
             + 18.0
             + 14.0
@@ -564,7 +577,12 @@ impl Demo {
         ui.canvas.fill(rows.row(1.0), p::EDGE.alpha(0.7));
 
         let s = self.tr.tr("Motion").to_owned();
-        ui.label(rows.row(20.0), &s, tektur(15.0, 600), p::TEXT, Align::Start);
+        let mut heading = rows.row(motion_h);
+        if music {
+            let s = self.tr.tr(OUTPUTS[self.output]).to_owned();
+            widgets::combo(ui, id("output", 0), heading.take_right(190.0), &s);
+        }
+        ui.label(heading, &s, tektur(15.0, 600), p::TEXT, Align::Start);
         let row = rows.row(18.0);
         let s = self
             .tr
@@ -765,15 +783,33 @@ impl App for Demo {
         let effects = Rect::new(left.x, left.y + art_h.round() + 52.0, left.w, EFFECTS_H);
         self.effects(ui, effects, accent);
 
-        // Right: colour and motion, then the lighting options.
-        let used = self.colour_plate(ui, right, accent);
-        let options = Rect::new(
-            right.x,
-            right.y + used + 12.0,
-            right.w,
-            12.0 + 20.0 + 4.0 * 32.0 + 16.0,
-        );
-        self.options_plate(ui, options, accent);
+        // Right: colour and motion, then the lighting options. In a low
+        // window the column scrolls; its thumb goes in the margin.
+        // It may run into the page's bottom margin before it has to.
+        let view = Rect::new(right.x, right.y, right.w + 12.0, h - right.y - 6.0);
+        let mut content_h = 0.0;
+        let thumb = ui.scroll(id("right", 0), view, self.right_h, |ui, y| {
+            let col = Rect::new(right.x, y, right.w, right.h);
+            let used = self.colour_plate(ui, col, accent);
+            let options_h = 12.0 + 20.0 + 4.0 * 32.0 + 16.0;
+            let options = Rect::new(col.x, y + used + 12.0, col.w, options_h);
+            self.options_plate(ui, options, accent);
+            content_h = used + 12.0 + options_h;
+        });
+        if let Some(thumb) = thumb {
+            ui.canvas
+                .round(thumb, 2.0, Color::hexa(0xFFFF_FF2E), Color::NONE, 0.0);
+        }
+        if content_h != self.right_h {
+            self.right_h = content_h;
+            ui.changed();
+        }
+
+        // On top of everything: the open list of outputs.
+        let names: Vec<String> = OUTPUTS.iter().map(|o| self.tr.tr(o).to_owned()).collect();
+        if widgets::combo_list(ui, id("output", 0), &names, &mut self.output, accent) {
+            ui.changed();
+        }
     }
 }
 
@@ -816,6 +852,8 @@ fn main() -> Result<(), String> {
         tab: 0,
         epoch: Instant::now(),
         backdrop: Layer::default(),
+        output: 0,
+        right_h: 0.0,
     };
     armorium_ui::run(
         demo,
@@ -827,6 +865,12 @@ fn main() -> Result<(), String> {
                 include_bytes!("../../../armorium-gui/ui/fonts/Onest.ttf"),
                 include_bytes!("../../../armorium-gui/ui/fonts/Tektur.ttf"),
             ],
+            // Third argument: the interface's size, 1.0 when left out.
+            zoom: std::env::args()
+                .nth(3)
+                .and_then(|z| z.parse().ok())
+                .filter(|z| (0.5..=3.0).contains(z))
+                .unwrap_or(1.0),
             backdrop: match std::env::args().nth(2).as_deref() {
                 Some("solid") => Backdrop::Solid,
                 Some("mica") => Backdrop::Mica,

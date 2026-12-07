@@ -6,7 +6,12 @@
 //! Between frames only [`Memory`] survives: which control the mouse is on,
 //! which is being dragged, where the controls were.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
+use tiny_skia::Pixmap;
 
 use crate::{
     canvas::Canvas,
@@ -60,6 +65,9 @@ pub struct Input {
     pub released: bool,
     /// The press was the second of a double click.
     pub double: bool,
+    /// How far the mouse wheel turned, in units; down the page is
+    /// positive.
+    pub wheel: f32,
     /// Text typed.
     pub typed: String,
     /// Other keys pressed.
@@ -79,9 +87,31 @@ pub enum WindowCommand {
     Close,
 }
 
+/// Where a scrolled area is.
+struct Scroll {
+    /// How far the content is moved up now.
+    at: f32,
+    /// Where it is going (the wheel sets this; `at` follows smoothly).
+    to: f32,
+    /// When `at` last moved.
+    seen: Instant,
+}
+
+/// How quickly a scrolled area catches up with the wheel: the distance
+/// left shrinks by e in this many seconds.
+const SCROLL_EASE: f32 = 0.055;
+/// Time between the steps of that movement.
+const SCROLL_FRAME: Duration = Duration::from_millis(16);
+/// The scroll thumb: width, gap to the area's edge, smallest length.
+const THUMB: (f32, f32, f32) = (4.0, 3.0, 28.0);
+
 /// What survives between frames.
 #[derive(Default)]
 pub struct Memory {
+    /// Scrolled areas.
+    scrolls: HashMap<Id, Scroll>,
+    /// The open popup and what it hangs from.
+    pub(crate) popup: Option<(Id, Rect)>,
     /// The control under the mouse.
     pub(crate) hot: Option<Id>,
     /// The control being pressed or dragged.
@@ -145,10 +175,15 @@ pub struct Ui<'a> {
     pub input: &'a Input,
     /// State kept between frames.
     pub memory: &'a mut Memory,
-    /// Size of the window.
+    /// Size of the window in units. A unit is a pixel on a display at
+    /// 100 %; on a scaled display the window has more pixels and draws
+    /// everything bigger, the numbers the app works with stay the same.
     pub size: (f32, f32),
     /// When this frame started.
     pub now: Instant,
+    /// Inside a scrolled area: the part of it that shows. Controls take
+    /// the mouse only there.
+    pub(crate) clip: Option<Rect>,
 }
 
 impl Ui<'_> {
@@ -159,6 +194,11 @@ impl Ui<'_> {
 
     /// Registers a clickable area and tells how it is being touched.
     pub fn interact(&mut self, id: Id, r: Rect) -> Response {
+        // What is scrolled out of sight can't be touched.
+        let r = self.clip.map_or(r, |c| c.intersect(&r));
+        if r.is_empty() {
+            return Response::default();
+        }
         self.memory.hits.push((r, id));
         let (mx, my) = self.input.mouse;
         let free = self.memory.active.is_none() || self.memory.active == Some(id);
@@ -214,6 +254,127 @@ impl Ui<'_> {
                 WindowCommand::Drag
             });
         }
+    }
+
+    /// An area that scrolls up and down with the mouse wheel. `body`
+    /// draws the content, `content_h` units tall, with its top at the `y`
+    /// it is given; what falls outside `view` is not drawn and takes no
+    /// clicks.
+    ///
+    /// Returns where the scroll thumb goes when the content is taller
+    /// than `view`, for the app to draw in its own colours.
+    pub fn scroll(
+        &mut self,
+        id: Id,
+        view: Rect,
+        content_h: f32,
+        body: impl FnOnce(&mut Ui<'_>, f32),
+    ) -> Option<Rect> {
+        let max = (content_h - view.h).max(0.0);
+        let (mx, my) = self.input.mouse;
+        let seen = self.clip.map_or(view, |c| c.intersect(&view));
+        // A popup takes the wheel away from what is under it.
+        let wheel = if seen.contains(mx, my) && self.memory.popup.is_none() {
+            self.input.wheel
+        } else {
+            0.0
+        };
+        let now = self.now;
+        let st = self.memory.scrolls.entry(id).or_insert(Scroll {
+            at: 0.0,
+            to: 0.0,
+            seen: now,
+        });
+        if st.at == st.to {
+            st.seen = now; // at rest: the movement starts from this frame
+        }
+        st.to = (st.to + wheel).clamp(0.0, max);
+        let left = st.to - st.at;
+        if left.abs() < 0.5 {
+            st.at = st.to;
+        } else {
+            let dt = (now - st.seen).as_secs_f32();
+            st.at += left * (1.0 - (-dt / SCROLL_EASE).exp());
+        }
+        st.seen = now;
+        let moving = st.at != st.to;
+        // On whole pixels, or the text would shimmer as it moves.
+        let k = self.canvas.scale();
+        let at = (st.at * k).round() / k;
+        if moving {
+            self.wake(view, SCROLL_FRAME);
+        }
+
+        // The content is drawn on a copy of the pixels under `view` and
+        // put back, so nothing spills over the area's edges. Outside the
+        // part being redrawn there is nothing to copy, but `body` still
+        // runs: its controls must be found by the mouse.
+        let cut = self.canvas.cut(seen);
+        let visible = cut.is_some();
+        let nowhere = Rect::new(-1.0, -1.0, 1.0, 1.0);
+        if let Some((mut pm, px)) = cut.or_else(|| Some((Pixmap::new(1, 1)?, nowhere))) {
+            let mut inner = Ui {
+                canvas: Canvas::new(pm.as_mut(), px, k),
+                text: &mut *self.text,
+                input: self.input,
+                memory: &mut *self.memory,
+                size: self.size,
+                now,
+                clip: Some(seen),
+            };
+            body(&mut inner, view.y - at);
+            if visible {
+                self.canvas.put(&pm, px);
+            }
+        }
+
+        let (w, gap, min) = THUMB;
+        (max > 0.0).then(|| {
+            let h = (view.h * view.h / content_h).max(min).min(view.h);
+            Rect::new(
+                view.right() - gap - w,
+                view.y + (view.h - h) * at / max,
+                w,
+                h,
+            )
+        })
+    }
+
+    /// Opens the popup `id`, hanging from `anchor` (the control that
+    /// opens it). One popup is open at a time.
+    pub fn open_popup(&mut self, id: Id, anchor: Rect) {
+        self.memory.popup = Some((id, anchor));
+        self.changed();
+    }
+
+    /// Closes the open popup.
+    pub fn close_popup(&mut self) {
+        if self.memory.popup.take().is_some() {
+            self.changed();
+        }
+    }
+
+    /// Whether the popup `id` is open.
+    pub fn popup_open(&self, id: Id) -> bool {
+        self.memory.popup.is_some_and(|(p, _)| p == id)
+    }
+
+    /// Call at the end of the frame, after everything else is drawn: when
+    /// the popup `id` is open, returns what it hangs from, and the app
+    /// draws the popup there, on top of the window.
+    ///
+    /// While it is open nothing under it takes the mouse; a press outside
+    /// it or Escape closes it.
+    pub fn popup(&mut self, id: Id) -> Option<Rect> {
+        let (_, anchor) = self.memory.popup.filter(|(p, _)| *p == id)?;
+        // Covers the window; the popup's own controls come after it and
+        // so are found first.
+        let outside = self.interact_plain(id ^ 0x706F_7075, self.bounds());
+        if outside.pressed || self.input.keys.contains(&Key::Escape) {
+            self.close_popup();
+            return None;
+        }
+        Some(anchor)
     }
 
     /// The app changed something that was already drawn in this frame;

@@ -88,6 +88,7 @@ pub mod icons {
     pub const MAXIMIZE: &str = "M6.5 6.5 H17.5 V17.5 H6.5 Z";
     pub const RESTORE: &str = "M8.5 8.5 H17.5 V17.5 H8.5 Z M6.5 15.5 V6.5 H15.5";
     pub const CLOSE: &str = "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
+    pub const DOWN: &str = "M7 10 L12 15 L17 10";
     /// Armorium's emblem in a 100x100 box: a shield with a chevron "A".
     pub const EMBLEM: &str =
         "M50 6 L88 20 L83 64 L50 94 L17 64 L12 20 Z M32 72 L50 28 L68 72 M40 56 H60";
@@ -306,4 +307,96 @@ pub fn icon_button(ui: &mut Ui<'_>, id: Id, r: Rect, icon: &str, size: f32, dang
     let weight = if size < 20.0 { 1.3 } else { 1.7 };
     ui.canvas.icon(glyph, icon, 24.0, ink, weight);
     resp.clicked
+}
+
+/// A box showing the picked item of a list; a click opens the list
+/// ([`combo_list`], drawn at the end of the frame).
+pub fn combo(ui: &mut Ui<'_>, id: Id, r: Rect, label: &str) {
+    let resp = ui.interact(id, r);
+    if resp.clicked {
+        ui.open_popup(id, r);
+    }
+    let open = ui.popup_open(id);
+    let line = if open || resp.hovered {
+        p::FAINT
+    } else {
+        p::EDGE
+    };
+    ui.canvas.round(r, 6.0, well(), line, 1.0);
+    let mut text = r.inset(1.0);
+    text.take_left(10.0);
+    let arrow = text.take_right(26.0);
+    ui.label(text, label, onest(13.0, 400), p::TEXT, Align::Start);
+    ui.canvas.icon(
+        Rect::new(arrow.x + 2.0, arrow.y + (arrow.h - 18.0) / 2.0, 18.0, 18.0),
+        icons::DOWN,
+        24.0,
+        p::DIM,
+        1.6,
+    );
+}
+
+/// The open list of the [`combo`] `id`: call after everything else is
+/// drawn. True when another item was picked.
+pub fn combo_list(
+    ui: &mut Ui<'_>,
+    id: Id,
+    items: &[String],
+    picked: &mut usize,
+    accent: Color,
+) -> bool {
+    const ROW: f32 = 30.0;
+    let Some(anchor) = ui.popup(id) else {
+        return false;
+    };
+    // As wide as its longest item, at least as wide as the box; under the
+    // box, or above it when there is no room below.
+    let widest = items
+        .iter()
+        .map(|s| ui.text_width(s, onest(13.0, 400)))
+        .fold(0.0, f32::max);
+    let w = (widest + 32.0).max(anchor.w).min(ui.size.0 - 16.0);
+    let h = items.len() as f32 * ROW + 8.0;
+    let x = (anchor.right() - w).max(8.0);
+    let below = anchor.bottom() + 4.0;
+    let y = if below + h <= ui.size.1 - 8.0 {
+        below
+    } else {
+        anchor.y - 4.0 - h
+    };
+    let list = Rect::new(x, y, w, h);
+    ui.interact_plain(id ^ 1, list); // a press between the rows keeps it open
+    ui.canvas.round(list, 8.0, p::PLATE, p::EDGE, 1.0);
+    let mut changed = false;
+    for (i, item) in items.iter().enumerate() {
+        let row = Rect::new(
+            list.x + 4.0,
+            list.y + 4.0 + i as f32 * ROW,
+            list.w - 8.0,
+            ROW,
+        );
+        let resp = ui.interact(id ^ (2 + i as u64), row);
+        if resp.hovered {
+            ui.canvas.round(row, 5.0, p::HOVER, Color::NONE, 0.0);
+        }
+        if i == *picked {
+            ui.canvas.round(
+                Rect::new(row.x + 2.0, row.y + 8.0, 3.0, ROW - 16.0),
+                1.5,
+                accent,
+                Color::NONE,
+                0.0,
+            );
+        }
+        let mut text = row;
+        text.take_left(12.0);
+        text.w -= 8.0;
+        ui.label(text, item, onest(13.0, 400), p::TEXT, Align::Start);
+        if resp.clicked {
+            changed = i != *picked;
+            *picked = i;
+            ui.close_popup();
+        }
+    }
+    changed
 }

@@ -30,16 +30,19 @@ use winit::{
 
 use crate::{geom::Rect, window::Backdrop};
 
-/// How near the window's edge the mouse resizes it.
+/// How near the window's edge the mouse resizes it, in units.
 const EDGE: f32 = 6.0;
 
 /// Our subclass of the window procedure.
 const SUBCLASS_ID: usize = 0x4152_4D55; // "ARMU"
 
-/// Where the title bars and the controls were in the last frame. The
-/// window procedure runs on the UI thread, so a thread-local is enough.
+/// Where the title bars and the controls were in the last frame (in
+/// units). The window procedure runs on the UI thread, so a thread-local
+/// is enough.
 #[derive(Default)]
 struct Areas {
+    /// Pixels per unit; 0 before the first frame.
+    scale: f32,
     captions: Vec<Rect>,
     controls: Vec<Rect>,
 }
@@ -66,9 +69,10 @@ pub(crate) fn install(window: &Window) {
 }
 
 /// The areas of the frame just drawn.
-pub(crate) fn publish(captions: &[Rect], controls: impl Iterator<Item = Rect>) {
+pub(crate) fn publish(scale: f32, captions: &[Rect], controls: impl Iterator<Item = Rect>) {
     AREAS.with(|a| {
         let mut a = a.borrow_mut();
+        a.scale = scale;
         a.captions.clear();
         a.captions.extend_from_slice(captions);
         a.controls.clear();
@@ -76,8 +80,13 @@ pub(crate) fn publish(captions: &[Rect], controls: impl Iterator<Item = Rect>) {
     });
 }
 
-/// What is at `(x, y)` in a `w` x `h` window, as a `HT*` code.
+/// What is at the pixel `(x, y)` in a `w` x `h` pixel window, as a `HT*`
+/// code.
 fn hit(x: f32, y: f32, w: f32, h: f32, maximized: bool) -> u32 {
+    // The areas are in units.
+    let scale = AREAS.with(|a| a.borrow().scale);
+    let k = if scale > 0.0 { scale } else { 1.0 };
+    let (x, y, w, h) = (x / k, y / k, w / k, h / k);
     if !maximized {
         let (l, r) = (x < EDGE, x >= w - EDGE);
         let (t, b) = (y < EDGE, y >= h - EDGE);
