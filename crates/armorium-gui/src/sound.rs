@@ -80,6 +80,55 @@ fn load_formats(ui: &AppWindow, id: String) {
 struct Live {
     open: bool,
     output: Option<String>,
+    /// The output's channel meters while the tab is open.
+    meters: Option<Meters>,
+}
+
+/// How often the channel meters are read while the tab is open.
+const METER_TICK: Duration = Duration::from_millis(50);
+/// Quietest level the meters show, dBFS (the bottom of the bar).
+const METER_FLOOR_DB: f32 = -60.0;
+/// How far a bar may fall per tick (full height in about a second).
+const METER_FALL: f32 = 0.05;
+
+/// The output's per-channel meter and the timer that reads it.
+struct Meters {
+    _timer: Timer,
+}
+
+/// A peak (0..1 linear) on the bar's scale: 0 at [`METER_FLOOR_DB`], 1 at
+/// 0 dBFS.
+fn meter_level(peak: f32) -> f32 {
+    if peak <= 0.0 {
+        return 0.0;
+    }
+    let db = 20.0 * peak.log10();
+    ((db - METER_FLOOR_DB) / -METER_FLOOR_DB).clamp(0.0, 1.0)
+}
+
+/// Starts reading the channel meters of output `id` onto the tab; `None`
+/// when the output has no meter.
+fn start_meters(ui: &AppWindow, id: &str) -> Option<Meters> {
+    let mut meter = sys::OutputMeter::open(id).ok()?;
+    let shown = Rc::new(VecModel::<f32>::default());
+    ui.set_out_peaks(ModelRc::from(shown.clone()));
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, METER_TICK, move || {
+        let peaks = meter.channels();
+        if shown.row_count() != peaks.len() {
+            shown.set_vec(vec![0.0; peaks.len()]);
+        }
+        for (i, &p) in peaks.iter().enumerate() {
+            let old = shown.row_data(i).unwrap_or(0.0);
+            // Rise at once, fall smoothly; steps of 1/50 so a steady
+            // level doesn't redraw.
+            let new = (meter_level(p).max(old - METER_FALL) * 50.0).round() / 50.0;
+            if (new - old).abs() > f32::EPSILON {
+                shown.set_row_data(i, new);
+            }
+        }
+    });
+    Some(Meters { _timer: timer })
 }
 
 /// Wires the effects, volume and engine controls and starts the timer
@@ -205,7 +254,7 @@ fn wire_windows_side(ui: &AppWindow, live: &Rc<RefCell<Live>>) {
 }
 
 /// Four ticks a second, only to notice the tab opening: then Windows'
-/// side is read again.
+/// side is read again and the channel meters run until it closes.
 fn start_timer(ui: &AppWindow, timer: &Timer, live: Rc<RefCell<Live>>) {
     timer.start(TimerMode::Repeated, Duration::from_millis(250), {
         let weak = ui.as_weak();
@@ -216,9 +265,16 @@ fn start_timer(ui: &AppWindow, timer: &Timer, live: Rc<RefCell<Live>>) {
             if open && !l.open {
                 l.output = refresh(&ui);
                 match l.output.clone() {
-                    Some(id) => load_formats(&ui, id),
+                    Some(id) => {
+                        l.meters = start_meters(&ui, &id);
+                        load_formats(&ui, id);
+                    }
                     None => ui.set_out_formats(ModelRc::default()),
                 }
+            }
+            if !open && l.open {
+                l.meters = None;
+                ui.set_out_peaks(ModelRc::default());
             }
             l.open = open;
         }
@@ -320,4 +376,18 @@ pub(crate) fn equalizer(ui: &AppWindow, app: &Rc<App>) {
         move |on| edit(&|e| e.on = on)
     });
     ui.on_eq_preamp_changed(move |db| edit(&|e| e.set_preamp(db)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::meter_level;
+
+    #[test]
+    fn meter_scale() {
+        assert!(meter_level(0.0).abs() < f32::EPSILON);
+        assert!((meter_level(1.0) - 1.0).abs() < 1e-6);
+        // -30 dBFS is half way up, -60 dBFS and below the bottom.
+        assert!((meter_level(10f32.powf(-1.5)) - 0.5).abs() < 1e-4);
+        assert!(meter_level(1e-4).abs() < f32::EPSILON);
+    }
 }
