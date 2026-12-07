@@ -83,6 +83,22 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
                 g.set_status(3);
                 return;
             };
+            match picture::load_icon(&dir) {
+                Ok(Some(icon)) => {
+                    g.set_has_icon_glow(icon.glow.is_some());
+                    if let Some(glow) = icon.glow {
+                        g.set_icon_glow(glow);
+                    }
+                    g.set_icon(icon.image);
+                    g.set_has_icon(true);
+                }
+                // A broken icon only falls back to the small picture; the
+                // headset picture's own errors are what Settings shows.
+                Ok(None) | Err(_) => {
+                    g.set_has_icon(false);
+                    g.set_has_icon_glow(false);
+                }
+            }
             g.set_folder(dir.display().to_string().into());
             match picture::load(&dir) {
                 Ok(None) => {

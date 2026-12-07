@@ -42,6 +42,11 @@ export global HeadsetPicture {
     in property <float> r-y: 0.72;
     in property <float> size: 0.42;
     in property <float> strength: 0.85;
+    // Your own sidebar picture (icon.png, icon-glow.png).
+    in property <bool> has-icon;
+    in property <image> icon;
+    in property <bool> has-icon-glow;
+    in property <image> icon-glow;
 }
 
 // The emblem lit like the logo on an ear cup: a soft halo, a few wide
@@ -344,5 +349,36 @@ export component HeadsetArt inherits Rectangle {
                 background: @radial-gradient(circle, z.c.with-alpha(self.a) 0%, z.c.with-alpha(self.a * 0.4) 22%, z.c.with-alpha(0) 60%);
             }
         }
+    }
+}
+
+// The device's picture in the sidebar: your icon.png when there is one,
+// otherwise the preview's picture, small.
+export component HeadsetIcon inherits Rectangle {
+    in property <color> glow;
+    in property <color> glow-r;
+    in property <bool> lit;
+    if HeadsetPicture.has-icon: Image {
+        width: root.width;
+        height: root.height;
+        source: HeadsetPicture.icon;
+        image-fit: cover;
+    }
+    if HeadsetPicture.has-icon && HeadsetPicture.has-icon-glow: Image {
+        width: root.width;
+        height: root.height;
+        source: HeadsetPicture.icon-glow;
+        image-fit: cover;
+        colorize: root.glow;
+        visible: root.lit;
+    }
+    if !HeadsetPicture.has-icon: HeadsetArt {
+        x: 2px;
+        y: 2px;
+        width: root.width - 4px;
+        height: root.height - 4px;
+        glow-l: root.glow;
+        glow-r: root.glow-r;
+        lit: root.lit;
     }
 }

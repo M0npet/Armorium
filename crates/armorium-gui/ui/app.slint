@@ -12,7 +12,7 @@
 // Every visible string goes through @tr() so the app can be translated
 // (translations in lang/<code>/LC_MESSAGES/armorium-gui.po).
 
-import { HeadsetArt, HeadsetPicture } from "headset.slint";
+import { HeadsetIcon, HeadsetPicture } from "headset.slint";
 import { Names } from "names.slint";
 import { DeviceEntry } from "types.slint";
 import { ProfilePicker } from "profile_picker.slint";
@@ -530,14 +530,12 @@ export component AppWindow inherits Window {
                                 }
                             }
 
-                            // The same picture as the Lighting preview, lit
-                            // in the zone colours.
-                            HeadsetArt {
-                                x: 2px;
-                                y: 2px;
-                                width: parent.width - 4px;
-                                height: parent.height - 4px;
-                                glow-l: root.zone-l;
+                            // Your icon.png, or the Lighting preview's
+                            // picture, lit in the zone colours.
+                            HeadsetIcon {
+                                width: parent.width;
+                                height: parent.height;
+                                glow: root.zone-l;
                                 glow-r: root.zone-r;
                                 lit: root.lit;
                             }
