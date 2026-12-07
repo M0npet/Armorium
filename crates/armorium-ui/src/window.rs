@@ -55,6 +55,22 @@ pub struct Options {
     pub min_size: (u32, u32),
     /// Font files for [`Text`].
     pub fonts: Vec<&'static [u8]>,
+    /// What shows behind the window. Only Windows draws Acrylic and Mica;
+    /// elsewhere the window is solid.
+    pub backdrop: Backdrop,
+}
+
+/// What shows behind the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Backdrop {
+    /// The app's own background.
+    #[default]
+    Solid,
+    /// The blurred desktop with a graphite tint (Windows 10 1809 and
+    /// later).
+    Acrylic,
+    /// The wallpaper's colours, faintly (Windows 11).
+    Mica,
 }
 
 type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
@@ -113,12 +129,20 @@ impl<A: App> Runner<A> {
     fn open(&mut self, event_loop: &ActiveEventLoop) -> Result<Shown, String> {
         let (w, h) = self.options.size;
         let (mw, mh) = self.options.min_size;
+        let glass = cfg!(windows) && self.options.backdrop != Backdrop::Solid;
         let attrs = Window::default_attributes()
             .with_title(&self.options.title)
             .with_decorations(false)
+            // The pixels' own transparency reaches the screen.
+            .with_transparent(glass)
             .with_inner_size(PhysicalSize::new(w, h))
             .with_min_inner_size(PhysicalSize::new(mw, mh));
         let window = Rc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
+        #[cfg(windows)]
+        {
+            crate::win32::install(&window);
+            self.memory.glass = glass && crate::win32::backdrop(&window, self.options.backdrop);
+        }
         let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
         let mut surface = Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
         let size = window.inner_size();
@@ -173,7 +197,8 @@ impl<A: App> Runner<A> {
     /// The edge or corner of the window under the mouse, if any.
     fn resize_edge(&self) -> Option<ResizeDirection> {
         let s = self.shown.as_ref()?;
-        if self.memory.maximized {
+        // On Windows the system resizes the window (see `win32`).
+        if cfg!(windows) || self.memory.maximized {
             return None;
         }
         let (x, y) = self.input.mouse;
@@ -214,10 +239,13 @@ impl<A: App> Runner<A> {
             return;
         }
         self.memory.hits.clear();
+        self.memory.captions.clear();
         self.memory.pointer = false;
         let is_whole = area == whole;
         // A part is drawn on its own small picture, then copied in.
         let mut part = if is_whole {
+            // A translucent background must not pile up on the last frame.
+            shown.frame.fill(tiny_skia::Color::TRANSPARENT);
             None
         } else {
             Pixmap::new(area.w as u32, area.h as u32)
@@ -291,6 +319,11 @@ impl<A: App> Runner<A> {
             }
         }
         self.present(all, &shown_damage);
+        #[cfg(windows)]
+        crate::win32::publish(
+            &self.memory.captions,
+            self.memory.hits.iter().map(|&(r, _)| r),
+        );
         self.after_frame();
     }
 
@@ -324,13 +357,17 @@ impl<A: App> Runner<A> {
                 .collect()
         };
         let src = shown.frame.data();
+        // With glass the window takes premultiplied alpha in the top byte;
+        // otherwise that byte stays 0, as softbuffer wants.
+        let alpha = self.memory.glass;
         for r in &parts {
             for y in r.y as usize..r.bottom() as usize {
                 let row = y * width;
                 for x in r.x as usize..r.right() as usize {
-                    let p = &src[(row + x) * 4..(row + x) * 4 + 3];
+                    let p = &src[(row + x) * 4..(row + x) * 4 + 4];
+                    let a = if alpha { u32::from(p[3]) << 24 } else { 0 };
                     buffer[row + x] =
-                        u32::from(p[0]) << 16 | u32::from(p[1]) << 8 | u32::from(p[2]);
+                        a | u32::from(p[0]) << 16 | u32::from(p[1]) << 8 | u32::from(p[2]);
                 }
             }
         }

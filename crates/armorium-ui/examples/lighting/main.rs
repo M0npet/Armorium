@@ -2,7 +2,8 @@
 //! of Slint. A demo: it drives no headset and saves nothing. It exists to
 //! compare the two by look and by CPU use before the app moves over.
 //!
-//! `cargo run --release -p armorium-ui --example lighting [-- uk|de]`
+//! `cargo run --release -p armorium-ui --example lighting [-- uk|de|en [acrylic|mica|solid]]`
+//! (the backdrop only shows on Windows; Acrylic by default).
 
 // The example shares the app's plain-data model and doesn't use all of it.
 #![allow(dead_code, missing_docs, clippy::too_many_lines)]
@@ -15,7 +16,8 @@ use std::time::{Duration, Instant};
 
 use armorium_core::{anim, Rgb};
 use armorium_ui::{
-    id, key, Align, App, Catalog, Color, Image, Key, Layer, Options, Rect, Ui, WindowCommand,
+    id, key, Align, App, Backdrop, Catalog, Color, Image, Key, Layer, Options, Rect, Ui,
+    WindowCommand,
 };
 use model::{LightState, Mode, MUSIC_INDEX, PC_MODES, SWATCHES};
 use widgets::{icons, onest, palette as p, tektur, Stack};
@@ -105,7 +107,7 @@ impl Demo {
 
     fn sidebar(&mut self, ui: &mut Ui<'_>, zones: (Color, Color), accent: Color) {
         let side = Rect::new(0.0, 0.0, SIDE_W, ui.size.1);
-        ui.canvas.fill(side, p::SIDE);
+        ui.canvas.fill(side, widgets::side());
         ui.canvas.fill(
             Rect::new(SIDE_W - 1.0, 0.0, 1.0, side.h),
             p::EDGE.alpha(0.6),
@@ -114,12 +116,7 @@ impl Demo {
 
         // Logo row, also a handle to drag the window.
         let logo = rows.row(60.0);
-        if ui
-            .interact_plain(id("side-drag", 0), Rect::new(0.0, 0.0, SIDE_W, 60.0))
-            .pressed
-        {
-            ui.window(WindowCommand::Drag);
-        }
+        ui.caption(id("side-drag", 0), Rect::new(0.0, 0.0, SIDE_W, 60.0));
         widgets::icon_button(
             ui,
             id("menu", 0),
@@ -156,7 +153,8 @@ impl Demo {
         // The device's card: a live thumbnail and its status.
         let card = rows.row(58.0);
         ui.interact(id("device", 0), card);
-        ui.canvas.round(card, 6.0, p::PLATE, p::EDGE, 1.0);
+        ui.canvas
+            .round(card, 6.0, widgets::plate_fill(), p::EDGE, 1.0);
         ui.canvas.round(
             Rect::new(card.x, card.y + 12.0, 3.0, card.h - 24.0),
             1.5,
@@ -165,7 +163,8 @@ impl Demo {
             0.0,
         );
         let thumb = Rect::new(card.x + 10.0, card.y + 8.0, 42.0, 42.0);
-        ui.canvas.round(thumb, 5.0, p::WELL, Color::NONE, 0.0);
+        ui.canvas
+            .round(thumb, 5.0, widgets::well(), Color::NONE, 0.0);
         if self.light.power {
             for (i, z) in [zones.0, zones.1].into_iter().enumerate() {
                 let half = Rect::new(thumb.x + i as f32 * 21.0, thumb.y, 21.0, 42.0);
@@ -239,15 +238,9 @@ impl Demo {
 
     fn header(&mut self, ui: &mut Ui<'_>, accent: Color) -> f32 {
         let w = ui.size.0;
-        // Title bar: drag to move, double-click to maximise.
-        let bar = ui.interact_plain(id("title", 0), Rect::new(SIDE_W, 0.0, w - SIDE_W, 38.0));
-        if bar.pressed {
-            ui.window(if bar.double {
-                WindowCommand::ToggleMaximize
-            } else {
-                WindowCommand::Drag
-            });
-        }
+        // Title bar: drag to move, double-click to maximise. The empty
+        // space around the heading under it moves the window too.
+        ui.caption(id("title", 0), Rect::new(SIDE_W, 0.0, w - SIDE_W, 104.0));
         let max_icon = if ui.memory.maximized {
             icons::RESTORE
         } else {
@@ -661,7 +654,7 @@ impl Demo {
             }
         }
         let line = if focused { accent.alpha(0.9) } else { p::EDGE };
-        ui.canvas.round(r, 6.0, p::WELL, line, 1.0);
+        ui.canvas.round(r, 6.0, widgets::well(), line, 1.0);
         ui.canvas.round(
             Rect::new(r.x + 7.0, r.y + 7.0, 24.0, 24.0),
             4.0,
@@ -720,11 +713,13 @@ impl App for Demo {
         let still = color(anim::scale(self.light.primary, self.light.brightness));
 
         // Background, and the window glowing with the headset.
+        let glass = ui.memory.glass;
+        widgets::set_glass(glass);
         let lit = self.light.power;
         let bounds = ui.bounds();
-        let depends = key(&(w.to_bits(), h.to_bits(), still, lit));
+        let depends = key(&(w.to_bits(), h.to_bits(), still, lit, glass));
         ui.canvas.layer(&mut self.backdrop, bounds, depends, |c| {
-            c.fill(bounds, p::BG);
+            c.fill(bounds, widgets::bg());
             if !lit {
                 return;
             }
@@ -832,6 +827,11 @@ fn main() -> Result<(), String> {
                 include_bytes!("../../../armorium-gui/ui/fonts/Onest.ttf"),
                 include_bytes!("../../../armorium-gui/ui/fonts/Tektur.ttf"),
             ],
+            backdrop: match std::env::args().nth(2).as_deref() {
+                Some("solid") => Backdrop::Solid,
+                Some("mica") => Backdrop::Mica,
+                _ => Backdrop::Acrylic,
+            },
         },
     )
 }

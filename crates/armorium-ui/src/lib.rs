@@ -14,6 +14,8 @@ pub mod geom;
 pub mod i18n;
 pub mod text;
 pub mod ui;
+#[cfg(windows)]
+mod win32;
 pub mod window;
 
 pub use canvas::{Canvas, Image, Layer};
@@ -21,4 +23,4 @@ pub use geom::{Color, Rect};
 pub use i18n::Catalog;
 pub use text::{Align, Fit, Font, Text};
 pub use ui::{id, key, Id, Input, Key, Memory, Response, Ui, WindowCommand};
-pub use window::{run, App, Options};
+pub use window::{run, App, Backdrop, Options};

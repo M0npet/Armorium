@@ -19,6 +19,17 @@ tiny-skia = "0.12"
 # Text shaping and glyph rendering.
 cosmic-text = "0.19"
 
+[target.'cfg(windows)'.dependencies]
+# Acrylic / Mica behind the window.
+window-vibrancy = "0.7"
+# Moving and resizing the frameless window the system's way (win32.rs).
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 armorium-core.workspace = true
 

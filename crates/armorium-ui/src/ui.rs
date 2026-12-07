@@ -90,6 +90,10 @@ pub struct Memory {
     pub(crate) focus: Option<Id>,
     /// Where the controls were in the last frame, in drawing order.
     pub(crate) hits: Vec<(Rect, Id)>,
+    /// Parts of the window that move it when dragged (title bars), from
+    /// the last frame. On Windows the system itself moves the window over
+    /// them; elsewhere a press there starts the move.
+    pub(crate) captions: Vec<Rect>,
     /// Parts of the window to draw again at a given time (animations).
     pub(crate) wakes: Vec<(Rect, Instant)>,
     /// The app changed something drawn earlier in this frame: draw again.
@@ -100,6 +104,9 @@ pub struct Memory {
     pub(crate) pointer: bool,
     /// Whether the window is maximised (set by the window).
     pub maximized: bool,
+    /// Whether the desktop shows through the window (Acrylic / Mica, set
+    /// by the window): the app then paints its background translucent.
+    pub glass: bool,
 }
 
 impl Memory {
@@ -185,6 +192,28 @@ impl Ui<'_> {
         let resp = self.interact(id, r);
         self.memory.pointer = before;
         resp
+    }
+
+    /// A title bar: dragging it moves the window, a double click maximises
+    /// or restores it. Controls drawn over it (the window buttons) still
+    /// get their clicks.
+    ///
+    /// On Windows the system does the moving (the window answers
+    /// `WM_NCHITTEST` with "caption" there), so snapping to screen edges
+    /// and the other usual moves work too.
+    pub fn caption(&mut self, id: Id, r: Rect) {
+        self.memory.captions.push(r);
+        if cfg!(windows) {
+            return;
+        }
+        let bar = self.interact_plain(id, r);
+        if bar.pressed {
+            self.window(if bar.double {
+                WindowCommand::ToggleMaximize
+            } else {
+                WindowCommand::Drag
+            });
+        }
     }
 
     /// The app changed something that was already drawn in this frame;

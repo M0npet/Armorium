@@ -1,6 +1,8 @@
 //! Armorium's controls, drawn with the toolkit: armour plates, chips,
 //! sliders, toggles. They draw and report input; the page decides.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use armorium_ui::{Align, Color, Font, Id, Rect, Ui};
 
 /// The window's colours (the same as the Slint window's `Palette`).
@@ -19,6 +21,54 @@ pub mod palette {
     pub const DEMO: Color = Color::hex(0x60_A5FA);
 }
 use palette as p;
+
+/// Whether the desktop shows through the window (Acrylic / Mica): the
+/// surfaces below are then translucent, as in the Slint window's `Theme`.
+static GLASS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_glass(on: bool) {
+    GLASS.store(on, Ordering::Relaxed);
+}
+
+fn glass() -> bool {
+    GLASS.load(Ordering::Relaxed)
+}
+
+/// The window's background (almost clear over glass, so clicks still land).
+pub fn bg() -> Color {
+    if glass() {
+        Color::hexa(0x0000_000D)
+    } else {
+        p::BG
+    }
+}
+
+/// The sidebar.
+pub fn side() -> Color {
+    if glass() {
+        Color::hexa(0x1416_1AA6)
+    } else {
+        p::SIDE
+    }
+}
+
+/// Plates and cards.
+pub fn plate_fill() -> Color {
+    if glass() {
+        Color::hexa(0x2326_2DC4)
+    } else {
+        p::PLATE
+    }
+}
+
+/// Wells: fields, thumbnails.
+pub fn well() -> Color {
+    if glass() {
+        Color::hexa(0x1517_1B99)
+    } else {
+        p::WELL
+    }
+}
 
 /// Body text.
 pub const fn onest(size: f32, weight: u16) -> Font {
@@ -78,7 +128,7 @@ pub fn plate(ui: &mut Ui<'_>, r: Rect, accent: Color) {
     let (x0, y0, x1, y1) = (r.x + 0.5, r.y + 0.5, r.right() - 0.5, r.bottom() - 0.5);
     ui.canvas.polygon(
         &[(x0, y0), (x1 - CUT, y0), (x1, y0 + CUT), (x1, y1), (x0, y1)],
-        p::PLATE,
+        plate_fill(),
         p::EDGE,
         1.0,
     );
