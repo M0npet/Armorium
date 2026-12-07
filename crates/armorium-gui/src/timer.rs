@@ -55,6 +55,7 @@ impl Drop for Precise {
     }
 }
 
-// The handle is only used by the thread that owns it.
 #[allow(unsafe_code)]
+// SAFETY: the timer handle is only ever used by the thread that owns the
+// `Precise`; moving it to another thread before use is fine for Win32.
 unsafe impl Send for Precise {}

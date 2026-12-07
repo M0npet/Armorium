@@ -287,7 +287,7 @@ mod win {
     const WM_TRAY: u32 = WM_APP + 1;
     /// From a second Armorium: show the window.
     const WM_SHOW: u32 = WM_APP + 2;
-    /// From the window: hotkeys on (wParam 1) or off.
+    /// From the window: hotkeys on (`wParam` 1) or off.
     const WM_HOTKEYS: u32 = WM_APP + 3;
     /// From the window: show `Shared::balloon`.
     const WM_BALLOON: u32 = WM_APP + 4;
@@ -573,7 +573,7 @@ mod win {
         let state_shared = shared.clone();
         std::thread::Builder::new()
             .name("armorium-tray".into())
-            .spawn(move || run(state_shared, mic_muted, hotkeys, report, tx))
+            .spawn(move || run(state_shared, mic_muted, hotkeys, report, &tx))
             .ok()?;
         let hwnd = rx.recv_timeout(Duration::from_secs(3)).ok()??;
         Some(Tray { hwnd, shared })
@@ -584,7 +584,7 @@ mod win {
         mic_muted: MicMuted,
         hotkeys: bool,
         report: Report,
-        ready: mpsc::Sender<Option<isize>>,
+        ready: &mpsc::Sender<Option<isize>>,
     ) {
         let class = wide(CLASS);
         // SAFETY: plain Win32 calls with valid, NUL-terminated strings that
@@ -606,7 +606,7 @@ mod win {
                     icon: make_icon(),
                     added: false,
                     taskbar_created: RegisterWindowMessageW(name.as_ptr()),
-                })
+                });
             });
             RegisterClassW(&wc);
             // Top-level (hidden), not message-only: TaskbarCreated is only
