@@ -96,6 +96,7 @@ mod win {
         fn GetUncompressedAudioFormat(&self, out: *mut UNCOMPRESSEDAUDIOFORMAT) -> Result<()> {
             let f = self.wfx.Format;
             let mask = self.wfx.dwChannelMask;
+            // SAFETY: the caller passes a valid out pointer.
             unsafe {
                 *out = UNCOMPRESSEDAUDIOFORMAT {
                     guidFormatType: KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
@@ -119,6 +120,7 @@ mod win {
 
     fn channels_of(t: &IAudioMediaType) -> u32 {
         let mut f = UNCOMPRESSEDAUDIOFORMAT::default();
+        // SAFETY: `t` is a live media type; `f` is a plain out parameter.
         unsafe {
             t.GetUncompressedAudioFormat(&mut f)
                 .map_or(0, |()| f.dwSamplesPerFrame)
@@ -136,6 +138,8 @@ mod win {
             .unwrap_or_else(|| "target\\release\\armorium_apo.dll".into());
         let ch: u16 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(8);
         println!("DLL {dll}, {ch} channels, 48000 Hz float");
+        // SAFETY: a test driver: every pointer handed to the DLL points at
+        // live locals that outlive the call.
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
             let wide: Vec<u16> = dll.encode_utf16().chain([0]).collect();

@@ -337,10 +337,9 @@ fn check_format(
         (Some(r), Some(Some(o))) => {
             r.dwSamplesPerFrame == o.dwSamplesPerFrame && r.fFramesPerSecond == o.fFramesPerSecond
         }
-        // The other side isn't float: we can't run in place next to it.
-        (Some(_), Some(None)) => false,
         (Some(_), None) => true,
-        (None, _) => false,
+        // Not float, or the other side isn't: we can't run in place.
+        _ => false,
     };
     trace!(
         "{kind:?} {what}: requested {} opposite {} -> {}",
