@@ -2,7 +2,7 @@
 //! audiodg, and prints the result of every step.
 //!
 //! ```text
-//! cargo run --release -p armorium-apo --example harness -- [path\to\armorium_apo.dll] [channels]
+//! cargo run --release -p armorium-apo --example harness -- [path\to\armorium_apo.dll] [channels] [agg]
 //! ```
 //!
 //! Windows only. Needs no Administrator rights and touches no audio device.
@@ -160,8 +160,23 @@ mod win {
                 return;
             }
             let factory = IClassFactory::from_raw(raw);
-            let unk: Result<IUnknown> = factory.CreateInstance(None::<&IUnknown>);
-            show("CreateInstance", &unk);
+            let aggregated = args.get(3).is_some_and(|a| a == "agg");
+            // As the audio engine does: inside an aggregate, with some
+            // controlling object (here a stand-in that only counts).
+            let outer: IUnknown = media_type(2, 48000).cast().unwrap();
+            let unk: Result<IUnknown> = if aggregated {
+                factory.CreateInstance(&outer)
+            } else {
+                factory.CreateInstance(None::<&IUnknown>)
+            };
+            show(
+                if aggregated {
+                    "CreateInstance (aggregated)"
+                } else {
+                    "CreateInstance"
+                },
+                &unk,
+            );
             let Ok(unk) = unk else { return };
 
             // Which interfaces the object answers to.
