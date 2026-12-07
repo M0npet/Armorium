@@ -57,8 +57,9 @@ the user colour is LED 0's and each LED gets its own block: `0xCC` LED 0,
 LED after each block). `0xCC` lights the **left** ear cup, `0xCE` the
 **right** one; both LEDs of a controller light the same logo, so the
 headset has two zones. Armorium's `frame` (for PC-driven animation) sends
-only the two selects, four blocks and the two applies (10 requests); the
-headset takes about 30 frames a second.
+only the two selects, four blocks and the two applies (10 requests).
+Measured on the headset (2026-12-03): about 76 such frames a second, about
+56 for ASUS-exact frames; Armorium animates at 30.
 
 **Colour correction.** The LEDs make green and blue much brighter than
 red, so raw values look wrong (`FF8000` shows yellow). Armorium sends
