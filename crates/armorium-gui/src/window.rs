@@ -9,7 +9,7 @@ use crate::desktop::{sync_tray, to_tray};
 use crate::lighting::show_music_outputs;
 use crate::picture;
 use crate::settings::{Backdrop, Language};
-use crate::ui::{AppWindow, BuiltinHeadset, HeadsetPicture, MaskArea, Theme};
+use crate::ui::{AppWindow, BuiltinHeadset, BuiltinIcon, HeadsetPicture, MaskArea, Theme};
 use slint::{ComponentHandle, Timer};
 use std::rc::Rc;
 use std::time::Duration;
@@ -80,6 +80,7 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
             };
             let Some(dir) = picture::folder() else {
                 builtin(&g);
+                builtin_icon(&ui, &g);
                 g.set_status(3);
                 return;
             };
@@ -92,12 +93,10 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
                     g.set_icon(icon.image);
                     g.set_has_icon(true);
                 }
-                // A broken icon only falls back to the small picture; the
+                // No icon of yours (or a broken one): the built-in one if
+                // the repository has it, else the small picture. The
                 // headset picture's own errors are what Settings shows.
-                Ok(None) | Err(_) => {
-                    g.set_has_icon(false);
-                    g.set_has_icon_glow(false);
-                }
+                Ok(None) | Err(_) => builtin_icon(&ui, &g),
             }
             g.set_folder(dir.display().to_string().into());
             match picture::load(&dir) {
@@ -143,6 +142,16 @@ pub(crate) fn headset_picture(ui: &AppWindow) {
         };
         let _ = std::process::Command::new(opener).arg(&dir).spawn();
     });
+}
+
+/// The sidebar picture built into the app (`assets/headset/icon.png`), when
+/// there is one.
+fn builtin_icon(ui: &AppWindow, g: &HeadsetPicture) {
+    let b = ui.global::<BuiltinIcon>();
+    g.set_has_icon(b.get_present());
+    g.set_has_icon_glow(b.get_has_glow());
+    g.set_icon(b.get_icon());
+    g.set_icon_glow(b.get_glow());
 }
 
 /// Shows the glow masks; only their lit part is drawn (from `glow.txt`, or
