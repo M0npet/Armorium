@@ -372,6 +372,8 @@ dependencies = [
  "cosmic-text",
  "softbuffer",
  "tiny-skia 0.12.0",
+ "window-vibrancy",
+ "windows-sys 0.61.2",
  "winit",
 ]
 
