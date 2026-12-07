@@ -98,6 +98,12 @@ pub fn expected_hash(sums: &str, name: &str) -> Option<String> {
     })
 }
 
+/// Whether two hex SHA-256 strings are the same hash: `sha256_hex` writes
+/// upper case, `SHA256SUMS.txt` lower case.
+fn same_hash(a: &str, b: &str) -> bool {
+    a.len() == 64 && a.eq_ignore_ascii_case(b)
+}
+
 fn agent() -> ureq::Agent {
     ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(10))
@@ -168,7 +174,7 @@ pub fn download(r: &Release, mut progress: impl FnMut(u64, u64)) -> Result<PathB
         progress(bytes.len() as u64, total);
     }
     let got = armorium_setup::sha256_hex(&bytes);
-    if got != want {
+    if !same_hash(&got, &want) {
         return Err(format!(
             "the download is damaged (SHA-256 {got}, expected {want})"
         ));
@@ -230,6 +236,16 @@ pub fn due(last: u64, now: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hashes_compare_without_case() {
+        let lower = "c889034ed1567a958ea4065479e197109aceb5dd1d5a3be4cd22e09c7be254db";
+        let sums = format!("{lower}  Armorium-Setup-0.0.2-x64.exe\n");
+        let want = expected_hash(&sums, "Armorium-Setup-0.0.2-x64.exe").unwrap();
+        assert!(same_hash(&lower.to_ascii_uppercase(), &want));
+        assert!(!same_hash(&"0".repeat(64), &want));
+        assert!(!same_hash("", ""));
+    }
 
     #[test]
     fn versions() {

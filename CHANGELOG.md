@@ -7,7 +7,23 @@ version may change settings files or the command line).
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-07
+
+### Fixed
+
+- Updating from Settings → Updates always failed with "the download is
+  damaged": the downloaded installer's checksum was compared with the one
+  in `SHA256SUMS.txt` with upper and lower case counting as different.
+  Versions 0.0.1 and 0.0.2 can't update themselves because of this;
+  install 0.0.3 by hand once.
+
 ## [0.0.2] - 2026-12-07
+
+### Added
+
+- The device in the sidebar shows a picture of the headset, its logo lit
+  in the lighting colour; your own `icon.png` / `icon-glow.png` in the
+  headset folder replace it.
 
 ### Fixed
 
@@ -74,6 +90,7 @@ First public version. One device: the ASUS ROG Theta 7.1 headset
 - One exe with the app inside: Start menu entry, Settings → Apps entry,
   silent mode (`/S`), clean uninstall; `SHA256SUMS.txt` with every release.
 
-[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.2...HEAD
+[Unreleased]: https://github.com/M0npet/armorium/compare/v0.0.3...HEAD
+[0.0.3]: https://github.com/M0npet/armorium/compare/v0.0.2...v0.0.3
 [0.0.2]: https://github.com/M0npet/armorium/compare/v0.0.1...v0.0.2
 [0.0.1]: https://github.com/M0npet/armorium/releases/tag/v0.0.1
