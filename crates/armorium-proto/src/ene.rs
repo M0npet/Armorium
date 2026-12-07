@@ -57,16 +57,28 @@ impl<'bus, B: I2cBus + ?Sized> EneController<'bus, B> {
     }
 
     /// Selects the 16-bit register the next data command works on.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn select(&mut self, reg: u16) -> Result<()> {
         self.bus.write(self.addr, CMD_ADDRESS, &reg.to_be_bytes())
     }
 
     /// Writes one byte at the selected register.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn write_byte(&mut self, value: u8) -> Result<()> {
         self.bus.write(self.addr, CMD_DATA, &[value])
     }
 
     /// Writes two bytes at the selected register.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn write_word(&mut self, value: [u8; 2]) -> Result<()> {
         self.bus.write(self.addr, CMD_WORD, &value)
     }
@@ -74,6 +86,11 @@ impl<'bus, B: I2cBus + ?Sized> EneController<'bus, B> {
     /// Block write of `data` starting at the selected register. The
     /// controller advances the register itself, so consecutive blocks
     /// continue where the previous one ended.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns, including a refusal of
+    /// blocks longer than the bus can carry.
     pub fn write_block(&mut self, data: &[u8]) -> Result<()> {
         let mut buf = Vec::with_capacity(data.len() + 1);
         buf.push(data.len() as u8);
@@ -82,12 +99,20 @@ impl<'bus, B: I2cBus + ?Sized> EneController<'bus, B> {
     }
 
     /// Writes one byte to a 16-bit register.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn write_reg(&mut self, reg: u16, value: u8) -> Result<()> {
         self.select(reg)?;
         self.write_byte(value)
     }
 
     /// Reads one byte from a 16-bit register.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn read_reg(&mut self, reg: u16) -> Result<u8> {
         self.bus.write(self.addr, CMD_ADDRESS, &reg.to_be_bytes())?;
         let mut buf = [0u8; 1];
@@ -96,17 +121,29 @@ impl<'bus, B: I2cBus + ?Sized> EneController<'bus, B> {
     }
 
     /// Selects a mode and applies it.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn set_mode(&mut self, raw_mode: u8) -> Result<()> {
         self.write_reg(REG_MODE, raw_mode)?;
         self.apply()
     }
 
     /// Latches pending register changes.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn apply(&mut self) -> Result<()> {
         self.write_reg(REG_APPLY, 1)
     }
 
     /// Restores the controller's default effect.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the underlying [`I2cBus`] returns.
     pub fn reset_effect(&mut self) -> Result<()> {
         self.write_reg(REG_EFFECT_RESET, 2)
     }

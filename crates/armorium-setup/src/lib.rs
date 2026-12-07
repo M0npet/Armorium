@@ -101,6 +101,12 @@ fn unsupported() -> std::io::Error {
 }
 
 /// The RtsUapx service.
+///
+/// # Errors
+///
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported) outside
+/// Windows; the OS error when the Service Control Manager cannot be
+/// reached or queried.
 pub fn driver_status() -> std::io::Result<DriverStatus> {
     #[cfg(windows)]
     return windows::driver_status();
@@ -120,6 +126,14 @@ pub fn find_driver_on_pc() -> Option<(PathBuf, rtsuapx::Driver)> {
 /// Installs `driver` as the RtsUapx service and starts it. Needs
 /// Administrator. The file's Microsoft signature is checked first; if the
 /// service already exists it is only started.
+///
+/// # Errors
+///
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported) outside
+/// Windows; [`ErrorKind::InvalidData`](std::io::ErrorKind::InvalidData)
+/// when the bytes are not RtsUapx or its signature is not valid; the OS
+/// error when the file cannot be written or the service cannot be created
+/// or started (for example without Administrator).
 pub fn install_driver(driver: &rtsuapx::Driver) -> std::io::Result<DriverStatus> {
     #[cfg(windows)]
     return windows::install_driver(driver);
@@ -132,6 +146,12 @@ pub fn install_driver(driver: &rtsuapx::Driver) -> std::io::Result<DriverStatus>
 
 /// Starts the RtsUapx service that is already installed (by ASUS or by
 /// Armorium). Needs Administrator.
+///
+/// # Errors
+///
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported) outside
+/// Windows; [`ErrorKind::NotFound`](std::io::ErrorKind::NotFound) when the
+/// service is not installed; the OS error when it cannot be started.
 pub fn start_driver() -> std::io::Result<DriverStatus> {
     #[cfg(windows)]
     return windows::start_driver();
@@ -140,6 +160,13 @@ pub fn start_driver() -> std::io::Result<DriverStatus> {
 }
 
 /// Stops and removes the RtsUapx service, if Armorium installed it.
+///
+/// # Errors
+///
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported) outside
+/// Windows; [`ErrorKind::PermissionDenied`](std::io::ErrorKind::PermissionDenied)
+/// when the service belongs to another program (ASUS); the OS error when
+/// it cannot be stopped or deleted. Nothing installed is `Ok(())`.
 pub fn remove_driver() -> std::io::Result<()> {
     #[cfg(windows)]
     return windows::remove_driver();
@@ -177,6 +204,15 @@ fn linux_firmware_version() -> Option<u16> {
 /// into [`backup_dir`], writes, waits for the headset to come back and
 /// verifies. Needs Administrator, the headset plugged in, and nothing else
 /// talking to it. `progress` is called as each [`Step`] starts.
+///
+/// # Errors
+///
+/// [`ErrorKind::Unsupported`](std::io::ErrorKind::Unsupported) outside
+/// Windows; [`ErrorKind::NotFound`](std::io::ErrorKind::NotFound) when the
+/// headset is not plugged in; any I/O error writing the work files; an
+/// error with the tool's last message when a step fails or the headset
+/// does not come back. Once the write step has started, the message names
+/// the backup file.
 pub fn flash(
     package: &firmware::Package,
     progress: &mut dyn FnMut(Step),

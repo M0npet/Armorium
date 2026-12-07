@@ -134,6 +134,11 @@ pub struct Status {
 }
 
 /// What is installed on endpoint `output` (an output or a microphone).
+///
+/// # Errors
+///
+/// [`ErrorKind::NotFound`](io::ErrorKind::NotFound) when there is no such
+/// endpoint; the OS error when its registry keys cannot be read.
 pub fn status(output: &str) -> io::Result<Status> {
     let clsid = clsid_for(tree_of(output)?);
     let fx = registry::open(&fx_path(output)?, false)?;
@@ -224,6 +229,14 @@ fn backup(output: &str, fx: &Key) -> io::Result<()> {
 /// `device_id`: the equaliser on a playback output, the voice chain on a
 /// microphone. `dll` is the freshly built `armorium_apo.dll`. Needs
 /// Administrator rights; restarts the Windows Audio service.
+///
+/// # Errors
+///
+/// [`ErrorKind::NotFound`](io::ErrorKind::NotFound) when there is no such
+/// endpoint; any I/O error copying the DLL or writing the settings file;
+/// the OS error when a registry key cannot be written (usually: not
+/// Administrator); an error when the Windows Audio service does not start
+/// again.
 pub fn install(output: &str, device_id: &str, dll: &Path) -> io::Result<Status> {
     let tree = tree_of(output)?;
     let capture = tree == CAPTURE;
@@ -260,6 +273,13 @@ pub fn install(output: &str, device_id: &str, dll: &Path) -> io::Result<Status> 
 /// Puts the endpoint's own effect back (on the ROG Theta microphone:
 /// Fortemedia's noise cancelling). Needs Administrator rights; restarts
 /// the Windows Audio service.
+///
+/// # Errors
+///
+/// [`ErrorKind::NotFound`](io::ErrorKind::NotFound) when there is no such
+/// endpoint, or the engine is on it but its saved effects are gone; the OS
+/// error when a registry key cannot be written; an error when the Windows
+/// Audio service does not start again.
 pub fn remove(output: &str) -> io::Result<()> {
     let path = format!(r"{BACKUP}\{output}");
     let fx = registry::open(&fx_path(output)?, true)?;
@@ -297,6 +317,12 @@ pub fn installed() -> Vec<String> {
 /// Audio service so the endpoints load it. Does nothing (`Ok(false)`) when
 /// the engine isn't installed anywhere or already uses this DLL. Needs
 /// Administrator rights.
+///
+/// # Errors
+///
+/// Any I/O error copying the DLL; the OS error when the class cannot be
+/// registered; an error when the Windows Audio service does not start
+/// again.
 pub fn refresh_dll(dll: &Path) -> io::Result<bool> {
     if installed().is_empty() {
         return Ok(false);
@@ -317,6 +343,10 @@ pub fn refresh_dll(dll: &Path) -> io::Result<bool> {
 }
 
 /// Restarts the Windows Audio service so outputs reload their effects.
+///
+/// # Errors
+///
+/// An error when `net start audiosrv` cannot be run or does not succeed.
 pub fn restart_audio() -> io::Result<()> {
     let net = |args: &[&str]| {
         Command::new("net")

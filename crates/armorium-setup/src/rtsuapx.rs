@@ -115,6 +115,11 @@ pub fn armoury_files(program_files: &Path) -> Vec<PathBuf> {
 }
 
 /// Reads `path` and takes RtsUapx out of it.
+///
+/// # Errors
+///
+/// Any I/O error from reading `path`. A file that is too large or holds
+/// no RtsUapx is `Ok(None)`, not an error.
 pub fn from_file(path: &Path) -> std::io::Result<Option<Driver>> {
     let len = std::fs::metadata(path)?.len();
     if len > MAX_FILE {

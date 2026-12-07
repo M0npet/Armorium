@@ -146,11 +146,19 @@ fn device_format(id: &str) -> io::Result<(OutFormat, u16, u32)> {
 }
 
 /// The output's sample rate and bit depth now.
+///
+/// # Errors
+///
+/// The COM error when the endpoint or its format cannot be read.
 pub fn current(id: &str) -> io::Result<OutFormat> {
     device_format(id).map(|(f, _, _)| f)
 }
 
 /// The formats the output accepts, lowest first.
+///
+/// # Errors
+///
+/// The COM error when the endpoint cannot be opened or its format read.
 pub fn supported(id: &str) -> io::Result<Vec<OutFormat>> {
     let (_, channels, mask) = device_format(id)?;
     // SAFETY: COM calls on live interfaces; the formats outlive the calls.
@@ -183,6 +191,12 @@ pub fn supported(id: &str) -> io::Result<Vec<OutFormat>> {
 }
 
 /// Makes `format` the output's format (like the Sound panel does).
+///
+/// # Errors
+///
+/// An error when the output does not accept `format`, the COM error when
+/// Windows refuses the change, and an error when Windows keeps another
+/// format afterwards.
 pub fn set(id: &str, format: OutFormat) -> io::Result<()> {
     let (_, channels, mask) = device_format(id)?;
     let pc = policy()?;
@@ -230,6 +244,10 @@ pub fn set(id: &str, format: OutFormat) -> io::Result<()> {
 }
 
 /// Gives the output the driver's default format back.
+///
+/// # Errors
+///
+/// The COM error when Windows refuses the change.
 pub fn reset(id: &str) -> io::Result<()> {
     com();
     let pc = policy()?;

@@ -119,6 +119,14 @@ fn from_tool(tool: &[u8]) -> Result<Package, PackageError> {
 }
 
 /// Checks a file the user chose: ASUS's zip or the tool from it.
+///
+/// # Errors
+///
+/// [`PackageError::NotAPackage`] when the file is neither a zip nor the
+/// tool, or the zip has no tool in it; [`PackageError::Zip`] when the zip
+/// cannot be read; [`PackageError::UnknownTool`] for a tool build
+/// Armorium does not know; [`PackageError::Damaged`] when the firmware
+/// image inside the tool is missing or not the expected one.
 pub fn open_package(bytes: &[u8]) -> Result<Package, PackageError> {
     if bytes.starts_with(b"MZ") {
         return from_tool(bytes);

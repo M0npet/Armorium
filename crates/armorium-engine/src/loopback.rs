@@ -44,12 +44,22 @@ pub struct Loopback {
 
 impl Loopback {
     /// Starts capturing the default output.
+    ///
+    /// # Errors
+    ///
+    /// As [`start_on`](Self::start_on).
     pub fn start() -> io::Result<Self> {
         Self::start_on(None)
     }
 
     /// Starts capturing `output` (an endpoint id as in the registry,
     /// `{57e97a6b-…}`), or the default output.
+    ///
+    /// # Errors
+    ///
+    /// The COM error when the output cannot be found or opened for loopback
+    /// capture, and an error for a mix format that is not float or 16/24/32-bit
+    /// integer.
     pub fn start_on(output: Option<&str>) -> io::Result<Self> {
         // SAFETY: COM calls on live interfaces; the mix format is read
         // (unaligned: the struct is packed) before it is freed.
@@ -141,6 +151,11 @@ impl Loopback {
 
     /// Everything captured since the last call, interleaved `f32`
     /// (empty while nothing plays).
+    ///
+    /// # Errors
+    ///
+    /// The COM error when capturing stops working (the output was unplugged
+    /// or its format changed); start again in that case.
     pub fn read(&mut self) -> io::Result<&[f32]> {
         self.buf.clear();
         let width = match self.encoding {

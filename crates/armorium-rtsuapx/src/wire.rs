@@ -52,6 +52,11 @@ pub const URB_BUFFER_LEN: usize = 0x24;
 pub const URB_BUFFER_PTR: usize = 0x28;
 
 /// URB function code for a vendor or class control request.
+///
+/// # Errors
+///
+/// [`Error::NotImplemented`] for standard requests: RtsUapx is only used
+/// here for vendor and class requests.
 pub fn urb_function(req: &ControlRequest) -> Result<u16> {
     let base = match req.request_type {
         RequestType::Vendor => 0x17, // URB_FUNCTION_VENDOR_DEVICE
@@ -90,6 +95,10 @@ pub fn setup_bytes(req: &ControlRequest) -> [u8; 8] {
 
 /// Builds a control-transfer URB. `buffer` is the address of the data
 /// stage (0 when there is none) and `len` its size.
+///
+/// # Errors
+///
+/// As [`urb_function`].
 pub fn build_urb(req: &ControlRequest, len: u32, buffer: u64) -> Result<[u8; URB_LEN]> {
     let mut urb = [0u8; URB_LEN];
     urb[0x00..0x02].copy_from_slice(&(URB_LEN as u16).to_le_bytes());
@@ -106,8 +115,12 @@ pub fn build_urb(req: &ControlRequest, len: u32, buffer: u64) -> Result<[u8; URB
 }
 
 /// Reads a little-endian u32 from a URB.
+///
+/// # Panics
+///
+/// When `offset + 4` is past the end of the URB.
 pub fn urb_u32(urb: &[u8; URB_LEN], offset: usize) -> u32 {
-    u32::from_le_bytes(urb[offset..offset + 4].try_into().unwrap())
+    u32::from_le_bytes(std::array::from_fn(|i| urb[offset + i]))
 }
 
 /// Input of [`IOCTL_OPEN`]: the KS interface handle at `+0x08`.
@@ -119,7 +132,7 @@ pub fn open_input(device_handle: u64) -> [u8; IOCTL_BUFFER_LEN] {
 
 /// Token returned in the output of [`IOCTL_OPEN`] (`0` means failure).
 pub fn open_token(output: &[u8; IOCTL_BUFFER_LEN]) -> u64 {
-    u64::from_le_bytes(output[0x10..0x18].try_into().unwrap())
+    u64::from_le_bytes(std::array::from_fn(|i| output[0x10 + i]))
 }
 
 /// Input of [`IOCTL_SUBMIT`].

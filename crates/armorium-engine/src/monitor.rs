@@ -45,6 +45,11 @@ impl Monitor {
     /// Plays microphone `input` on output `output` (endpoint ids as in the
     /// registry, `{c0fbc82e-…}`) at `level` 0..1 (see [`crate::monitor_gain`]).
     /// Fails if the first try to open both doesn't work.
+    ///
+    /// # Errors
+    ///
+    /// The COM error when the microphone or the output cannot be opened on
+    /// the first try. Later failures are retried inside the playback thread.
     pub fn start(input: &str, output: &str, level: f32) -> io::Result<Self> {
         let stop = Arc::new(AtomicBool::new(false));
         let gain = Arc::new(AtomicU32::new(crate::monitor_gain(level).to_bits()));

@@ -38,6 +38,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
+      # Broken links and other doc mistakes in the libraries. The apps
+      # (gui, cli, installer) have no public API to document.
+      - run: cargo doc --no-deps --workspace --exclude armorium-gui --exclude armorium-cli --exclude armorium-installer
+        env:
+          RUSTDOCFLAGS: -D warnings
 
   windows:
     runs-on: windows-latest

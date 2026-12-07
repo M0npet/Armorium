@@ -24,11 +24,11 @@
 //! saved and given back on removal — and the settings file is
 //! `<device>-mic.txt` with a [`VoiceState`] line.
 //!
-//! [`volume`] reads and sets the level and mute of any endpoint;
-//! [`loopback`] listens to what the PC plays (lighting to music);
-//! [`monitor`] plays the microphone in the headset (sidetone);
-//! [`format`] sets an output's sample rate and bit depth;
-//! [`profiles`] keeps named snapshots of all of it.
+//! On Windows, `volume` reads and sets the level and mute of any endpoint,
+//! `loopback` listens to what the PC plays (lighting to music), `monitor`
+//! plays the microphone in the headset (sidetone) and `format` sets an
+//! output's sample rate and bit depth. [`profiles`] (every platform) keeps
+//! named snapshots of all of it.
 
 use armorium_eq::{engine, EqState, SoundState};
 use armorium_voice::VoiceState;
@@ -133,16 +133,29 @@ fn read_line(path: PathBuf) -> Option<String> {
 }
 
 /// Writes the equaliser and the effects of `device_id` for the engine.
+///
+/// # Errors
+///
+/// Any I/O error creating the folder or writing the file. The file is
+/// replaced in one step, so the engine never reads half of it.
 pub fn write_output(device_id: &str, eq: &EqState, sound: &SoundState) -> io::Result<PathBuf> {
     write_lines(settings_path(device_id), &[eq.to_text(), sound.to_text()])
 }
 
 /// Writes the equaliser of `device_id`; the effects stay.
+///
+/// # Errors
+///
+/// As [`write_output`].
 pub fn write_settings(device_id: &str, eq: &EqState) -> io::Result<PathBuf> {
     write_output(device_id, eq, &read_sound(device_id).unwrap_or_default())
 }
 
 /// Writes the effects of `device_id`; the equaliser stays.
+///
+/// # Errors
+///
+/// As [`write_output`].
 pub fn write_sound(device_id: &str, sound: &SoundState) -> io::Result<PathBuf> {
     write_output(
         device_id,
@@ -162,6 +175,10 @@ pub fn read_sound(device_id: &str) -> Option<SoundState> {
 }
 
 /// Writes the microphone settings of `device_id` for the engine.
+///
+/// # Errors
+///
+/// As [`write_output`].
 pub fn write_voice_settings(device_id: &str, voice: &VoiceState) -> io::Result<PathBuf> {
     write_line(voice_settings_path(device_id), &voice.to_text())
 }

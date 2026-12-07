@@ -85,6 +85,8 @@ manual_let_else = "warn"
 uninlined_format_args = "warn"
 dbg_macro = "warn"
 todo = "warn"
+missing_errors_doc = "warn"
+missing_panics_doc = "warn"
 
 # Everyday release builds: no debug info in the exe (smaller, loads
 # faster), still quick to rebuild.

@@ -225,6 +225,11 @@ impl ThetaLighting {
     /// sequence for animations; [`Lighting::set_leds`] is the ASUS-exact one.
     /// Successive frames are dithered over time (see [`Dither`]), so slow
     /// fades look smooth.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Protocol`] when `colors` does not have one colour per LED;
+    /// otherwise whatever the transport returns.
     pub fn frame(&mut self, colors: &[Rgb]) -> Result<()> {
         check_count(colors)?;
         let exact: Vec<[f32; 3]> = colors

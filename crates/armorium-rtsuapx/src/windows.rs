@@ -51,6 +51,13 @@ impl RtsUapx {
     /// Opens the first KS audio interface of `id` that RtsUapx accepts.
     ///
     /// Needs Administrator rights and the `RtsUapx` service running.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Transport`] when `\\.\RtsUapx` cannot be opened (not
+    /// Administrator, or the service is not running), the audio interfaces
+    /// cannot be listed, or none of `id`'s interfaces is accepted (device
+    /// unplugged).
     pub fn open(id: UsbId) -> Result<Self> {
         let driver = create_file(DRIVER_PATH, GENERIC_READ | GENERIC_WRITE).map_err(|e| {
             Error::Transport(format!(

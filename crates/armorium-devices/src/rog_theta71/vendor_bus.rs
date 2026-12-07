@@ -42,6 +42,10 @@ impl VendorBus {
     /// Realtek's `USB_Customer_Control(n)`. ASUS's lighting library sends
     /// `3` before and `2` after every lighting session; what the firmware
     /// does with it is not known.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns for the vendor request.
     pub fn customer_control(&mut self, n: u8) -> Result<()> {
         self.transport
             .control_out(vendor_out(REQ_CUSTOMER_CONTROL, n.into(), 0), &[])

@@ -49,6 +49,10 @@ fn activate<T: Interface>(id: &str) -> io::Result<T> {
 }
 
 /// Level (0.0..=1.0, as Windows' slider shows it) and mute of `id`.
+///
+/// # Errors
+///
+/// The COM error when the endpoint cannot be found or read.
 pub fn get(id: &str) -> io::Result<(f32, bool)> {
     let v: IAudioEndpointVolume = activate(id)?;
     // SAFETY: `v` is a live interface.
@@ -60,6 +64,10 @@ pub fn get(id: &str) -> io::Result<(f32, bool)> {
 }
 
 /// Sets the level of `id` (clamped to 0.0..=1.0).
+///
+/// # Errors
+///
+/// The COM error when the endpoint cannot be found or changed.
 pub fn set_level(id: &str, level: f32) -> io::Result<()> {
     let v: IAudioEndpointVolume = activate(id)?;
     // SAFETY: `v` is a live interface; no event context.
@@ -70,6 +78,10 @@ pub fn set_level(id: &str, level: f32) -> io::Result<()> {
 }
 
 /// Mutes or unmutes `id`.
+///
+/// # Errors
+///
+/// The COM error when the endpoint cannot be found or changed.
 pub fn set_mute(id: &str, mute: bool) -> io::Result<()> {
     let v: IAudioEndpointVolume = activate(id)?;
     // SAFETY: `v` is a live interface; no event context.
@@ -101,6 +113,11 @@ pub struct Meter {
 
 impl Meter {
     /// Starts listening to endpoint `id`.
+    ///
+    /// # Errors
+    ///
+    /// The COM error when the endpoint cannot be found or opened (for example
+    /// another program holds it in exclusive mode).
     pub fn start(id: &str) -> io::Result<Self> {
         let dev = device(id)?;
         // SAFETY: COM calls on live interfaces; the mix format is freed

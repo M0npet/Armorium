@@ -101,17 +101,35 @@ pub trait Lighting {
     fn modes(&self) -> &[LightingMode];
 
     /// Switches to `mode` and applies it immediately.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Protocol`] for a mode this device does not have, and
+    /// whatever the transport returns when the write fails.
     fn set_mode(&mut self, mode: &LightingMode) -> Result<()>;
 
     /// Restores the device's default effect.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns when the write fails.
     fn reset(&mut self) -> Result<()>;
 
     /// Turns the lighting off.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns when the write fails.
     fn off(&mut self) -> Result<()>;
 
     /// Sets one colour for every LED. With `save`, the device keeps it
     /// after a power cycle. Devices without colour control return
     /// [`Error::NotImplemented`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotImplemented`] on devices without colour control (the
+    /// default), otherwise whatever the transport returns.
     fn set_color(&mut self, color: Rgb, save: bool) -> Result<()> {
         let _ = (color, save);
         Err(Error::NotImplemented("colour control on this device"))
@@ -143,6 +161,12 @@ pub trait Lighting {
     /// [`led_count`](Self::led_count)), without saving. Meant for frames of
     /// animations driven from the PC, so it should be as short as the
     /// device allows.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotImplemented`] on devices without per-LED control (the
+    /// default), [`Error::Protocol`] when `colors` has the wrong length, and
+    /// whatever the transport returns.
     fn set_leds(&mut self, colors: &[Rgb]) -> Result<()> {
         let _ = colors;
         Err(Error::NotImplemented("per-LED colours on this device"))
@@ -178,5 +202,10 @@ pub trait DeviceDriver: Sync {
     fn supported_ids(&self) -> &'static [UsbId];
 
     /// Opens the device behind `transport`.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the driver hits while talking to the device for the first
+    /// time: usually [`Error::Transport`] or [`Error::Protocol`].
     fn open(&self, usb_id: UsbId, transport: Box<dyn Transport>) -> Result<Box<dyn Device>>;
 }

@@ -79,6 +79,12 @@ impl Live {
     }
 
     /// Writes these settings as the live ones of `device`.
+    ///
+    /// # Errors
+    ///
+    /// Any I/O error writing either settings file; the equaliser and effects
+    /// are written first, so they may be updated when the microphone file is
+    /// not.
     pub fn write(&self, device: &str) -> io::Result<()> {
         write_output(device, &self.eq, &self.sound)?;
         write_voice_settings(device, &self.voice)?;
@@ -212,6 +218,11 @@ impl Profiles {
     }
 
     /// Writes the profiles of `device` in one step.
+    ///
+    /// # Errors
+    ///
+    /// Any I/O error creating the folder or writing the file. The file is
+    /// replaced in one step, so a failed save leaves the old one intact.
     pub fn save(&self, device: &str) -> io::Result<()> {
         let path = Self::path(device);
         if let Some(dir) = path.parent() {
@@ -309,6 +320,11 @@ impl Profiles {
     }
 
     /// Adds a profile holding `live` and makes it active; returns its place.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::EmptyName`] for an empty name, [`Error::Taken`] when another
+    /// profile has it, [`Error::Full`] at [`MAX_PROFILES`].
     pub fn add(&mut self, name: &str, live: Live) -> Result<usize, Error> {
         let name = clean_name(name);
         if name.is_empty() {
@@ -331,6 +347,11 @@ impl Profiles {
     }
 
     /// Renames profile `i`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] when there is no profile `i`, [`Error::EmptyName`]
+    /// for an empty name, [`Error::Taken`] when another profile has it.
     pub fn rename(&mut self, i: usize, name: &str) -> Result<(), Error> {
         let name = clean_name(name);
         if name.is_empty() {
@@ -350,6 +371,10 @@ impl Profiles {
     }
 
     /// Deletes profile `i`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] when there is no profile `i`.
     pub fn delete(&mut self, i: usize) -> Result<(), Error> {
         if i >= self.list.len() {
             return Err(Error::Missing);

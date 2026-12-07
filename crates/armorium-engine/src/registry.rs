@@ -34,6 +34,13 @@ impl Drop for Key {
 }
 
 /// Opens `HKLM\<path>` for reading, or for reading and writing.
+///
+/// # Errors
+///
+/// The OS error, for example [`ErrorKind::NotFound`](io::ErrorKind::NotFound)
+/// for a missing key or
+/// [`ErrorKind::PermissionDenied`](io::ErrorKind::PermissionDenied) for
+/// writing without Administrator.
 pub fn open(path: &str, write: bool) -> io::Result<Key> {
     let access = KEY_READ | KEY_WOW64_64KEY | if write { KEY_WRITE } else { 0 };
     let mut h: HKEY = null_mut();
@@ -43,6 +50,12 @@ pub fn open(path: &str, write: bool) -> io::Result<Key> {
 }
 
 /// Opens `HKLM\<path>` for writing, creating it if needed.
+///
+/// # Errors
+///
+/// The OS error, for example
+/// [`ErrorKind::PermissionDenied`](io::ErrorKind::PermissionDenied)
+/// without Administrator.
 pub fn create(path: &str) -> io::Result<Key> {
     let mut h: HKEY = null_mut();
     // SAFETY: valid zero-terminated path and out pointer.
@@ -63,6 +76,10 @@ pub fn create(path: &str) -> io::Result<Key> {
 }
 
 /// Deletes `HKLM\<path>` with everything below it; fine if it's missing.
+///
+/// # Errors
+///
+/// The OS error for anything but a missing key.
 pub fn delete_tree(path: &str) -> io::Result<()> {
     // SAFETY: valid zero-terminated path.
     let code = unsafe { RegDeleteTreeW(HKEY_LOCAL_MACHINE, w(path).as_ptr()) };
@@ -152,6 +169,10 @@ impl Key {
     }
 
     /// Sets a value from raw bytes.
+    ///
+    /// # Errors
+    ///
+    /// The OS error, for example when the key was opened read-only.
     pub fn set_raw(&self, name: &str, ty: u32, data: &[u8]) -> io::Result<()> {
         // SAFETY: `data` is valid for its length.
         check(unsafe {
@@ -167,17 +188,29 @@ impl Key {
     }
 
     /// Sets a `REG_SZ` value.
+    ///
+    /// # Errors
+    ///
+    /// As [`set_raw`](Self::set_raw).
     pub fn set_string(&self, name: &str, value: &str) -> io::Result<()> {
         let bytes: Vec<u8> = w(value).iter().flat_map(|c| c.to_le_bytes()).collect();
         self.set_raw(name, REG_SZ, &bytes)
     }
 
     /// Sets a `REG_DWORD` value.
+    ///
+    /// # Errors
+    ///
+    /// As [`set_raw`](Self::set_raw).
     pub fn set_dword(&self, name: &str, value: u32) -> io::Result<()> {
         self.set_raw(name, REG_DWORD, &value.to_le_bytes())
     }
 
     /// Deletes a value; fine if it's missing.
+    ///
+    /// # Errors
+    ///
+    /// The OS error for anything but a missing value.
     pub fn delete_value(&self, name: &str) -> io::Result<()> {
         // SAFETY: valid zero-terminated name.
         let code = unsafe { RegDeleteValueW(self.0, w(name).as_ptr()) };

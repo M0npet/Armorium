@@ -97,6 +97,10 @@ impl ExtUnit {
     }
 
     /// Sends one 8-byte command.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns for the `SET_CUR` request.
     pub fn command<T: Transport + ?Sized>(
         &self,
         t: &mut T,
@@ -111,6 +115,11 @@ impl ExtUnit {
     }
 
     /// Sends `data` as zero-padded [`CHUNK`]-byte pieces.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the transport returns; pieces sent before the failure stay
+    /// sent.
     pub fn write_data<T: Transport + ?Sized>(&self, t: &mut T, data: &[u8]) -> Result<()> {
         for piece in data.chunks(CHUNK) {
             let mut chunk = [0u8; CHUNK];
@@ -128,6 +137,11 @@ impl ExtUnit {
     ///
     /// This does not select an I²C bus: on the ROG Theta 7.1 ASUS's software
     /// passes "bus 2", for which Realtek's library writes nothing to XDATA.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Protocol`] when `reg` is not 1 to 4 bytes or `data` is longer
+    /// than [`I2C_MAX_DATA`]; otherwise whatever the transport returns.
     pub fn i2c_write<T: Transport + ?Sized>(
         &self,
         t: &mut T,
