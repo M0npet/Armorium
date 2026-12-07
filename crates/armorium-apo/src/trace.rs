@@ -2,7 +2,8 @@
 //! Windows refuses a chain.
 //!
 //! Off unless `%ProgramData%\Armorium\apo-trace.log` exists when the DLL is
-//! first used; then every line is appended to it. `audiodg.exe` runs as
+//! first used; then every line is appended to it (or, when `audiodg.exe`
+//! may not write there, to `%SystemRoot%\Temp\armorium-apo-trace.log`). `audiodg.exe` runs as
 //! LOCAL SERVICE, so the file must be writable by that account. Tracing is
 //! never done on the audio thread except for one line per stream.
 
@@ -20,9 +21,16 @@ fn file() -> &'static Option<Mutex<std::fs::File>> {
         if !path.exists() {
             return None;
         }
+        // audiodg's token may not be allowed to write there: fall back to
+        // the system temp folder, which LOCAL SERVICE can write.
+        let windir = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        let fallback = PathBuf::from(windir)
+            .join("Temp")
+            .join("armorium-apo-trace.log");
         OpenOptions::new()
             .append(true)
-            .open(path)
+            .open(&path)
+            .or_else(|_| OpenOptions::new().create(true).append(true).open(fallback))
             .ok()
             .map(Mutex::new)
     })

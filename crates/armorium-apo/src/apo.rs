@@ -704,10 +704,13 @@ pub unsafe extern "system" fn DllGetClassObject(
         } else if *clsid == VOICE_CLSID {
             Kind::Voice
         } else {
+            trace!("DllGetClassObject: unknown class {:?}", *clsid);
             return CLASS_E_CLASSNOTAVAILABLE;
         };
         let factory: IClassFactory = Factory(kind).into();
-        factory.query(iid, object)
+        let hr = factory.query(iid, object);
+        trace!("DllGetClassObject {kind:?} {:?} -> {hr:?}", *iid);
+        hr
     }
 }
 
