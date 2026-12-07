@@ -7,7 +7,7 @@
 
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
@@ -169,7 +169,7 @@ struct Shared {
 }
 
 /// Reads the settings file; `None` when it is missing or damaged.
-fn read_settings(kind: Kind, path: &PathBuf) -> Option<Settings> {
+fn read_settings(kind: Kind, path: &Path) -> Option<Settings> {
     let text = std::fs::read_to_string(path).ok()?;
     let mut lines = text.lines().map(str::trim);
     let line = lines.next()?;
@@ -184,16 +184,16 @@ fn read_settings(kind: Kind, path: &PathBuf) -> Option<Settings> {
 }
 
 /// Watches `path` until `shared.stop` is set.
-fn watch(path: PathBuf, shared: Arc<Shared>) {
+fn watch(path: &Path, shared: &Shared) {
     let mut seen: Option<SystemTime> = None;
     let mut first = true;
     while !shared.stop.load(Ordering::Relaxed) {
-        let modified = std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let modified = std::fs::metadata(path).and_then(|m| m.modified()).ok();
         if first || modified != seen {
             first = false;
             seen = modified;
             // A missing or broken file means "off", never a crash.
-            let state = read_settings(shared.kind, &path).unwrap_or_else(|| shared.kind.off());
+            let state = read_settings(shared.kind, path).unwrap_or_else(|| shared.kind.off());
             if let Ok(mut latest) = shared.latest.lock() {
                 if latest.1 != state {
                     latest.0 += 1;
@@ -258,7 +258,7 @@ impl Apo {
         let shared = self.shared.clone();
         let _ = std::thread::Builder::new()
             .name("armorium-settings-watch".into())
-            .spawn(move || watch(path, shared));
+            .spawn(move || watch(&path, &shared));
     }
 }
 
@@ -289,13 +289,16 @@ fn settings_path(kind: Kind, init: Option<&APOInitSystemEffects>) -> PathBuf {
             }
         })
         .filter(|p| !p.is_empty());
-    stored.map(PathBuf::from).unwrap_or_else(|| {
-        let base = std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into());
-        PathBuf::from(base)
-            .join("Armorium")
-            .join("eq")
-            .join(kind.default_file())
-    })
+    stored.map_or_else(
+        || {
+            let base = std::env::var_os("ProgramData").unwrap_or_else(|| r"C:\ProgramData".into());
+            PathBuf::from(base)
+                .join("Armorium")
+                .join("eq")
+                .join(kind.default_file())
+        },
+        PathBuf::from,
+    )
 }
 
 /// Reads the format of a media type; `None` unless it's 32-bit float.
@@ -312,7 +315,7 @@ fn float_format(t: &IAudioMediaType) -> Option<UNCOMPRESSEDAUDIOFORMAT> {
 }
 
 /// Accepts float formats unchanged, refuses everything else.
-fn check_format(requested: Ref<'_, IAudioMediaType>) -> Result<IAudioMediaType> {
+fn check_format(requested: &Ref<'_, IAudioMediaType>) -> Result<IAudioMediaType> {
     let t = requested.ok()?;
     match float_format(t) {
         Some(_) => Ok(t.clone()),
@@ -405,7 +408,7 @@ impl IAudioProcessingObject_Impl for Apo_Impl {
         _opposite: Ref<'_, IAudioMediaType>,
         requested: Ref<'_, IAudioMediaType>,
     ) -> Result<IAudioMediaType> {
-        check_format(requested)
+        check_format(&requested)
     }
 
     fn IsOutputFormatSupported(
@@ -413,7 +416,7 @@ impl IAudioProcessingObject_Impl for Apo_Impl {
         _opposite: Ref<'_, IAudioMediaType>,
         requested: Ref<'_, IAudioMediaType>,
     ) -> Result<IAudioMediaType> {
-        check_format(requested)
+        check_format(&requested)
     }
 
     fn GetInputChannelCount(&self) -> Result<u32> {
