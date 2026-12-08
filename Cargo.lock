@@ -264,6 +264,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "armorium-app"
+version = "0.0.4"
+dependencies = [
+ "armorium-core",
+ "armorium-devices",
+ "armorium-engine",
+ "armorium-eq",
+ "armorium-rtsuapx",
+ "armorium-ui",
+ "serde_json",
+ "sys-locale",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "armorium-cli"
 version = "0.0.4"
 dependencies = [
@@ -368,7 +383,6 @@ dependencies = [
 name = "armorium-ui"
 version = "0.0.4"
 dependencies = [
- "armorium-core",
  "cosmic-text",
  "softbuffer",
  "tiny-skia 0.12.0",

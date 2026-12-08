@@ -15,7 +15,7 @@ use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key as WinitKey, NamedKey},
     window::{CursorIcon, ResizeDirection, Window, WindowId},
 };
@@ -106,13 +106,36 @@ struct Runner<A: App> {
     error: Option<String>,
 }
 
+/// Asks the window for a new frame from any thread: something the window
+/// shows changed outside it (a device answered, the PC woke up).
+#[derive(Clone)]
+pub struct Waker(EventLoopProxy<()>);
+
+impl Waker {
+    /// Draws the whole window again soon. Does nothing once it is closed.
+    pub fn wake(&self) {
+        let _ = self.0.send_event(());
+    }
+}
+
 /// Opens the window and runs until it is closed.
 ///
 /// # Errors
 ///
 /// When the window or its drawing surface can't be created.
 pub fn run(app: impl App, options: Options) -> Result<(), String> {
+    run_with(options, |_| app)
+}
+
+/// Like [`run`], for an app with threads of its own: `make` gets the
+/// [`Waker`] they call when the window should show something new.
+///
+/// # Errors
+///
+/// When the window or its drawing surface can't be created.
+pub fn run_with<A: App>(options: Options, make: impl FnOnce(Waker) -> A) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
+    let app = make(Waker(event_loop.create_proxy()));
     let mut runner = Runner {
         text: Text::new(&options.fonts),
         app,
@@ -483,6 +506,11 @@ impl<A: App> ApplicationHandler for Runner<A> {
                 event_loop.exit();
             }
         }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {
+        self.full = true;
+        self.request_redraw();
     }
 
     fn new_events(&mut self, _: &ActiveEventLoop, _: StartCause) {

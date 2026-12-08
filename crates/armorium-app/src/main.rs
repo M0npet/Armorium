@@ -1,32 +1,73 @@
-//! The Lighting tab of Armorium's window, built with Armorium UI instead
-//! of Slint. A demo: it drives no headset and saves nothing. It exists to
-//! compare the two by look and by CPU use before the app moves over.
+//! # armorium-app
 //!
-//! `cargo run --release -p armorium-ui --example lighting [-- uk|de|en [acrylic|mica|solid [zoom]]]`
-//! (the backdrop only shows on Windows; Acrylic by default).
+//! The Armorium desktop app built with Armorium UI instead of Slint. It
+//! takes over from `armorium-gui` tab by tab: the Lighting tab is here,
+//! with the headset; the other tabs, the tray and the hotkeys still live
+//! in `armorium-gui`.
+//!
+//! The window only shows and edits the state; the device thread
+//! ([`worker`]) owns the headset. What doesn't draw (the lighting model,
+//! the settings file, the device thread, listening to music, power
+//! events) is shared with `armorium-gui` until that crate goes.
+//!
+//! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N]`:
+//! `--demo` runs without the headset (and without Administrator rights);
+//! the rest override the saved settings for one run.
 
-// The example shares the app's plain-data model and doesn't use all of it.
+// No console window behind the app in release builds on Windows.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+// The modules shared with armorium-gui are not used in full here.
 #![allow(dead_code, missing_docs, clippy::too_many_lines)]
 
-#[path = "../../../armorium-gui/src/model.rs"]
+mod device;
+#[cfg(windows)]
+#[path = "../../armorium-gui/src/elevate.rs"]
+mod elevate;
+// The window's side of the equaliser isn't here yet.
+#[allow(unused_imports)]
+#[path = "../../armorium-gui/src/eq.rs"]
+mod eq;
+#[path = "../../armorium-gui/src/model.rs"]
 mod model;
+#[path = "../../armorium-gui/src/music.rs"]
+mod music;
+#[path = "../../armorium-gui/src/power.rs"]
+mod power;
+#[path = "../../armorium-gui/src/settings.rs"]
+mod settings;
+#[cfg(windows)]
+#[path = "../../armorium-gui/src/timer.rs"]
+mod timer;
 mod widgets;
+#[path = "../../armorium-gui/src/worker.rs"]
+mod worker;
 
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 use armorium_core::{anim, Rgb};
 use armorium_ui::{
-    id, key, Align, App, Backdrop, Catalog, Color, Image, Key, Layer, Options, Rect, Ui,
+    id, key, Align, App, Backdrop, Catalog, Color, Image, Key, Layer, Options, Rect, Ui, Waker,
     WindowCommand,
 };
+use device::{Link, Msg, RESTARTED};
 use model::{LightState, Mode, MUSIC_INDEX, PC_MODES, SWATCHES};
+use settings::{Language, Settings};
 use widgets::{icons, onest, palette as p, tektur, Stack};
+use worker::{Command, Status};
 
 const SIDE_W: f32 = 248.0;
 /// The preview's animation: 30 frames a second, like the headset gets.
 const PREVIEW_FRAME: Duration = Duration::from_millis(33);
 /// The small headset in the sidebar: 10 frames a second is plenty.
 const THUMB_FRAME: Duration = Duration::from_millis(100);
+/// The lighting is saved this long after its last change (a slider drag
+/// changes it many times a second).
+const SAVE_AFTER: Duration = Duration::from_millis(800);
+/// The device the Lighting tab drives (its key in the settings file).
+const LIGHT_DEVICE: &str = "rog-theta-71";
+/// Argument: run without the headset.
+const DEMO: &str = "--demo";
 
 fn color(c: Rgb) -> Color {
     Color::rgb(c.r, c.g, c.b)
@@ -43,37 +84,239 @@ struct Headset {
     area_r: Rect,
 }
 
-struct Demo {
+/// Why nobody can see the lighting right now.
+#[derive(Default)]
+struct Away {
+    screen_off: bool,
+    locked: bool,
+    asleep: bool,
+    /// What the device thread was last told.
+    dark: bool,
+}
+
+/// A message at the bottom right.
+struct Toast {
+    text: String,
+    /// The colour of its border.
+    line: Color,
+    until: Instant,
+}
+
+struct Armorium {
     tr: Catalog,
     art: Headset,
     light: LightState,
     /// Which colour the pickers change: 0 or 1.
     slot: usize,
     hex: String,
-    options: [bool; 4],
     tab: usize,
     epoch: Instant,
     /// The window's background with its glows: gradients over the whole
     /// window, drawn once per colour and size.
     backdrop: Layer,
-    /// Music: which output it listens to (an index into [`OUTPUTS`]).
-    output: usize,
     /// Height of the right column's content in the last frame.
     right_h: f32,
+    /// Running without the headset.
+    demo: bool,
+    settings: Settings,
+    /// To the device thread.
+    tx: Sender<Command>,
+    /// From the other threads; `msgs` and `waker` are theirs to copy.
+    rx: Receiver<Msg>,
+    msgs: Sender<Msg>,
+    waker: Waker,
+    link: Link,
+    /// The headset didn't open for lack of Administrator rights.
+    needs_admin: bool,
+    /// The lighting the device thread and the settings last got.
+    sent: LightState,
+    /// When the lighting last changed, until it is saved.
+    unsaved: Option<Instant>,
+    away: Away,
+    /// Listening to the music while the lighting follows it.
+    music: music::Capture,
+    /// Music: the outputs it can listen to (id, name), after "Default".
+    outputs: Vec<(String, String)>,
+    toast: Option<Toast>,
 }
 
-/// Stand-ins for the PC's sound outputs (the demo asks no device).
-const OUTPUTS: [&str; 3] = [
-    "Default output",
-    "Headphones (ROG Theta 7.1)",
-    "VG279QM (NVIDIA High Definition Audio)",
-];
-
-impl Demo {
+impl Armorium {
     fn zones(&self) -> (Color, Color) {
         let t = self.epoch.elapsed().as_secs_f32();
-        let c = self.light.colors_at(t, &[0.0, 1.0], [0.0, 0.0]);
+        let c = self.light.colors_at(t, &[0.0, 1.0], music::LEVELS.get());
         (color(c[0]), color(c[1]))
+    }
+
+    /// Shows a message for a while (errors stay longer).
+    fn say(&mut self, text: String, line: Color, secs: u64) {
+        self.toast = Some(Toast {
+            text,
+            line,
+            until: Instant::now() + Duration::from_secs(secs),
+        });
+    }
+
+    /// Writes the settings file, or says why it couldn't.
+    fn save(&mut self) {
+        self.unsaved = None;
+        if let Err(e) = self.settings.save() {
+            let text = self.tr.tr_arg("Settings were not saved: {}", &e);
+            self.say(text, p::WARN.alpha(0.6), 12);
+        }
+    }
+
+    /// Listens to the music only while the lighting follows it and can be
+    /// seen.
+    fn sync_music(&mut self) {
+        let on = self.light.is_music() && !self.away.dark;
+        self.music.set(on, self.light.speed);
+    }
+
+    /// Tells the device thread when the answer to "dark?" changes.
+    fn decide_dark(&mut self) {
+        let s = self.settings.device(LIGHT_DEVICE);
+        let a = &self.away;
+        let dark =
+            (s.off_screen && a.screen_off) || (s.off_lock && a.locked) || (s.off_sleep && a.asleep);
+        if dark != a.dark {
+            self.away.dark = dark;
+            let _ = self.tx.send(Command::Blank(dark));
+            self.sync_music();
+        }
+    }
+
+    /// What the device thread reported.
+    fn status(&mut self, status: Status) {
+        self.link = match status {
+            Status::Connected if self.demo => Link::Demo,
+            Status::Connected => {
+                self.needs_admin = false;
+                Link::Connected
+            }
+            Status::Unavailable(e) => {
+                // The back end's message may already say what to do.
+                self.needs_admin = e.contains("denied") || e.contains("os error 5");
+                let text = if self.needs_admin && !e.contains("Administrator") {
+                    self.tr.tr_arg("{}. Start Armorium as Administrator.", &e)
+                } else {
+                    e
+                };
+                self.say(text, p::WARN.alpha(0.6), 12);
+                Link::NotConnected
+            }
+            Status::Failed(e) => {
+                let text = self.tr.tr_arg("Connection lost: {}", &e);
+                self.say(text, p::WARN.alpha(0.6), 12);
+                Link::Lost
+            }
+            Status::Saved => {
+                let text = self
+                    .tr
+                    .tr("Saved. The headset now starts with this colour.")
+                    .to_owned();
+                self.say(text, p::OK.alpha(0.6), 5);
+                return;
+            }
+        };
+    }
+
+    /// Takes in what happened outside the window since the last frame.
+    fn poll(&mut self, ui: &mut Ui<'_>) {
+        while let Ok(msg) = self.rx.try_recv() {
+            match msg {
+                Msg::Status(s) => self.status(s),
+                Msg::Power(event) => {
+                    let a = &mut self.away;
+                    match event {
+                        power::Event::ScreenOff => a.screen_off = true,
+                        power::Event::ScreenOn => a.screen_off = false,
+                        power::Event::Locked => a.locked = true,
+                        power::Event::Unlocked => a.locked = false,
+                        power::Event::Sleep => a.asleep = true,
+                        power::Event::Wake => a.asleep = false,
+                    }
+                    self.decide_dark();
+                    if event == power::Event::Wake {
+                        // The headset may have reset (or come back on
+                        // USB) while the PC slept.
+                        let _ = self.tx.send(Command::Wake);
+                    }
+                }
+                // The new Armorium takes over.
+                Msg::Restarted(true) => ui.window(WindowCommand::Close),
+                Msg::Restarted(false) => {
+                    let text = self
+                        .tr
+                        .tr("Armorium wasn't restarted: Windows didn't get permission.")
+                        .to_owned();
+                    self.say(text, p::WARN.alpha(0.6), 12);
+                }
+            }
+        }
+        if self.toast.as_ref().is_some_and(|t| t.until <= ui.now) {
+            self.toast = None;
+        }
+    }
+
+    /// Sends a changed lighting to the headset and keeps it: every edit on
+    /// the page ends here. The file is written once the edits settle.
+    fn sync(&mut self, ui: &mut Ui<'_>) {
+        if self.light != self.sent {
+            let _ = self.tx.send(Command::Apply(self.light.clone()));
+            self.settings.device_mut(LIGHT_DEVICE).light = Some(self.light.clone());
+            if self.light.is_music() && !self.sent.is_music() {
+                self.outputs = music::outputs();
+            }
+            self.sent = self.light.clone();
+            self.sync_music();
+            self.unsaved = Some(ui.now);
+        }
+        if let Some(since) = self.unsaved {
+            let due = since + SAVE_AFTER;
+            if due <= ui.now {
+                self.save();
+            } else {
+                ui.wake(Rect::new(0.0, 0.0, 1.0, 1.0), due - ui.now);
+            }
+        }
+    }
+
+    /// The dot and the text of the headset's connection.
+    fn link_line(&self, ui: &mut Ui<'_>, at: (f32, f32), w: f32, size: f32) -> f32 {
+        let dot = (size * 0.6).round();
+        ui.canvas.round(
+            Rect::new(at.0, at.1 + (18.0 - dot) / 2.0, dot, dot),
+            dot / 2.0,
+            self.link.color(),
+            Color::NONE,
+            0.0,
+        );
+        let s = self.tr.tr(self.link.label()).to_owned();
+        let font = onest(size, 400);
+        let text_w = ui.text_width(&s, font).min(w - dot * 2.0);
+        ui.label(
+            Rect::new(at.0 + dot * 2.0, at.1, text_w, 18.0),
+            &s,
+            font,
+            p::DIM,
+            Align::Start,
+        );
+        at.0 + dot * 2.0 + text_w
+    }
+
+    /// The message at the bottom right, above everything.
+    fn toast(&mut self, ui: &mut Ui<'_>) {
+        let Some(t) = &self.toast else { return };
+        let font = onest(13.0, 400);
+        let w = (ui.size.0 - SIDE_W - 48.0).min(460.0);
+        let h = ui.text.wrapped_height(&t.text, font, w - 28.0, 6) + 24.0;
+        let r = Rect::new(ui.size.0 - w - 24.0, ui.size.1 - h - 22.0, w, h.ceil());
+        ui.interact_plain(id("toast", 0), r);
+        ui.canvas
+            .round(r, 6.0, Color::hexa(0x2B2F_37F2), t.line, 1.0);
+        let text = Rect::new(r.x + 14.0, r.y + 12.0, r.w - 28.0, r.h - 24.0);
+        ui.paragraph(text, &t.text, font, p::TEXT, 6);
+        ui.wake(r.snap_out(), t.until.saturating_duration_since(ui.now));
     }
 
     fn accent(&self) -> Color {
@@ -204,25 +447,11 @@ impl Demo {
             p::TEXT,
             Align::Start,
         );
-        ui.canvas.round(
-            Rect::new(text_x, card.y + 37.0, 7.0, 7.0),
-            3.5,
-            p::DEMO,
-            Color::NONE,
-            0.0,
-        );
-        let s = self.tr.tr("Demo: the headset isn't used").to_owned();
-        ui.label(
-            Rect::new(
-                text_x + 14.0,
-                card.y + 31.0,
-                card.right() - text_x - 22.0,
-                18.0,
-            ),
-            &s,
-            onest(12.0, 400),
-            p::DIM,
-            Align::Start,
+        self.link_line(
+            ui,
+            (text_x, card.y + 31.0),
+            card.right() - text_x - 8.0,
+            12.0,
         );
 
         // Settings, at the bottom.
@@ -278,16 +507,31 @@ impl Demo {
             p::TEXT,
             Align::Start,
         );
-        ui.canvas
-            .round(Rect::new(x, 87.0, 8.0, 8.0), 4.0, p::DEMO, Color::NONE, 0.0);
-        let s = self.tr.tr("Demo: the headset isn't used").to_owned();
-        ui.label(
-            Rect::new(x + 16.0, 82.0, 400.0, 18.0),
-            &s,
-            onest(13.0, 400),
-            p::DIM,
-            Align::Start,
-        );
+        let end = self.link_line(ui, (x, 82.0), 400.0, 13.0);
+        // What to do when the headset isn't in use.
+        let elevate = cfg!(windows)
+            && (self.link == Link::Demo || (self.link == Link::NotConnected && self.needs_admin));
+        if elevate {
+            let s = self
+                .tr
+                .tr(if self.link == Link::Demo {
+                    "Use the headset"
+                } else {
+                    "Restart as Administrator"
+                })
+                .to_owned();
+            if widgets::small_button(ui, id("elevate", 0), (end + 10.0, 76.0), &s).0 {
+                device::restart_as_admin(&self.msgs, &self.waker);
+            }
+        } else if matches!(self.link, Link::Lost | Link::NotConnected) {
+            let s = self.tr.tr("Reconnect").to_owned();
+            if widgets::small_button(ui, id("reconnect", 0), (end + 10.0, 76.0), &s).0 {
+                self.toast = None;
+                self.link = Link::Connecting;
+                let _ = self.tx.send(Command::Refresh);
+                ui.changed();
+            }
+        }
 
         // Lighting on/off, on the right.
         let switch = Rect::new(w - 32.0 - 42.0, 58.0, 42.0, 24.0);
@@ -579,7 +823,7 @@ impl Demo {
         let s = self.tr.tr("Motion").to_owned();
         let mut heading = rows.row(motion_h);
         if music {
-            let s = self.tr.tr(OUTPUTS[self.output]).to_owned();
+            let s = self.output_names().swap_remove(self.output());
             widgets::combo(ui, id("output", 0), heading.take_right(190.0), &s);
         }
         ui.label(heading, &s, tektur(15.0, 600), p::TEXT, Align::Start);
@@ -632,7 +876,15 @@ impl Demo {
         }
         let s = self.tr.tr("Save as startup colour").to_owned();
         let can_save = mode == Mode::Static && self.light.power;
-        widgets::action_button(ui, id("save", 0), rows.row(40.0), &s, can_save);
+        if widgets::action_button(ui, id("save", 0), rows.row(40.0), &s, can_save) {
+            let c = anim::scale(self.light.primary, self.light.brightness);
+            let _ = self.tx.send(Command::SaveDefault(c));
+            let text = self
+                .tr
+                .tr_arg("Saving #{} in the headset...", &model::to_hex(c));
+            self.say(text, p::EDGE, 30);
+            ui.changed();
+        }
         h
     }
 
@@ -698,6 +950,21 @@ impl Demo {
         }
     }
 
+    /// Music: the names in the list of outputs, "Default output" first.
+    fn output_names(&self) -> Vec<String> {
+        std::iter::once(self.tr.tr("Default output").to_owned())
+            .chain(self.outputs.iter().map(|(_, name)| name.clone()))
+            .collect()
+    }
+
+    /// Music: the place of the output it listens to in that list.
+    fn output(&self) -> usize {
+        self.outputs
+            .iter()
+            .position(|(id, _)| *id == self.settings.music_output)
+            .map_or(0, |i| i + 1)
+    }
+
     fn options_plate(&mut self, ui: &mut Ui<'_>, r: Rect, accent: Color) {
         widgets::plate(ui, r, accent);
         let mut rows = Stack::new(Rect::new(r.x + 16.0, r.y + 12.0, r.w - 32.0, r.h), 2.0);
@@ -709,11 +976,25 @@ impl Demo {
             "Off while the PC is locked",
             "Off while the PC sleeps",
         ];
+        let mut d = self.settings.device(LIGHT_DEVICE);
         for (k, name) in names.into_iter().enumerate() {
             let mut row = rows.row(30.0);
             let switch = row.take_right(42.0);
             let switch = Rect::new(switch.x, switch.y + 3.0, 42.0, 24.0);
-            if widgets::toggle(ui, id("option", k), switch, &mut self.options[k], accent) {
+            let on = [
+                &mut d.correction,
+                &mut d.off_screen,
+                &mut d.off_lock,
+                &mut d.off_sleep,
+            ]
+            .into_iter()
+            .nth(k)
+            .expect("four options");
+            if widgets::toggle(ui, id("option", k), switch, on, accent) {
+                let _ = self.tx.send(Command::Correction(d.correction));
+                *self.settings.device_mut(LIGHT_DEVICE) = d.clone();
+                self.decide_dark();
+                self.save();
                 ui.changed();
             }
             let s = self.tr.tr(name).to_owned();
@@ -723,8 +1004,9 @@ impl Demo {
     }
 }
 
-impl App for Demo {
+impl App for Armorium {
     fn frame(&mut self, ui: &mut Ui<'_>) {
+        self.poll(ui);
         let (w, h) = ui.size;
         let zones = self.zones();
         let accent = self.accent();
@@ -766,6 +1048,7 @@ impl App for Demo {
                 p::DIM,
                 Align::Center,
             );
+            self.toast(ui);
             return;
         }
 
@@ -813,76 +1096,189 @@ impl App for Demo {
         }
 
         // On top of everything: the open list of outputs.
-        let names: Vec<String> = OUTPUTS.iter().map(|o| self.tr.tr(o).to_owned()).collect();
-        if widgets::combo_list(ui, id("output", 0), &names, &mut self.output, accent) {
+        let mut picked = self.output();
+        if widgets::combo_list(
+            ui,
+            id("output", 0),
+            &self.output_names(),
+            &mut picked,
+            accent,
+        ) {
+            let id = picked
+                .checked_sub(1)
+                .map(|i| self.outputs[i].0.clone())
+                .unwrap_or_default();
+            self.music.set_output(&id);
+            self.settings.music_output = id;
+            self.save();
             ui.changed();
+        }
+        self.sync(ui);
+        self.toast(ui);
+    }
+}
+
+impl Drop for Armorium {
+    /// Closing the window within a moment of an edit still keeps it.
+    fn drop(&mut self) {
+        if self.unsaved.is_some() {
+            let _ = self.settings.save();
         }
     }
 }
 
-fn main() -> Result<(), String> {
-    let tr = match std::env::args().nth(1).as_deref() {
-        Some("uk") => Catalog::from_po(include_str!(
-            "../../../armorium-gui/lang/uk/LC_MESSAGES/armorium-gui.po"
+/// Whether the command line has `arg`.
+fn has_arg(arg: &str) -> bool {
+    std::env::args().any(|a| a == arg)
+}
+
+/// The value after `name` on the command line.
+fn arg_value(name: &str) -> Option<String> {
+    std::env::args().skip_while(|a| a != name).nth(1)
+}
+
+/// The window's texts: `--lang`, else the saved language, else the
+/// system's; English when we don't have it.
+fn catalog(saved: Language) -> Catalog {
+    let code = arg_value("--lang").unwrap_or_else(|| match saved {
+        Language::System => sys_locale::get_locale()
+            .and_then(|l| l.split(['-', '_', '.', '@']).next().map(str::to_owned))
+            .unwrap_or_default(),
+        l => l.code().to_owned(),
+    });
+    match code.as_str() {
+        "uk" => Catalog::from_po(include_str!(
+            "../../armorium-gui/lang/uk/LC_MESSAGES/armorium-gui.po"
         )),
-        Some("de") => Catalog::from_po(include_str!(
-            "../../../armorium-gui/lang/de/LC_MESSAGES/armorium-gui.po"
+        "de" => Catalog::from_po(include_str!(
+            "../../armorium-gui/lang/de/LC_MESSAGES/armorium-gui.po"
         )),
         _ => Catalog::english(),
-    };
-    let art = Headset {
+    }
+}
+
+/// What shows behind the window: `--backdrop`, else the saved one.
+fn backdrop(saved: settings::Backdrop) -> Backdrop {
+    match arg_value("--backdrop").as_deref() {
+        Some("solid") => Backdrop::Solid,
+        Some("acrylic") => Backdrop::Acrylic,
+        Some("mica") => Backdrop::Mica,
+        _ => match saved {
+            settings::Backdrop::Solid => Backdrop::Solid,
+            settings::Backdrop::Acrylic => Backdrop::Acrylic,
+            settings::Backdrop::Mica => Backdrop::Mica,
+        },
+    }
+}
+
+fn headset() -> Result<Headset, String> {
+    Ok(Headset {
         photo: Image::from_png(include_bytes!(
-            "../../../armorium-gui/assets/headset/headset.png"
+            "../../armorium-gui/assets/headset/headset.png"
         ))?,
         glow_l: Image::from_png(include_bytes!(
-            "../../../armorium-gui/assets/headset/glow-l.png"
+            "../../armorium-gui/assets/headset/glow-l.png"
         ))?,
         glow_r: Image::from_png(include_bytes!(
-            "../../../armorium-gui/assets/headset/glow-r.png"
+            "../../armorium-gui/assets/headset/glow-r.png"
         ))?,
-        icon: Image::from_png(include_bytes!(
-            "../../../armorium-gui/assets/headset/icon.png"
-        ))?,
+        icon: Image::from_png(include_bytes!("../../armorium-gui/assets/headset/icon.png"))?,
         icon_glow: Image::from_png(include_bytes!(
-            "../../../armorium-gui/assets/headset/icon-glow.png"
+            "../../armorium-gui/assets/headset/icon-glow.png"
         ))?,
         area_l: Rect::new(88.0, 511.0, 124.0, 74.0),
         area_r: Rect::new(636.0, 505.0, 125.0, 76.0),
-    };
-    let demo = Demo {
-        tr,
-        art,
-        light: LightState::default(),
-        slot: 0,
-        hex: "FF0000".into(),
-        options: [true, false, false, true],
-        tab: 0,
-        epoch: Instant::now(),
-        backdrop: Layer::default(),
-        output: 0,
-        right_h: 0.0,
-    };
-    armorium_ui::run(
-        demo,
-        Options {
-            title: "Armorium".into(),
-            size: (1240, 800),
-            min_size: (1000, 660),
-            fonts: vec![
-                include_bytes!("../../../armorium-gui/ui/fonts/Onest.ttf"),
-                include_bytes!("../../../armorium-gui/ui/fonts/Tektur.ttf"),
-            ],
-            // Third argument: the interface's size, 1.0 when left out.
-            zoom: std::env::args()
-                .nth(3)
-                .and_then(|z| z.parse().ok())
-                .filter(|z| (0.5..=3.0).contains(z))
-                .unwrap_or(1.0),
-            backdrop: match std::env::args().nth(2).as_deref() {
-                Some("solid") => Backdrop::Solid,
-                Some("mica") => Backdrop::Mica,
-                _ => Backdrop::Acrylic,
-            },
+    })
+}
+
+/// Starts the threads behind the window and gives it the saved state.
+fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium {
+    let epoch = Instant::now();
+    let (msgs, rx) = mpsc::channel();
+    let restarted = has_arg(RESTARTED);
+    let tx = worker::spawn(
+        move || device::open(demo, restarted),
+        {
+            let (msgs, waker) = (msgs.clone(), waker.clone());
+            move |status| {
+                let _ = msgs.send(Msg::Status(status));
+                waker.wake();
+            }
         },
-    )
+        epoch,
+    );
+    power::watch({
+        let (msgs, waker) = (msgs.clone(), waker.clone());
+        move |event| {
+            let _ = msgs.send(Msg::Power(event));
+            waker.wake();
+        }
+    });
+
+    // The lighting from last time; the headset shows it as soon as it
+    // opens.
+    let device = settings.device(LIGHT_DEVICE);
+    let light = device.light.unwrap_or_default();
+    let _ = tx.send(Command::Correction(device.correction));
+    let _ = tx.send(Command::Apply(light.clone()));
+    let music = music::Capture::default();
+    music.set_output(&settings.music_output);
+    let mut app = Armorium {
+        tr: catalog(settings.language),
+        art,
+        hex: model::to_hex(light.primary),
+        sent: light.clone(),
+        outputs: if light.is_music() {
+            music::outputs()
+        } else {
+            Vec::new()
+        },
+        light,
+        slot: 0,
+        tab: 0,
+        epoch,
+        backdrop: Layer::default(),
+        right_h: 0.0,
+        demo,
+        settings,
+        tx,
+        rx,
+        msgs,
+        waker,
+        link: if demo { Link::Demo } else { Link::Connecting },
+        needs_admin: false,
+        unsaved: None,
+        away: Away::default(),
+        music,
+        toast: None,
+    };
+    app.sync_music();
+    app
+}
+
+fn main() -> Result<(), String> {
+    let demo = has_arg(DEMO);
+    // The headset needs Administrator rights on Windows: ask for them
+    // once. A "No" keeps this one, with the restart button.
+    if !demo && !has_arg(RESTARTED) && !device::is_admin() && device::run_elevated() {
+        return Ok(());
+    }
+    let settings = Settings::load();
+    let options = Options {
+        title: "Armorium".into(),
+        size: (1240, 800),
+        min_size: (1000, 660),
+        fonts: vec![
+            include_bytes!("../../armorium-gui/ui/fonts/Onest.ttf"),
+            include_bytes!("../../armorium-gui/ui/fonts/Tektur.ttf"),
+        ],
+        // The interface's size, 1.0 when left out.
+        zoom: arg_value("--zoom")
+            .and_then(|z| z.parse().ok())
+            .filter(|z| (0.5..=3.0).contains(z))
+            .unwrap_or(1.0),
+        backdrop: backdrop(settings.backdrop),
+    };
+    let art = headset()?;
+    armorium_ui::run_with(options, |waker| start(settings, art, demo, waker))
 }

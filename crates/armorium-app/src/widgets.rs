@@ -19,6 +19,8 @@ pub mod palette {
     pub const DIM: Color = Color::hex(0x8A_909C);
     pub const FAINT: Color = Color::hex(0x56_5C67);
     pub const OK: Color = Color::hex(0x4A_DE80);
+    pub const WARN: Color = Color::hex(0xF5_A524);
+    pub const BAD: Color = Color::hex(0xF2_545B);
     pub const HOVER: Color = Color::hexa(0xFFFF_FF0C);
     pub const WELL: Color = Color::hex(0x15_171B);
     pub const DEMO: Color = Color::hex(0x60_A5FA);
@@ -201,6 +203,22 @@ pub fn action_button(ui: &mut Ui<'_>, id: Id, r: Rect, label: &str, enabled: boo
     let ink = if enabled { p::WELL } else { p::FAINT };
     ui.label(r, label, onest(14.0, 600), ink, Align::Center);
     resp.clicked
+}
+
+/// A small button next to a line of text; as wide as its label.
+pub fn small_button(ui: &mut Ui<'_>, id: Id, at: (f32, f32), label: &str) -> (bool, Rect) {
+    let font = onest(13.0, 600);
+    let r = Rect::new(at.0, at.1, ui.text_width(label, font).ceil() + 26.0, 30.0);
+    let resp = ui.interact(id, r);
+    let hover = ui.fade(id, r, resp.hovered, HOVER_TIME);
+    let fill = if resp.held {
+        Color::hexa(0xFFFF_FF1F)
+    } else {
+        Color::hexa(0xFFFF_FF0A).mix(Color::hexa(0xFFFF_FF14), hover)
+    };
+    ui.canvas.round(r, 6.0, fill, Color::hexa(0xFFFF_FF24), 1.0);
+    ui.label(r, label, font, p::TEXT, Align::Center);
+    (resp.clicked, r)
 }
 
 /// How far along `r` the mouse is, 0.0-1.0.

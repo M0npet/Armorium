@@ -1,0 +1,48 @@
+[package]
+name = "armorium-app"
+description = "Desktop app for Armorium on Armorium UI (takes over from armorium-gui tab by tab)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+# armorium-ui needs a newer compiler than the rest of the workspace.
+rust-version = "1.95"
+
+[[bin]]
+name = "armorium-app"
+path = "src/main.rs"
+
+[dependencies]
+armorium-ui = { path = "../armorium-ui" }
+armorium-core.workspace = true
+armorium-devices.workspace = true
+# The settings file keeps each device's equaliser.
+armorium-eq.workspace = true
+# "Music" lighting listens to an output through the engine's loopback.
+armorium-engine.workspace = true
+# "Same as Windows" for the language.
+sys-locale = "0.3"
+# The list of outputs on Linux (pactl's JSON).
+serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+armorium-rtsuapx.workspace = true
+# Screen, lock and sleep notifications; the precise frame timer; starting
+# as Administrator.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true

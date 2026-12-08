@@ -23,4 +23,4 @@ pub use geom::{Color, Rect};
 pub use i18n::Catalog;
 pub use text::{Align, Fit, Font, Text};
 pub use ui::{id, key, Id, Input, Key, Memory, Response, Thumb, Ui, WindowCommand};
-pub use window::{run, App, Backdrop, Options};
+pub use window::{run, run_with, App, Backdrop, Options, Waker};
