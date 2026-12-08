@@ -175,8 +175,9 @@ fn stretch(src: &Pixmap, from: Rect, w: u32, h: u32) -> Option<Pixmap> {
         let (y0, y1) = (y0 - first, y1 - first);
         let top = &wide[y0 * width..(y0 + 1) * width];
         let bottom = &wide[y1 * width..(y1 + 1) * width];
-        for ((px, &t), &u) in line.chunks_exact_mut(4).zip(top).zip(bottom) {
-            px.copy_from_slice(&mix(t, u, ky).to_le_bytes());
+        let pixels = line.as_chunks_mut::<4>().0;
+        for ((px, &t), &u) in pixels.iter_mut().zip(top).zip(bottom) {
+            *px = mix(t, u, ky).to_le_bytes();
         }
     }
     Some(out)
@@ -206,19 +207,16 @@ fn blit(dst: &mut PixmapMut<'_>, x: i32, y: i32, src: &Pixmap) {
     for row in y0..y1 {
         let s = (row * sw + x0) as usize * 4;
         let d = ((row + y) * dw + x0 + x) as usize * 4;
-        let pairs = to[d..d + n]
-            .chunks_exact_mut(4)
-            .zip(from[s..s + n].chunks_exact(4));
-        for (o, i) in pairs {
+        let under = to[d..d + n].as_chunks_mut::<4>().0;
+        let over = from[s..s + n].as_chunks::<4>().0;
+        for (o, i) in under.iter_mut().zip(over) {
             match i[3] {
                 0 => {}
-                255 => o.copy_from_slice(i),
+                255 => *o = *i,
                 a => {
                     let k = 255 - u32::from(a);
-                    let under = u32::from_le_bytes([o[0], o[1], o[2], o[3]]);
-                    let over = u32::from_le_bytes([i[0], i[1], i[2], i[3]]);
-                    let mixed = over + (scale(under, k) | scale(under >> 8, k) << 8);
-                    o.copy_from_slice(&mixed.to_le_bytes());
+                    let (u, v) = (u32::from_le_bytes(*o), u32::from_le_bytes(*i));
+                    *o = (v + (scale(u, k) | scale(u >> 8, k) << 8)).to_le_bytes();
                 }
             }
         }
@@ -785,12 +783,12 @@ mod tests {
     fn stretching_keeps_flat_colour_and_follows_the_part() {
         // Left half red, right half blue, 8x4.
         let mut pm = Pixmap::new(8, 4).unwrap();
-        for (i, px) in pm.data_mut().chunks_exact_mut(4).enumerate() {
-            px.copy_from_slice(if i % 8 < 4 {
-                &[255, 0, 0, 255]
+        for (i, px) in pm.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            *px = if i % 8 < 4 {
+                [255, 0, 0, 255]
             } else {
-                &[0, 0, 255, 255]
-            });
+                [0, 0, 255, 255]
+            };
         }
         let all = Rect::new(0.0, 0.0, 8.0, 4.0);
         let big = stretch(&pm, all, 16, 8).unwrap();
