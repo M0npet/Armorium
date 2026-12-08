@@ -11,8 +11,8 @@
 use std::cell::RefCell;
 
 use tiny_skia::{
-    FillRule, FilterQuality, GradientStop, LineCap, LinearGradient, Paint, PathBuilder, Pixmap,
-    PixmapMut, PixmapPaint, Point, RadialGradient, Shader, SpreadMode, Stroke, Transform,
+    FillRule, GradientStop, LineCap, LinearGradient, Paint, PathBuilder, Pixmap, PixmapMut, Point,
+    RadialGradient, Shader, SpreadMode, Stroke, Transform,
 };
 
 use crate::geom::{Color, Rect};
@@ -32,7 +32,16 @@ fn solid(c: Color) -> Paint<'static> {
 /// kept until the size changes.
 pub struct Image {
     src: Pixmap,
-    scaled: RefCell<Option<Pixmap>>,
+    scaled: RefCell<Option<Scaled>>,
+}
+
+/// A scaled copy of an [`Image`].
+struct Scaled {
+    /// The size the whole picture was scaled to.
+    size: (u32, u32),
+    /// The part of that which was made.
+    part: Rect,
+    pm: Pixmap,
 }
 
 impl Image {
@@ -59,43 +68,165 @@ impl Image {
         (self.src.width() as f32, self.src.height() as f32)
     }
 
-    /// Runs `f` with the picture scaled to `w` x `h` pixels.
-    fn with_scaled<R>(&self, w: u32, h: u32, f: impl FnOnce(&Pixmap) -> R) -> Option<R> {
+    /// Runs `f` with the `part` (whole pixels) of the picture scaled to
+    /// `w` x `h` pixels. Only that part is made.
+    fn with_scaled<R>(
+        &self,
+        (w, h): (u32, u32),
+        part: Rect,
+        f: impl FnOnce(&Pixmap) -> R,
+    ) -> Option<R> {
         let mut slot = self.scaled.borrow_mut();
         let fresh = slot
             .as_ref()
-            .is_some_and(|p| p.width() == w && p.height() == h);
+            .is_some_and(|s| s.size == (w, h) && s.part == part);
         if !fresh {
-            let mut pm = Pixmap::new(w, h)?;
-            let paint = PixmapPaint {
-                quality: FilterQuality::Bilinear,
-                ..PixmapPaint::default()
-            };
+            let (sw, sh) = (self.src.width() as f32, self.src.height() as f32);
+            let (kx, ky) = (sw / w as f32, sh / h as f32);
+            let mut from = Rect::new(part.x * kx, part.y * ky, part.w * kx, part.h * ky);
+            // Work on the part alone (with a margin for the filtering).
+            let near = from.inset(-2.0).snap_out();
+            let near = near.intersect(&Rect::new(0.0, 0.0, sw, sh));
+            let mut small = None;
+            if near.w < sw || near.h < sh {
+                small = Some(crop(&self.src, near)?);
+                (from.x, from.y) = (from.x - near.x, from.y - near.y);
+            }
             // Halve first while the picture is more than twice too big:
             // bilinear filtering alone would skip pixels and look jagged.
-            let mut src = self.src.clone();
-            while src.width() >= w * 2 && src.height() >= h * 2 {
-                let mut half = Pixmap::new(src.width() / 2, src.height() / 2)?;
-                half.draw_pixmap(
-                    0,
-                    0,
-                    src.as_ref(),
-                    &paint,
-                    Transform::from_scale(0.5, 0.5),
-                    None,
-                );
-                src = half;
+            while from.w >= part.w * 2.0 && from.h >= part.h * 2.0 {
+                let src = small.as_ref().unwrap_or(&self.src);
+                let (hw, hh) = (src.width() / 2, src.height() / 2);
+                let even = Rect::new(0.0, 0.0, (hw * 2) as f32, (hh * 2) as f32);
+                small = Some(stretch(src, even, hw.max(1), hh.max(1))?);
+                from = to_px(from, 0.5);
             }
-            let ts = Transform::from_scale(
-                w as f32 / src.width() as f32,
-                h as f32 / src.height() as f32,
-            );
-            pm.draw_pixmap(0, 0, src.as_ref(), &paint, ts, None);
-            *slot = Some(pm);
+            let src = small.as_ref().unwrap_or(&self.src);
+            let pm = stretch(src, from, part.w as u32, part.h as u32)?;
+            let size = (w, h);
+            *slot = Some(Scaled { size, part, pm });
         }
-        slot.as_ref().map(f)
+        slot.as_ref().map(|s| f(&s.pm))
     }
 }
+
+/// A copy of the part `r` (whole pixels, inside the picture) of `src`.
+fn crop(src: &Pixmap, r: Rect) -> Option<Pixmap> {
+    let mut out = Pixmap::new(r.w as u32, r.h as u32)?;
+    let stride = src.width() as usize * 4;
+    let n = r.w as usize * 4;
+    let rows = src.data().chunks_exact(stride).skip(r.y as usize);
+    for (line, row) in out.data_mut().chunks_exact_mut(n).zip(rows) {
+        line.copy_from_slice(&row[r.x as usize * 4..][..n]);
+    }
+    Some(out)
+}
+
+/// The part `from` of `src` (in its pixels, fractions allowed) stretched
+/// to `w` x `h` pixels, smoothly (bilinear). Much quicker than drawing
+/// through a transform, which matters while the window is being resized.
+fn stretch(src: &Pixmap, from: Rect, w: u32, h: u32) -> Option<Pixmap> {
+    /// Where an output row or column lies in the source: the two source
+    /// pixels around it and the second one's weight out of 256.
+    fn taps(n: u32, start: f32, span: f32, len: u32) -> Vec<(usize, usize, u32)> {
+        // Never outside the part: its first pixel, and the last one that
+        // lies wholly inside it.
+        let first = start.floor().max(0.0);
+        let last = ((((start + span).floor() as u32).clamp(1, len) - 1) as f32).max(first);
+        (0..n)
+            .map(|i| {
+                let at = (start + (i as f32 + 0.5) * span / n as f32 - 0.5).clamp(first, last);
+                let a = at.floor() as u32;
+                let k = ((at - a as f32) * 256.0) as u32;
+                (a as usize, (a + 1).min(last as u32) as usize, k)
+            })
+            .collect()
+    }
+    /// One RGBA pixel as a number.
+    fn load(row: &[u8], x: usize) -> u32 {
+        u32::from_le_bytes([row[x * 4], row[x * 4 + 1], row[x * 4 + 2], row[x * 4 + 3]])
+    }
+    /// `k`/256 of the way from pixel `a` to pixel `b`, two channels at a
+    /// time.
+    fn mix(a: u32, b: u32, k: u32) -> u32 {
+        const M: u32 = 0x00FF_00FF;
+        let lo = ((a & M) * (256 - k) + (b & M) * k) >> 8 & M;
+        let hi = ((a >> 8 & M) * (256 - k) + (b >> 8 & M) * k) & !M;
+        lo | hi
+    }
+    let mut out = Pixmap::new(w, h)?;
+    let xs = taps(w, from.x, from.w, src.width());
+    let ys = taps(h, from.y, from.h, src.height());
+    // Across first (every source row that is looked at), then down: the
+    // second pass touches each output pixel once, in order.
+    let first = ys.first().map_or(0, |y| y.0);
+    let rows = ys.last().map_or(0, |y| y.1 + 1) - first;
+    let width = w as usize;
+    let mut wide = vec![0u32; rows * width];
+    let stride = src.width() as usize * 4;
+    let source = src.data().chunks_exact(stride).skip(first);
+    for (line, row) in wide.chunks_exact_mut(width).zip(source) {
+        for (o, &(x0, x1, kx)) in line.iter_mut().zip(&xs) {
+            *o = mix(load(row, x0), load(row, x1), kx);
+        }
+    }
+    let lines = out.data_mut().chunks_exact_mut(width * 4);
+    for (line, &(y0, y1, ky)) in lines.zip(&ys) {
+        let (y0, y1) = (y0 - first, y1 - first);
+        let top = &wide[y0 * width..(y0 + 1) * width];
+        let bottom = &wide[y1 * width..(y1 + 1) * width];
+        for ((px, &t), &u) in line.chunks_exact_mut(4).zip(top).zip(bottom) {
+            px.copy_from_slice(&mix(t, u, ky).to_le_bytes());
+        }
+    }
+    Some(out)
+}
+
+/// Lays `src` over `dst` with its corner at (`x`, `y`): plain source-over
+/// of premultiplied pixels, several times quicker than tiny-skia's general
+/// path, and full-window pictures go through here on every frame.
+fn blit(dst: &mut PixmapMut<'_>, x: i32, y: i32, src: &Pixmap) {
+    const M: u32 = 0x00FF_00FF;
+    /// Two channels of `d` times `k`/255, rounded.
+    fn scale(d: u32, k: u32) -> u32 {
+        let t = (d & M) * k + 0x0080_0080;
+        ((t + (t >> 8 & M)) >> 8) & M
+    }
+    let (dw, dh) = (dst.width() as i32, dst.height() as i32);
+    let (sw, sh) = (src.width() as i32, src.height() as i32);
+    // The part of `src` that lands on `dst`.
+    let (x0, y0) = ((-x).max(0), (-y).max(0));
+    let (x1, y1) = (sw.min(dw - x), sh.min(dh - y));
+    if x0 >= x1 || y0 >= y1 {
+        return;
+    }
+    let n = (x1 - x0) as usize * 4;
+    let from = src.data();
+    let to = dst.data_mut();
+    for row in y0..y1 {
+        let s = (row * sw + x0) as usize * 4;
+        let d = ((row + y) * dw + x0 + x) as usize * 4;
+        let pairs = to[d..d + n]
+            .chunks_exact_mut(4)
+            .zip(from[s..s + n].chunks_exact(4));
+        for (o, i) in pairs {
+            match i[3] {
+                0 => {}
+                255 => o.copy_from_slice(i),
+                a => {
+                    let k = 255 - u32::from(a);
+                    let under = u32::from_le_bytes([o[0], o[1], o[2], o[3]]);
+                    let over = u32::from_le_bytes([i[0], i[1], i[2], i[3]]);
+                    let mixed = over + (scale(under, k) | scale(under >> 8, k) << 8);
+                    o.copy_from_slice(&mixed.to_le_bytes());
+                }
+            }
+        }
+    }
+}
+
+/// How much smaller than the window a soft layer is drawn.
+const SOFT: f32 = 0.25;
 
 /// A drawing kept as a picture: something costly that rarely changes (a
 /// backdrop of gradients) is drawn once and copied from then on.
@@ -199,6 +330,31 @@ impl<'a> Canvas<'a> {
         key: u64,
         draw: impl FnOnce(&mut Canvas<'_>),
     ) {
+        self.layer_at(layer, r, key, 1.0, draw);
+    }
+
+    /// [`Canvas::layer`] for drawings without sharp edges inside (glows,
+    /// plain fills): drawn at a quarter of the size and stretched, which
+    /// takes a fraction of the time. Use it for what fills the window and
+    /// must be drawn again at every step of a resize.
+    pub fn soft_layer(
+        &mut self,
+        layer: &mut Layer,
+        r: Rect,
+        key: u64,
+        draw: impl FnOnce(&mut Canvas<'_>),
+    ) {
+        self.layer_at(layer, r, key, SOFT, draw);
+    }
+
+    fn layer_at(
+        &mut self,
+        layer: &mut Layer,
+        r: Rect,
+        key: u64,
+        detail: f32,
+        draw: impl FnOnce(&mut Canvas<'_>),
+    ) {
         let visible = self.sees(r);
         let r = to_px(r, self.scale).snap_out();
         if r.is_empty() {
@@ -209,24 +365,32 @@ impl<'a> Canvas<'a> {
             .as_ref()
             .is_some_and(|(k, at, _)| *k == key && *at == r);
         if !fresh {
-            let Some(mut pm) = Pixmap::new(r.w as u32, r.h as u32) else {
+            // The small picture's corner may fall between pixels: nothing
+            // sharp is drawn on it.
+            let small = to_px(r, detail);
+            let Some(mut pm) = Pixmap::new(small.w.ceil() as u32, small.h.ceil() as u32) else {
                 return;
             };
-            draw(&mut Canvas::new(pm.as_mut(), r, self.scale));
+            draw(&mut Canvas::new(pm.as_mut(), small, self.scale * detail));
+            if detail != 1.0 {
+                let Some(big) = stretch(
+                    &pm,
+                    Rect::new(0.0, 0.0, small.w, small.h),
+                    r.w as u32,
+                    r.h as u32,
+                ) else {
+                    return;
+                };
+                pm = big;
+            }
             layer.kept = Some((key, r, pm));
         }
         if !visible {
             return;
         }
         if let Some((_, _, pm)) = &layer.kept {
-            self.pm.draw_pixmap(
-                (r.x - self.px.x) as i32,
-                (r.y - self.px.y) as i32,
-                pm.as_ref(),
-                &PixmapPaint::default(),
-                Transform::identity(),
-                None,
-            );
+            let (x, y) = ((r.x - self.px.x) as i32, (r.y - self.px.y) as i32);
+            blit(&mut self.pm, x, y, pm);
         }
     }
 
@@ -389,15 +553,9 @@ impl<'a> Canvas<'a> {
         }
         let (x, y) = ((r.x - self.px.x) as i32, (r.y - self.px.y) as i32);
         let pm = &mut self.pm;
-        img.with_scaled(r.w as u32, r.h as u32, |scaled| {
-            pm.draw_pixmap(
-                x,
-                y,
-                scaled.as_ref(),
-                &PixmapPaint::default(),
-                Transform::identity(),
-                None,
-            );
+        let all = Rect::new(0.0, 0.0, r.w, r.h);
+        img.with_scaled((r.w as u32, r.h as u32), all, |scaled| {
+            blit(pm, x, y, scaled);
         });
     }
 
@@ -407,6 +565,7 @@ impl<'a> Canvas<'a> {
     pub fn mask(&mut self, img: &Image, r: Rect, part: Rect, c: Color) {
         let r = to_px(r, self.scale).snap_out();
         let (iw, ih) = img.size();
+        // The lit part on the window, whole; and what of it shows now.
         let lit = Rect::new(
             r.x + part.x / iw * r.w,
             r.y + part.y / ih * r.h,
@@ -414,20 +573,21 @@ impl<'a> Canvas<'a> {
             part.h / ih * r.h,
         )
         .snap_out()
-        .intersect(&r)
-        .intersect(&self.px);
-        if lit.is_empty() || c.a == 0 {
+        .intersect(&r);
+        let seen = lit.intersect(&self.px);
+        if seen.is_empty() || c.a == 0 {
             return;
         }
         let (ox, oy) = (self.px.x, self.px.y);
         let stride = self.pm.width() as usize * 4;
         let out = self.pm.data_mut();
-        img.with_scaled(r.w as u32, r.h as u32, |scaled| {
+        let within = Rect::new(lit.x - r.x, lit.y - r.y, lit.w, lit.h);
+        img.with_scaled((r.w as u32, r.h as u32), within, |scaled| {
             let src = scaled.data();
             let src_stride = scaled.width() as usize * 4;
-            for y in lit.y as usize..lit.bottom() as usize {
-                for x in lit.x as usize..lit.right() as usize {
-                    let s = (y - r.y as usize) * src_stride + (x - r.x as usize) * 4;
+            for y in seen.y as usize..seen.bottom() as usize {
+                for x in seen.x as usize..seen.right() as usize {
+                    let s = (y - lit.y as usize) * src_stride + (x - lit.x as usize) * 4;
                     // The mask is white: its alpha is how lit the pixel is.
                     let a = u32::from(src[s + 3]) * u32::from(c.a) / 255;
                     if a == 0 {
@@ -619,5 +779,46 @@ mod tests {
         assert_eq!(pm.pixel(9, 5).unwrap().alpha(), 255);
         assert_eq!(pm.pixel(3, 4).unwrap().alpha(), 0);
         assert_eq!(pm.pixel(4, 6).unwrap().alpha(), 0);
+    }
+
+    #[test]
+    fn stretching_keeps_flat_colour_and_follows_the_part() {
+        // Left half red, right half blue, 8x4.
+        let mut pm = Pixmap::new(8, 4).unwrap();
+        for (i, px) in pm.data_mut().chunks_exact_mut(4).enumerate() {
+            px.copy_from_slice(if i % 8 < 4 {
+                &[255, 0, 0, 255]
+            } else {
+                &[0, 0, 255, 255]
+            });
+        }
+        let all = Rect::new(0.0, 0.0, 8.0, 4.0);
+        let big = stretch(&pm, all, 16, 8).unwrap();
+        assert_eq!(big.pixel(0, 0).unwrap().red(), 255);
+        assert_eq!(big.pixel(15, 7).unwrap().blue(), 255);
+        let half = stretch(&pm, all, 4, 2).unwrap();
+        assert_eq!(half.pixel(1, 1).unwrap().red(), 255);
+        assert_eq!(half.pixel(2, 0).unwrap().blue(), 255);
+        // Only the blue half.
+        let right = stretch(&pm, Rect::new(4.0, 0.0, 4.0, 4.0), 6, 6).unwrap();
+        assert!(right
+            .pixels()
+            .iter()
+            .all(|p| p.blue() == 255 && p.red() == 0));
+    }
+
+    #[test]
+    fn blitting_blends_and_clips() {
+        let mut under = Pixmap::new(4, 4).unwrap();
+        under.fill(tiny_skia::Color::WHITE);
+        let mut over = Pixmap::new(4, 4).unwrap();
+        // Half-opaque black (premultiplied), and one clear pixel.
+        over.fill(tiny_skia::Color::from_rgba8(0, 0, 0, 128));
+        over.data_mut()[..4].copy_from_slice(&[0, 0, 0, 0]);
+        blit(&mut under.as_mut(), 2, -1, &over);
+        assert_eq!(under.pixel(0, 0).unwrap().red(), 255); // not covered
+        assert_eq!(under.pixel(3, 3).unwrap().red(), 255); // below the picture
+        assert_eq!(under.pixel(3, 0).unwrap().red(), 127);
+        assert_eq!(under.pixel(3, 0).unwrap().alpha(), 255);
     }
 }

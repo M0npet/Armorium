@@ -1,7 +1,10 @@
 //! Armorium's controls, drawn with the toolkit: armour plates, chips,
 //! sliders, toggles. They draw and report input; the page decides.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
 
 use armorium_ui::{Align, Color, Font, Id, Rect, Ui};
 
@@ -21,6 +24,11 @@ pub mod palette {
     pub const DEMO: Color = Color::hex(0x60_A5FA);
 }
 use palette as p;
+
+/// How long a hover highlight takes to fade in or out.
+pub const HOVER_TIME: Duration = Duration::from_millis(110);
+/// How long a switch takes to flip, a chip to light up.
+pub const SWITCH_TIME: Duration = Duration::from_millis(120);
 
 /// Whether the desktop shows through the window (Acrylic / Mica): the
 /// surfaces below are then translucent, as in the Slint window's `Theme`.
@@ -156,13 +164,12 @@ pub fn chip(
     numeric: bool,
 ) -> bool {
     let resp = ui.interact(id, r);
-    let (fill, line) = if selected {
-        (accent.alpha(0.16), accent.alpha(0.9))
-    } else if resp.hovered {
-        (Color::hexa(0xFFFF_FF12), Color::hexa(0xFFFF_FF0F))
-    } else {
-        (Color::hexa(0xFFFF_FF08), Color::hexa(0xFFFF_FF0F))
-    };
+    let hover = ui.fade(id, r, resp.hovered, HOVER_TIME);
+    let lit = ui.fade(!id, r, selected, SWITCH_TIME);
+    let fill = Color::hexa(0xFFFF_FF08)
+        .mix(Color::hexa(0xFFFF_FF12), hover)
+        .mix(accent.alpha(0.16), lit);
+    let line = Color::hexa(0xFFFF_FF0F).mix(accent.alpha(0.9), lit);
     ui.canvas.round(r, 6.0, fill, line, 1.0);
     let font = match (numeric, selected) {
         (true, true) => tektur(13.0, 600),
@@ -170,7 +177,7 @@ pub fn chip(
         (false, true) => onest(13.0, 600),
         (false, false) => onest(13.0, 500),
     };
-    let ink = if selected { p::TEXT } else { p::DIM };
+    let ink = p::DIM.mix(p::TEXT, lit);
     ui.label(r.inset(3.0), label, font, ink, Align::Center);
     resp.clicked
 }
@@ -182,14 +189,13 @@ pub fn action_button(ui: &mut Ui<'_>, id: Id, r: Rect, label: &str, enabled: boo
     } else {
         armorium_ui::Response::default()
     };
+    let hover = ui.fade(id, r, resp.hovered, HOVER_TIME);
     let fill = if !enabled {
         Color::hexa(0xFFFF_FF0D)
     } else if resp.held {
         Color::hex(0xC9_CCD1)
-    } else if resp.hovered {
-        Color::WHITE
     } else {
-        p::TEXT
+        p::TEXT.mix(Color::WHITE, hover)
     };
     ui.canvas.round(r, 6.0, fill, Color::NONE, 0.0);
     let ink = if enabled { p::WELL } else { p::FAINT };
@@ -262,14 +268,11 @@ pub fn toggle(ui: &mut Ui<'_>, id: Id, r: Rect, on: &mut bool, accent: Color) ->
     if resp.clicked {
         *on = !*on;
     }
-    let fill = if *on {
-        accent
-    } else {
-        Color::hexa(0xFFFF_FF1A)
-    };
+    let t = ui.fade(id, r, *on, SWITCH_TIME);
+    let fill = Color::hexa(0xFFFF_FF1A).mix(accent, t);
     ui.canvas.round(r, r.h / 2.0, fill, Color::NONE, 0.0);
-    let x = if *on { r.right() - 21.0 } else { r.x + 3.0 };
-    let ink = if *on { p::WELL } else { p::DIM };
+    let x = r.x + 3.0 + (r.w - 24.0) * t;
+    let ink = p::DIM.mix(p::WELL, t);
     ui.canvas.round(
         Rect::new(x, r.y + 3.0, 18.0, 18.0),
         9.0,
@@ -291,11 +294,13 @@ pub fn swatch(ui: &mut Ui<'_>, id: Id, r: Rect, c: Color, selected: bool) -> boo
 /// A square button with a line icon (title bar, sidebar).
 pub fn icon_button(ui: &mut Ui<'_>, id: Id, r: Rect, icon: &str, size: f32, danger: bool) -> bool {
     let resp = ui.interact(id, r);
-    let (fill, ink) = match (resp.hovered, danger) {
-        (true, true) => (Color::hex(0xE8_1123), p::TEXT),
-        (true, false) => (p::HOVER, if size < 20.0 { p::TEXT } else { p::DIM }),
-        _ => (Color::NONE, p::DIM),
+    let hover = ui.fade(id, r, resp.hovered, HOVER_TIME);
+    let (fill, ink) = if danger {
+        (Color::hex(0xE8_1123), p::TEXT)
+    } else {
+        (p::HOVER, if size < 20.0 { p::TEXT } else { p::DIM })
     };
+    let (fill, ink) = (fill.fade(hover), p::DIM.mix(ink, hover));
     let radius = if size < 20.0 { 0.0 } else { 6.0 };
     ui.canvas.round(r, radius, fill, Color::NONE, 0.0);
     let glyph = Rect::new(
@@ -317,11 +322,8 @@ pub fn combo(ui: &mut Ui<'_>, id: Id, r: Rect, label: &str) {
         ui.open_popup(id, r);
     }
     let open = ui.popup_open(id);
-    let line = if open || resp.hovered {
-        p::FAINT
-    } else {
-        p::EDGE
-    };
+    let hover = ui.fade(id, r, open || resp.hovered, HOVER_TIME);
+    let line = p::EDGE.mix(p::FAINT, hover);
     ui.canvas.round(r, 6.0, well(), line, 1.0);
     let mut text = r.inset(1.0);
     text.take_left(10.0);
@@ -375,10 +377,11 @@ pub fn combo_list(
             list.w - 8.0,
             ROW,
         );
-        let resp = ui.interact(id ^ (2 + i as u64), row);
-        if resp.hovered {
-            ui.canvas.round(row, 5.0, p::HOVER, Color::NONE, 0.0);
-        }
+        let row_id = id ^ (2 + i as u64);
+        let resp = ui.interact(row_id, row);
+        let hover = ui.fade(row_id, row, resp.hovered, HOVER_TIME);
+        ui.canvas
+            .round(row, 5.0, p::HOVER.fade(hover), Color::NONE, 0.0);
         if i == *picked {
             ui.canvas.round(
                 Rect::new(row.x + 2.0, row.y + 8.0, 3.0, ROW - 16.0),

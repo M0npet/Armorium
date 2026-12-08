@@ -164,6 +164,24 @@ impl Color {
         self.alpha(f32::from(self.a) / 255.0 * k)
     }
 
+    /// The colour `k` of the way from this one to `to` (0.0-1.0). A
+    /// transparent end only lends its transparency, not its hue.
+    pub fn mix(self, to: Self, k: f32) -> Self {
+        let k = k.clamp(0.0, 1.0);
+        let (wa, wb) = (f32::from(self.a) * (1.0 - k), f32::from(to.a) * k);
+        let a = wa + wb;
+        if a <= 0.0 {
+            return Self::NONE;
+        }
+        let ch = |x: u8, y: u8| ((f32::from(x) * wa + f32::from(y) * wb) / a).round() as u8;
+        Self {
+            r: ch(self.r, to.r),
+            g: ch(self.g, to.g),
+            b: ch(self.b, to.b),
+            a: a.round() as u8,
+        }
+    }
+
     /// From hue, saturation, value (each 0.0-1.0).
     pub fn hsv(h: f32, s: f32, v: f32) -> Self {
         let h = h.rem_euclid(1.0) * 6.0;
@@ -236,5 +254,14 @@ mod tests {
             assert!((Color::hsv(h, 1.0, 1.0).hue() - h).abs() < 0.01);
         }
         assert_eq!(Color::hex(0x00FF_8040), Color::rgb(255, 128, 64));
+    }
+
+    #[test]
+    fn mix_keeps_the_hue_of_the_visible_end() {
+        let red = Color::rgb(255, 0, 0);
+        assert_eq!(Color::NONE.mix(red, 0.5), Color::rgba(255, 0, 0, 128));
+        assert_eq!(red.mix(Color::rgb(0, 0, 255), 0.0), red);
+        assert_eq!(red.mix(Color::rgb(0, 0, 255), 1.0), Color::rgb(0, 0, 255));
+        assert_eq!(Color::NONE.mix(Color::NONE, 0.3), Color::NONE);
     }
 }

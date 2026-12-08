@@ -95,6 +95,27 @@ struct Scroll {
     to: f32,
     /// When `at` last moved.
     seen: Instant,
+    /// While the thumb is dragged: how far below its top it was taken.
+    grab: f32,
+}
+
+/// A value on its way somewhere ([`Ui::animate`]).
+struct Anim {
+    /// Where it is now.
+    at: f32,
+    /// Where it is going.
+    to: f32,
+    /// When `at` last moved.
+    seen: Instant,
+}
+
+/// The scroll thumb of a scrolled area, for the app to draw.
+#[derive(Clone, Copy, Debug)]
+pub struct Thumb {
+    /// Where it goes.
+    pub rect: Rect,
+    /// The mouse is over it or dragging it.
+    pub hot: bool,
 }
 
 /// How quickly a scrolled area catches up with the wheel: the distance
@@ -104,12 +125,16 @@ const SCROLL_EASE: f32 = 0.055;
 const SCROLL_FRAME: Duration = Duration::from_millis(16);
 /// The scroll thumb: width, gap to the area's edge, smallest length.
 const THUMB: (f32, f32, f32) = (4.0, 3.0, 28.0);
+/// Time between the steps of an [`Ui::animate`] transition.
+const ANIM_FRAME: Duration = Duration::from_millis(16);
 
 /// What survives between frames.
 #[derive(Default)]
 pub struct Memory {
     /// Scrolled areas.
     scrolls: HashMap<Id, Scroll>,
+    /// Transitions under way or at rest.
+    anims: HashMap<Id, Anim>,
     /// The open popup and what it hangs from.
     pub(crate) popup: Option<(Id, Rect)>,
     /// The control under the mouse.
@@ -261,17 +286,26 @@ impl Ui<'_> {
     /// it is given; what falls outside `view` is not drawn and takes no
     /// clicks.
     ///
-    /// Returns where the scroll thumb goes when the content is taller
-    /// than `view`, for the app to draw in its own colours.
+    /// Returns the scroll thumb when the content is taller than `view`,
+    /// for the app to draw in its own colours. The thumb can be dragged
+    /// with the mouse.
     pub fn scroll(
         &mut self,
         id: Id,
         view: Rect,
         content_h: f32,
         body: impl FnOnce(&mut Ui<'_>, f32),
-    ) -> Option<Rect> {
+    ) -> Option<Thumb> {
         let max = (content_h - view.h).max(0.0);
         let (mx, my) = self.input.mouse;
+        let (thumb_w, thumb_gap, thumb_min) = THUMB;
+        let thumb_id = id ^ 0x7468_756D;
+        let thumb_h = (view.h * view.h / content_h.max(1.0))
+            .max(thumb_min)
+            .min(view.h);
+        // How far the thumb's top can travel.
+        let track = view.h - thumb_h;
+        let dragged = self.memory.active == Some(thumb_id) && self.input.down;
         let seen = self.clip.map_or(view, |c| c.intersect(&view));
         // A popup takes the wheel away from what is under it.
         let wheel = if seen.contains(mx, my) && self.memory.popup.is_none() {
@@ -284,7 +318,13 @@ impl Ui<'_> {
             at: 0.0,
             to: 0.0,
             seen: now,
+            grab: 0.0,
         });
+        if dragged && track > 0.0 {
+            // The content follows the thumb at once, without easing.
+            st.to = ((my - st.grab - view.y) / track * max).clamp(0.0, max);
+            st.at = st.to;
+        }
         if st.at == st.to {
             st.seen = now; // at rest: the movement starts from this frame
         }
@@ -328,16 +368,69 @@ impl Ui<'_> {
             }
         }
 
-        let (w, gap, min) = THUMB;
-        (max > 0.0).then(|| {
-            let h = (view.h * view.h / content_h).max(min).min(view.h);
-            Rect::new(
-                view.right() - gap - w,
-                view.y + (view.h - h) * at / max,
-                w,
-                h,
-            )
+        if max <= 0.0 {
+            return None;
+        }
+        let rect = Rect::new(
+            view.right() - thumb_gap - thumb_w,
+            view.y + track * at / max,
+            thumb_w,
+            thumb_h,
+        );
+        // Easier to catch than the thin bar that is drawn.
+        let grip = Rect::new(
+            rect.x - thumb_gap,
+            rect.y,
+            thumb_w + 2.0 * thumb_gap,
+            thumb_h,
+        );
+        let resp = self.interact_plain(thumb_id, grip);
+        if resp.pressed {
+            if let Some(st) = self.memory.scrolls.get_mut(&id) {
+                st.grab = my - rect.y;
+            }
+        }
+        Some(Thumb {
+            rect,
+            hot: resp.hovered || resp.held,
         })
+    }
+
+    /// A value that follows `to` (0.0-1.0) smoothly: it gets there in
+    /// `time` and eases in and out. Give it where the control is drawn;
+    /// only that part of the window is redrawn while the value moves.
+    ///
+    /// For what should not jump: a hover highlight fading in, a switch's
+    /// knob sliding across. The first time an `id` is seen the value is
+    /// already at `to`.
+    pub fn animate(&mut self, id: Id, r: Rect, to: f32, time: Duration) -> f32 {
+        let now = self.now;
+        let a = self.memory.anims.entry(id).or_insert(Anim {
+            at: to,
+            to,
+            seen: now,
+        });
+        if a.at == a.to {
+            a.seen = now; // at rest: the movement starts from this frame
+        }
+        a.to = to;
+        let step = (now - a.seen).as_secs_f32() / time.as_secs_f32().max(0.001);
+        a.at = if a.at < to {
+            (a.at + step).min(to)
+        } else {
+            (a.at - step).max(to)
+        };
+        a.seen = now;
+        let at = a.at;
+        if at != to {
+            self.wake(r, ANIM_FRAME);
+        }
+        at * at * (3.0 - 2.0 * at)
+    }
+
+    /// [`Ui::animate`] for something that is on or off.
+    pub fn fade(&mut self, id: Id, r: Rect, on: bool, time: Duration) -> f32 {
+        self.animate(id, r, if on { 1.0 } else { 0.0 }, time)
     }
 
     /// Opens the popup `id`, hanging from `anchor` (the control that
@@ -440,5 +533,105 @@ impl Ui<'_> {
     /// Width of one line of text.
     pub fn text_width(&mut self, s: &str, font: Font) -> f32 {
         self.text.measure(s, font).0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Runs one frame 100x100 at `now` with the mouse as given.
+    fn frame<R>(
+        memory: &mut Memory,
+        input: &Input,
+        now: Instant,
+        f: impl FnOnce(&mut Ui<'_>) -> R,
+    ) -> R {
+        let mut pm = Pixmap::new(100, 100).unwrap();
+        let mut text = Text::new(&[]);
+        memory.hits.clear();
+        let mut ui = Ui {
+            canvas: Canvas::new(pm.as_mut(), Rect::new(0.0, 0.0, 100.0, 100.0), 1.0),
+            text: &mut text,
+            input,
+            memory,
+            size: (100.0, 100.0),
+            now,
+            clip: None,
+        };
+        let out = f(&mut ui);
+        // What the window does between frames.
+        let (x, y) = input.mouse;
+        if input.released {
+            memory.active = None;
+        }
+        if memory.active.is_none() {
+            memory.hot = memory.at(x, y).map(|(_, id)| id);
+        }
+        out
+    }
+
+    #[test]
+    fn a_value_moves_smoothly_and_then_rests() {
+        let mut memory = Memory::default();
+        let input = Input::default();
+        let r = Rect::new(0.0, 0.0, 10.0, 10.0);
+        let time = Duration::from_millis(100);
+        let start = Instant::now();
+        let at = |memory: &mut Memory, ms: u64, to: f32| {
+            let now = start + Duration::from_millis(ms);
+            frame(memory, &input, now, |ui| ui.animate(1, r, to, time))
+        };
+        // First seen: already there, nothing to redraw.
+        assert_eq!(at(&mut memory, 0, 0.0), 0.0);
+        assert!(memory.wakes.is_empty());
+        // Long after, it is switched on: the movement starts now.
+        assert_eq!(at(&mut memory, 5000, 1.0), 0.0);
+        assert_eq!(memory.wakes.len(), 1);
+        assert!((at(&mut memory, 5050, 1.0) - 0.5).abs() < 0.01);
+        // Turned back half way: returns from where it is.
+        assert!(at(&mut memory, 5075, 0.0) < 0.5);
+        memory.wakes.clear();
+        assert_eq!(at(&mut memory, 5200, 0.0), 0.0);
+        assert!(memory.wakes.is_empty());
+    }
+
+    #[test]
+    fn the_scroll_thumb_is_dragged_with_the_mouse() {
+        let mut memory = Memory::default();
+        let now = Instant::now();
+        let view = Rect::new(0.0, 0.0, 100.0, 100.0);
+        // Content four times the view: the thumb is 28 high (the least),
+        // its top travels 72, the content 300.
+        let run = |memory: &mut Memory, input: &Input| {
+            let mut top = 0.0;
+            let thumb = frame(memory, input, now, |ui| {
+                ui.scroll(7, view, 400.0, |_, y| top = y)
+            });
+            (thumb.unwrap(), top)
+        };
+        let mut input = Input {
+            mouse: (95.0, 10.0),
+            ..Input::default()
+        };
+        let (thumb, top) = run(&mut memory, &input);
+        assert_eq!((thumb.rect.y, top), (0.0, 0.0));
+        run(&mut memory, &input); // the mouse is found over the thumb
+        input.pressed = true;
+        input.down = true;
+        assert!(run(&mut memory, &input).0.hot);
+        input.pressed = false;
+        input.mouse = (95.0, 46.0); // 36 down: half the way
+        let (thumb, top) = run(&mut memory, &input);
+        assert_eq!((thumb.rect.y, top), (36.0, -150.0));
+        input.mouse = (300.0, 900.0); // far past the end, off the bar
+        let (thumb, top) = run(&mut memory, &input);
+        assert_eq!((thumb.rect.y, top), (72.0, -300.0));
+        input.down = false;
+        input.released = true;
+        run(&mut memory, &input);
+        input.released = false;
+        input.mouse = (95.0, 10.0);
+        assert_eq!(run(&mut memory, &input).1, -300.0);
     }
 }

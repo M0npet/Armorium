@@ -227,9 +227,10 @@ impl Demo {
 
         // Settings, at the bottom.
         let set = Rect::new(12.0, side.h - 14.0 - 44.0, SIDE_W - 24.0, 44.0);
-        if ui.interact(id("settings", 0), set).hovered {
-            ui.canvas.round(set, 6.0, p::HOVER, Color::NONE, 0.0);
-        }
+        let over = ui.interact(id("settings", 0), set).hovered;
+        let hover = ui.fade(id("settings", 0), set, over, widgets::HOVER_TIME);
+        ui.canvas
+            .round(set, 6.0, p::HOVER.fade(hover), Color::NONE, 0.0);
         ui.canvas.icon(
             Rect::new(set.x + 18.0, set.y + 12.0, 20.0, 20.0),
             icons::SETTINGS,
@@ -318,12 +319,11 @@ impl Demo {
                 self.tab = i;
                 ui.changed();
             }
+            let hover = ui.fade(id("tab", i), r, resp.hovered, widgets::HOVER_TIME);
             let ink = if picked {
                 p::TEXT
-            } else if resp.hovered {
-                Color::hex(0xC4_C8CF)
             } else {
-                p::DIM
+                p::DIM.mix(Color::hex(0xC4_C8CF), hover)
             };
             ui.label(r, &s, font, ink, Align::Center);
             if picked {
@@ -736,24 +736,25 @@ impl App for Demo {
         let lit = self.light.power;
         let bounds = ui.bounds();
         let depends = key(&(w.to_bits(), h.to_bits(), still, lit, glass));
-        ui.canvas.layer(&mut self.backdrop, bounds, depends, |c| {
-            c.fill(bounds, widgets::bg());
-            if !lit {
-                return;
-            }
-            for k in [0.24, 0.62] {
-                let d = w.max(h) * 0.95;
-                let cx = SIDE_W + (w - SIDE_W) * k;
-                c.radial(
-                    Rect::new(cx - d / 2.0, h * 0.42 - d / 2.0, d, d),
-                    &[
-                        (0.0, still.alpha(0.17)),
-                        (0.4, still.alpha(0.05)),
-                        (0.68, still.alpha(0.0)),
-                    ],
-                );
-            }
-        });
+        ui.canvas
+            .soft_layer(&mut self.backdrop, bounds, depends, |c| {
+                c.fill(bounds, widgets::bg());
+                if !lit {
+                    return;
+                }
+                for k in [0.24, 0.62] {
+                    let d = w.max(h) * 0.95;
+                    let cx = SIDE_W + (w - SIDE_W) * k;
+                    c.radial(
+                        Rect::new(cx - d / 2.0, h * 0.42 - d / 2.0, d, d),
+                        &[
+                            (0.0, still.alpha(0.17)),
+                            (0.4, still.alpha(0.05)),
+                            (0.68, still.alpha(0.0)),
+                        ],
+                    );
+                }
+            });
         self.sidebar(ui, zones, accent);
         let top = self.header(ui, accent);
         if self.tab != 0 {
@@ -797,8 +798,14 @@ impl App for Demo {
             content_h = used + 12.0 + options_h;
         });
         if let Some(thumb) = thumb {
-            ui.canvas
-                .round(thumb, 2.0, Color::hexa(0xFFFF_FF2E), Color::NONE, 0.0);
+            let hot = ui.fade(
+                id("right-thumb", 0),
+                thumb.rect,
+                thumb.hot,
+                widgets::HOVER_TIME,
+            );
+            let ink = Color::hexa(0xFFFF_FF2E).mix(Color::hexa(0xFFFF_FF66), hot);
+            ui.canvas.round(thumb.rect, 2.0, ink, Color::NONE, 0.0);
         }
         if content_h != self.right_h {
             self.right_h = content_h;
