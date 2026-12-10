@@ -72,6 +72,10 @@ pub struct Input {
     pub typed: String,
     /// Other keys pressed.
     pub keys: Vec<Key>,
+    /// The system asked to close the window (Alt+F4, the taskbar). The
+    /// app answers with [`WindowCommand::Close`] or
+    /// [`WindowCommand::Hide`]; the window stays as it is otherwise.
+    pub close: bool,
 }
 
 /// Something the app asks of the window.
@@ -85,6 +89,12 @@ pub enum WindowCommand {
     ToggleMaximize,
     /// Close the window.
     Close,
+    /// Hide the window without closing it: frames still run (for what
+    /// the app does without being seen) but nothing is shown.
+    /// [`Memory::hidden`] says so.
+    Hide,
+    /// Show the window again, in front.
+    Show,
     /// Draw everything this much bigger from now on (see
     /// [`Options::zoom`](crate::Options)); the window keeps its size in
     /// units, so it grows or shrinks on screen.
@@ -166,6 +176,10 @@ pub struct Memory {
     pub(crate) pointer: bool,
     /// Whether the window is maximised (set by the window).
     pub maximized: bool,
+    /// Whether the window is hidden (started so, or after
+    /// [`WindowCommand::Hide`]; set by the window). A frame then has
+    /// nothing to draw.
+    pub hidden: bool,
     /// Whether the desktop shows through the window (Acrylic / Mica, set
     /// by the window): the app then paints its background translucent.
     pub glass: bool,
@@ -494,7 +508,7 @@ impl Ui<'_> {
         }
     }
 
-    /// Asks the window to move, minimise, maximise or close.
+    /// Asks the window to move, minimise, maximise, hide, show or close.
     pub fn window(&mut self, c: WindowCommand) {
         self.memory.commands.push(c);
     }

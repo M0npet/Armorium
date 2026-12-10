@@ -275,11 +275,14 @@ dependencies = [
  "armorium-setup",
  "armorium-ui",
  "armorium-voice",
+ "ksni",
  "rfd",
  "serde_json",
  "sys-locale",
  "ureq",
  "windows-sys 0.61.2",
+ "x11rb",
+ "zbus",
 ]
 
 [[package]]

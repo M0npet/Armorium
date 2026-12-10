@@ -20,6 +20,12 @@
 // The modules shared with armorium-gui are not used in full here.
 #![allow(dead_code, missing_docs, clippy::too_many_lines)]
 
+// Start with Windows; the switch for it comes with the "Tray and
+// startup" plate in Settings.
+#[allow(dead_code, unused_imports)]
+#[path = "../../armorium-gui/src/autostart.rs"]
+mod autostart;
+mod desktop;
 mod device;
 mod device_tab;
 #[cfg(windows)]
@@ -30,6 +36,10 @@ mod endpoint;
 mod eq;
 #[path = "../../armorium-gui/src/games.rs"]
 mod games;
+// Picking your own keys comes with the "Tray and startup" plate.
+#[allow(dead_code)]
+#[path = "../../armorium-gui/src/hotkey.rs"]
+mod hotkey;
 mod mic;
 #[path = "../../armorium-gui/src/model.rs"]
 mod model;
@@ -46,6 +56,8 @@ mod sound;
 #[cfg(windows)]
 #[path = "../../armorium-gui/src/timer.rs"]
 mod timer;
+#[path = "../../armorium-gui/src/tray.rs"]
+mod tray;
 mod widgets;
 #[path = "../../armorium-gui/src/worker.rs"]
 mod worker;
@@ -168,6 +180,11 @@ struct Armorium {
     page: settings_page::SettingsPage,
     /// The interface's size now (`--zoom`, else the saved one).
     zoom: f32,
+    /// The tray icon with its menu and the hotkeys, where the desktop
+    /// has them.
+    tray: Option<tray::Tray>,
+    /// What the tray's menu was last given ([`Armorium::sync_tray`]).
+    tray_key: Option<u64>,
 }
 
 impl Armorium {
@@ -290,8 +307,10 @@ impl Armorium {
                 Msg::Games(running) => self.games_changed(&running),
                 Msg::Setup(news) => self.setup_news(news),
                 Msg::Update(news) => self.update_news(news),
+                Msg::Tray(event) => self.tray_event(ui, event),
             }
         }
+        self.sync_tray();
         if self.toast.as_ref().is_some_and(|t| t.until <= ui.now) {
             self.toast = None;
         }
@@ -557,7 +576,11 @@ impl Armorium {
         for (i, (icon, command, danger)) in buttons.into_iter().enumerate() {
             let r = Rect::new(w - 46.0 * (3 - i) as f32, 0.0, 46.0, 38.0);
             if widgets::icon_button(ui, id("win", i), r, icon, 15.0, danger) {
-                ui.window(command);
+                if command == WindowCommand::Close {
+                    self.close(ui);
+                } else {
+                    ui.window(command);
+                }
             }
         }
     }
@@ -1127,6 +1150,19 @@ impl Armorium {
 impl App for Armorium {
     fn frame(&mut self, ui: &mut Ui<'_>) {
         self.poll(ui);
+        if ui.input.close {
+            self.close(ui);
+        }
+        if ui.memory.hidden {
+            // In the tray: nothing to draw, and nothing that only runs
+            // while it is looked at.
+            self.show_sound(false);
+            self.show_mic(false);
+            self.show_device(false);
+            self.sync(ui);
+            self.stay_reachable(ui);
+            return;
+        }
         let (w, h) = ui.size;
         let zones = self.zones();
         let accent = self.accent();
@@ -1184,6 +1220,10 @@ impl Drop for Armorium {
     fn drop(&mut self) {
         if self.unsaved.is_some() {
             let _ = self.settings.save();
+        }
+        // The icon must not outlive Armorium.
+        if let Some(tray) = self.tray.take() {
+            tray.close();
         }
     }
 }
@@ -1250,7 +1290,14 @@ fn headset() -> Result<Headset, String> {
 }
 
 /// Starts the threads behind the window and gives it the saved state.
-fn start(settings: Settings, art: Headset, demo: bool, zoom: f32, waker: Waker) -> Armorium {
+fn start(
+    settings: Settings,
+    art: Headset,
+    demo: bool,
+    hidden: bool,
+    zoom: f32,
+    waker: Waker,
+) -> Armorium {
     let epoch = Instant::now();
     let (msgs, rx) = mpsc::channel();
     let restarted = has_arg(RESTARTED);
@@ -1308,6 +1355,8 @@ fn start(settings: Settings, art: Headset, demo: bool, zoom: f32, waker: Waker) 
         settings_open: tab == Some(TABS.len()),
         page: settings_page::SettingsPage::new(),
         zoom,
+        tray: desktop::spawn(&settings, hidden, msgs.clone(), waker.clone()),
+        tray_key: None,
         epoch,
         backdrop: Layer::default(),
         right_h: 0.0,
@@ -1337,8 +1386,18 @@ fn main() -> Result<(), String> {
     let demo = has_arg(DEMO);
     // The headset needs Administrator rights on Windows: ask for them
     // once. A "No" keeps this one, with the restart button.
-    if !demo && !has_arg(RESTARTED) && !device::is_admin() && device::run_elevated() {
-        return Ok(());
+    // Started at sign-in: only the tray icon until it is clicked.
+    let hidden = has_arg(autostart::TRAY_ARG);
+    if !demo && !has_arg(RESTARTED) {
+        // Only one Armorium runs: the one already there shows its window
+        // instead. (A restarted one replaces the old, which is closing; a
+        // demo may run next to it.)
+        if tray::other_instance(!hidden) {
+            return Ok(());
+        }
+        if !device::is_admin() && device::run_elevated() {
+            return Ok(());
+        }
     }
     let settings = Settings::load();
     // The interface's size: `--zoom` for this run, else the saved one.
@@ -1356,7 +1415,10 @@ fn main() -> Result<(), String> {
         ],
         zoom,
         backdrop: backdrop(settings.backdrop),
+        hidden,
     };
     let art = headset()?;
-    armorium_ui::run_with(options, |waker| start(settings, art, demo, zoom, waker))
+    armorium_ui::run_with(options, |waker| {
+        start(settings, art, demo, hidden, zoom, waker)
+    })
 }

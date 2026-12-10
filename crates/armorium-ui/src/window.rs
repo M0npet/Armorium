@@ -64,6 +64,9 @@ pub struct Options {
     /// What shows behind the window. Only Windows draws Acrylic and Mica;
     /// elsewhere the window is solid.
     pub backdrop: Backdrop,
+    /// Start without showing the window: it waits (in the tray) for
+    /// [`WindowCommand::Show`].
+    pub hidden: bool,
 }
 
 /// What shows behind the window.
@@ -169,6 +172,7 @@ impl<A: App> Runner<A> {
             .with_decorations(false)
             // The pixels' own transparency reaches the screen.
             .with_transparent(glass)
+            .with_visible(!self.options.hidden)
             // In units: the system makes the window bigger on a scaled
             // display, and we draw everything bigger to match.
             .with_inner_size(LogicalSize::new(w as f32 * zoom, h as f32 * zoom))
@@ -189,6 +193,7 @@ impl<A: App> Runner<A> {
             Pixmap::new(size.width.max(1), size.height.max(1)).ok_or("the window has no size")?;
         let scale = window.scale_factor() as f32 * zoom;
         self.text.scale = scale;
+        self.memory.hidden = self.options.hidden;
         Ok(Shown {
             window,
             surface,
@@ -200,6 +205,16 @@ impl<A: App> Runner<A> {
     fn request_redraw(&self) {
         if let Some(s) = &self.shown {
             s.window.request_redraw();
+        }
+    }
+
+    /// A frame is due. A hidden window gets no redraw requests from the
+    /// system, so its frame runs right away.
+    fn redraw(&mut self) {
+        if self.memory.hidden {
+            self.render();
+        } else {
+            self.request_redraw();
         }
     }
 
@@ -353,6 +368,7 @@ impl<A: App> Runner<A> {
             self.input.wheel = 0.0;
             self.input.typed.clear();
             self.input.keys.clear();
+            self.input.close = false;
             // The frame may have moved controls under the mouse.
             let (x, y) = self.input.mouse;
             let hot = if self.memory.active.is_some() {
@@ -371,7 +387,9 @@ impl<A: App> Runner<A> {
                 break;
             }
         }
-        self.present(all, &shown_damage);
+        if !self.memory.hidden {
+            self.present(all, &shown_damage);
+        }
         #[cfg(windows)]
         crate::win32::publish(
             self.shown.as_ref().map_or(1.0, |s| s.scale),
@@ -470,6 +488,24 @@ impl<A: App> Runner<A> {
                     self.shown = None;
                     return;
                 }
+                WindowCommand::Hide => {
+                    w.set_visible(false);
+                    self.memory.hidden = true;
+                    // Nothing is under the mouse of a window that isn't
+                    // there.
+                    self.input.mouse = NOWHERE;
+                    self.input.down = false;
+                    self.memory.active = None;
+                    self.memory.hot = None;
+                }
+                WindowCommand::Show => {
+                    w.set_visible(true);
+                    w.set_minimized(false);
+                    w.focus_window();
+                    self.memory.hidden = false;
+                    self.full = true;
+                    w.request_redraw();
+                }
                 WindowCommand::Zoom(zoom) => self.zoom(zoom),
                 WindowCommand::Backdrop(b) => {
                     self.options.backdrop = b;
@@ -548,7 +584,7 @@ impl<A: App> ApplicationHandler for Runner<A> {
 
     fn user_event(&mut self, _: &ActiveEventLoop, (): ()) {
         self.full = true;
-        self.request_redraw();
+        self.redraw();
     }
 
     fn new_events(&mut self, _: &ActiveEventLoop, _: StartCause) {
@@ -563,7 +599,7 @@ impl<A: App> ApplicationHandler for Runner<A> {
             at > now
         });
         if self.damage.len() != before {
-            self.request_redraw();
+            self.redraw();
         }
     }
 
@@ -576,9 +612,14 @@ impl<A: App> ApplicationHandler for Runner<A> {
         event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            // The app decides: close, or hide in the tray.
+            WindowEvent::CloseRequested => {
+                self.input.close = true;
+                self.full = true;
+                self.redraw();
+            }
             WindowEvent::RedrawRequested => self.render(),
             WindowEvent::Resized(size) => {
                 let (Some(w), Some(h)) =

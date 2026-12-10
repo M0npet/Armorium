@@ -38,7 +38,8 @@ armorium-rtsuapx.workspace = true
 # Picking an ASUS file (Device > Driver and firmware).
 rfd = { version = "0.15", default-features = false }
 # Screen, lock and sleep notifications; the precise frame timer; starting
-# as Administrator; the running programs (profiles for games).
+# as Administrator; the running programs (profiles for games); the tray
+# icon, its menu and the hotkeys.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -50,9 +51,18 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Tray icon and menu (StatusNotifierItem), without an async runtime.
+ksni = { version = "0.3.8", default-features = false, features = ["async-io", "blocking"] }
+# Hotkeys through the GlobalShortcuts portal, desktop notifications.
+zbus = "5"
+# Hotkeys on X11 (already used by winit).
+x11rb = "0.13"
 
 [lints]
 workspace = true

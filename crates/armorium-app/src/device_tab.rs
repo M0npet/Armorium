@@ -147,6 +147,16 @@ pub struct DeviceTab {
 }
 
 impl DeviceTab {
+    /// The profiles' names, in their order.
+    pub fn profile_names(&self) -> impl Iterator<Item = &str> {
+        self.profiles.list.iter().map(|p| p.name.as_str())
+    }
+
+    /// Which profile is loaded.
+    pub fn active_profile(&self) -> Option<usize> {
+        self.profiles.active_index()
+    }
+
     /// Loads the profiles; `watch` is what the game watcher looks at.
     pub fn new(watch: Watch) -> Self {
         let tab = Self {
@@ -407,6 +417,12 @@ impl Armorium {
             self.set_light(light);
         }
         true
+    }
+
+    /// Loads profile `i` as if it was picked on the tab (the tray's menu,
+    /// the hotkey).
+    pub fn load_profile(&mut self, i: usize) {
+        self.profile_ask(Ask::Load(i));
     }
 
     /// Loads profile `i` and marks it active.

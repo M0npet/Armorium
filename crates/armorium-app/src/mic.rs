@@ -143,6 +143,16 @@ impl Armorium {
         }
     }
 
+    /// Mutes or unmutes the headset's microphone (the tray and its
+    /// hotkey). The new state, or `None` without a microphone.
+    pub fn toggle_mute(&mut self) -> Option<bool> {
+        let id = sys::find(AUDIO, true)?;
+        let mute = !sys::level(&id)?.1;
+        sys::set_mute(&id, mute).ok()?;
+        self.mic.mute = mute;
+        Some(mute)
+    }
+
     /// Reads the voice chain again from the engine's settings file.
     pub fn reload_voice(&mut self) {
         self.mic.voice = saved_voice();
