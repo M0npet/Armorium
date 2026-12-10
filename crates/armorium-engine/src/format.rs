@@ -15,8 +15,8 @@ use std::io;
 
 use windows::core::{Interface, BOOL, GUID, HRESULT, HSTRING, PCWSTR};
 use windows::Win32::Media::Audio::{
-    Connector, IAudioClient, IConnector, IDeviceTopology, IMMDevice, IMMDeviceEnumerator, IPart,
-    MMDeviceEnumerator, Software_IO, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED,
+    Connector, ConnectorType, IAudioClient, IConnector, IDeviceTopology, IMMDevice,
+    IMMDeviceEnumerator, IPart, MMDeviceEnumerator, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED,
     AUDCLNT_SHAREMODE_EXCLUSIVE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
 };
 use windows::Win32::System::Com::{
@@ -175,7 +175,7 @@ unsafe fn streaming_pin(part: &IPart, left: &mut u32) -> Option<IKsFormatSupport
             .then(|| part.cast::<IConnector>().ok())
             .flatten();
         if let Some(c) = &connector {
-            if c.GetType().ok()? == Software_IO {
+            if c.GetType().ok()? == ConnectorType::Software_IO {
                 let mut raw = std::ptr::null_mut();
                 part.Activate(CLSCTX_ALL.0, &IKsFormatSupport::IID, Some(&mut raw))
                     .ok()?;
