@@ -22,7 +22,6 @@
 
 // Start with Windows; the switch for it comes with the "Tray and
 // startup" plate in Settings.
-#[allow(dead_code, unused_imports)]
 #[path = "../../armorium-gui/src/autostart.rs"]
 mod autostart;
 mod desktop;
@@ -36,7 +35,7 @@ mod endpoint;
 mod eq;
 #[path = "../../armorium-gui/src/games.rs"]
 mod games;
-// Picking your own keys comes with the "Tray and startup" plate.
+// Slint's key names (`from_key`) go with armorium-gui.
 #[allow(dead_code)]
 #[path = "../../armorium-gui/src/hotkey.rs"]
 mod hotkey;
@@ -308,9 +307,11 @@ impl Armorium {
                 Msg::Setup(news) => self.setup_news(news),
                 Msg::Update(news) => self.update_news(news),
                 Msg::Tray(event) => self.tray_event(ui, event),
+                Msg::Autostart { on, error } => self.autostart_news(on, error),
             }
         }
         self.sync_tray();
+        self.pause_hotkeys(ui);
         if self.toast.as_ref().is_some_and(|t| t.until <= ui.now) {
             self.toast = None;
         }
@@ -1379,6 +1380,7 @@ fn start(
     app.sync_music();
     app.sync_monitor();
     app.watch_updates();
+    app.read_autostart();
     app
 }
 

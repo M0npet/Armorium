@@ -49,7 +49,7 @@ fn mic_muted(pattern: &str) -> Option<bool> {
 
 impl Armorium {
     /// Whether the desktop shows Armorium's tray icon.
-    fn has_icon(&self) -> bool {
+    pub fn has_icon(&self) -> bool {
         self.tray.as_ref().is_some_and(tray::Tray::has_icon)
     }
 

@@ -103,10 +103,17 @@ fn key_name(text: &str) -> Option<String> {
 /// or `None` if it can't be a hotkey: a modifier on its own, or a key
 /// without Ctrl, Alt or Win (that would steal normal typing).
 pub fn from_key(text: &str, ctrl: bool, alt: bool, shift: bool, win: bool) -> Option<String> {
+    label(&key_name(text)?, ctrl, alt, shift, win)
+}
+
+/// The label for a key named as labels name it (`M`, `F9`, `Home`) and
+/// the modifiers held with it, or `None` if it can't be a hotkey (see
+/// [`from_key`]).
+pub fn label(key: &str, ctrl: bool, alt: bool, shift: bool, win: bool) -> Option<String> {
     if !(ctrl || alt || win) {
         return None;
     }
-    let key = key_name(text)?;
+    virtual_key(key)?;
     let mut label = String::new();
     for (on, name) in [(ctrl, "Ctrl"), (alt, "Alt"), (shift, "Shift"), (win, "Win")] {
         if on {
@@ -114,7 +121,7 @@ pub fn from_key(text: &str, ctrl: bool, alt: bool, shift: bool, win: bool) -> Op
             label += "+";
         }
     }
-    Some(label + &key)
+    Some(label + key)
 }
 
 /// Modifiers (`MOD_*`) and the virtual key of a label.
@@ -226,6 +233,25 @@ mod tests {
             from_key("І", true, true, false, false).as_deref(),
             Some("Ctrl+Alt+S")
         );
+    }
+
+    #[test]
+    fn named_keys_become_labels() {
+        assert_eq!(
+            label("M", true, true, false, false).as_deref(),
+            Some("Ctrl+Alt+M")
+        );
+        assert_eq!(
+            label("F9", false, true, true, false).as_deref(),
+            Some("Alt+Shift+F9")
+        );
+        assert_eq!(
+            label("PageUp", false, false, false, true).as_deref(),
+            Some("Win+PageUp")
+        );
+        assert_eq!(label("M", false, false, true, false), None);
+        assert_eq!(label("Enter", true, false, false, false), None);
+        assert_eq!(label("m", true, false, false, false), None);
     }
 
     #[test]

@@ -44,6 +44,8 @@ pub enum Msg {
     Games(Vec<String>),
     /// Something about the driver or the firmware (the Device tab).
     Setup(crate::device_tab::News),
+    /// Whether Armorium starts at sign-in, and why switching that failed.
+    Autostart { on: bool, error: Option<String> },
     /// The tray's menu or a hotkey asks for something.
     Tray(crate::tray::Event),
     /// Something about a new version of Armorium (Settings).

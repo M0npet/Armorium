@@ -14,9 +14,9 @@ use tiny_skia::Pixmap;
 use winit::{
     application::ApplicationHandler,
     dpi::{LogicalSize, PhysicalSize},
-    event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
+    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
-    keyboard::{Key as WinitKey, NamedKey},
+    keyboard::{Key as WinitKey, KeyCode, ModifiersState, NamedKey, PhysicalKey},
     window::{CursorIcon, ResizeDirection, Window, WindowId},
 };
 
@@ -24,7 +24,7 @@ use crate::{
     canvas::{to_px, Canvas},
     geom::Rect,
     text::Text,
-    ui::{Input, Key, Memory, Ui, WindowCommand},
+    ui::{Input, Key, Memory, Stroke, Ui, WindowCommand},
 };
 
 /// Two presses closer than this, in time and place, are a double click.
@@ -100,6 +100,8 @@ struct Runner<A: App> {
     text: Text,
     memory: Memory,
     input: Input,
+    /// Ctrl, Alt, Shift and Win as they are held now.
+    mods: ModifiersState,
     /// Redraw everything on the next frame.
     full: bool,
     /// Parts to redraw on the next frame, in units.
@@ -149,6 +151,7 @@ pub fn run_with<A: App>(options: Options, make: impl FnOnce(Waker) -> A) -> Resu
             mouse: NOWHERE,
             ..Input::default()
         },
+        mods: ModifiersState::empty(),
         full: true,
         damage: Vec::new(),
         last_press: None,
@@ -368,6 +371,7 @@ impl<A: App> Runner<A> {
             self.input.wheel = 0.0;
             self.input.typed.clear();
             self.input.keys.clear();
+            self.input.strokes.clear();
             self.input.close = false;
             // The frame may have moved controls under the mouse.
             let (x, y) = self.input.mouse;
@@ -688,25 +692,99 @@ impl<A: App> ApplicationHandler for Runner<A> {
                     self.request_redraw();
                 }
             }
+            WindowEvent::ModifiersChanged(mods) => self.mods = mods.state(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
-                match event.logical_key {
-                    WinitKey::Named(NamedKey::Enter) => self.input.keys.push(Key::Enter),
-                    WinitKey::Named(NamedKey::Escape) => self.input.keys.push(Key::Escape),
-                    WinitKey::Named(NamedKey::Backspace) => self.input.keys.push(Key::Backspace),
-                    _ => {
-                        if let Some(t) = &event.text {
-                            self.input
-                                .typed
-                                .extend(t.chars().filter(|c| !c.is_control()));
-                        }
-                    }
-                }
-                if self.memory.focus.is_some() || self.memory.popup.is_some() {
-                    self.full = true;
-                    self.request_redraw();
-                }
+                self.key_pressed(&event);
             }
             _ => {}
         }
+    }
+}
+
+impl<A: App> Runner<A> {
+    /// A key went down: text, the keys the window knows by name, and the
+    /// key with its modifiers for controls that listen for combinations.
+    fn key_pressed(&mut self, event: &KeyEvent) {
+        if let (false, PhysicalKey::Code(code)) = (event.repeat, event.physical_key) {
+            if let Some(key) = key_name(code) {
+                self.input.strokes.push(Stroke {
+                    key,
+                    ctrl: self.mods.control_key(),
+                    alt: self.mods.alt_key(),
+                    shift: self.mods.shift_key(),
+                    win: self.mods.super_key(),
+                });
+            }
+        }
+        match &event.logical_key {
+            WinitKey::Named(NamedKey::Enter) => self.input.keys.push(Key::Enter),
+            WinitKey::Named(NamedKey::Escape) => self.input.keys.push(Key::Escape),
+            WinitKey::Named(NamedKey::Backspace) => self.input.keys.push(Key::Backspace),
+            _ => {
+                if let Some(t) = &event.text {
+                    self.input
+                        .typed
+                        .extend(t.chars().filter(|c| !c.is_control()));
+                }
+            }
+        }
+        if self.memory.focus.is_some() || self.memory.popup.is_some() {
+            self.full = true;
+            self.request_redraw();
+        }
+    }
+}
+
+/// The name [`Stroke`] gives a key, if it is one a combination can end
+/// with.
+fn key_name(code: KeyCode) -> Option<String> {
+    let named = match code {
+        KeyCode::Space => "Space",
+        KeyCode::PageUp => "PageUp",
+        KeyCode::PageDown => "PageDown",
+        KeyCode::End => "End",
+        KeyCode::Home => "Home",
+        KeyCode::ArrowLeft => "Left",
+        KeyCode::ArrowUp => "Up",
+        KeyCode::ArrowRight => "Right",
+        KeyCode::ArrowDown => "Down",
+        KeyCode::Insert => "Insert",
+        KeyCode::Delete => "Delete",
+        KeyCode::Pause => "Pause",
+        _ => {
+            // winit names the rest `KeyM`, `Digit7`, `F9`.
+            let name = format!("{code:?}");
+            let key = name
+                .strip_prefix("Key")
+                .or_else(|| name.strip_prefix("Digit"))
+                .filter(|k| k.len() == 1)
+                .or_else(|| {
+                    let n = name.strip_prefix('F')?.parse::<u8>().ok()?;
+                    (1..=24).contains(&n).then_some(name.as_str())
+                })?;
+            return Some(key.to_owned());
+        }
+    };
+    Some(named.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_get_their_hotkey_names() {
+        let name = |c| key_name(c);
+        assert_eq!(name(KeyCode::KeyM).as_deref(), Some("M"));
+        assert_eq!(name(KeyCode::Digit7).as_deref(), Some("7"));
+        assert_eq!(name(KeyCode::F9).as_deref(), Some("F9"));
+        assert_eq!(name(KeyCode::F24).as_deref(), Some("F24"));
+        assert_eq!(name(KeyCode::ArrowLeft).as_deref(), Some("Left"));
+        assert_eq!(name(KeyCode::Pause).as_deref(), Some("Pause"));
+        // Not keys to end a combination with.
+        assert_eq!(name(KeyCode::ControlLeft), None);
+        assert_eq!(name(KeyCode::F25), None);
+        assert_eq!(name(KeyCode::Enter), None);
+        assert_eq!(name(KeyCode::Fn), None);
     }
 }

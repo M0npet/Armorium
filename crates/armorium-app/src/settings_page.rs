@@ -1,6 +1,6 @@
 //! The Settings page (bottom of the sidebar): the window's language, its
-//! background and the size of the interface, new versions of Armorium and
-//! the About block.
+//! background and the size of the interface, the tray, start at sign-in
+//! and the hotkeys, new versions of Armorium and the About block.
 //!
 //! Looking for a new version, downloading and checking the installer is
 //! [`crate::release`]; it runs off the window's thread and the window
@@ -13,10 +13,10 @@ use armorium_ui::{id, Align, Color, Rect, Ui, WindowCommand};
 use crate::device::Msg;
 use crate::device_tab::Rows;
 use crate::release::{self, Release};
-use crate::settings::{Backdrop, Language, ZOOMS};
+use crate::settings::{Backdrop, Language, DEFAULT_HOTKEY_MIC, DEFAULT_HOTKEY_PROFILE, ZOOMS};
 use crate::sound::{note, note_height};
 use crate::widgets::{self, onest, palette as p, tektur};
-use crate::{Armorium, SIDE_W};
+use crate::{autostart, hotkey, Armorium, SIDE_W};
 
 /// Space between the plates.
 const GAP: f32 = 18.0;
@@ -69,8 +69,13 @@ pub struct SettingsPage {
     /// A backdrop was asked for: once the window has switched, the page
     /// sees whether Windows gave it.
     asked: Option<(Backdrop, Instant)>,
+    /// Armorium starts at sign-in.
+    autostart: bool,
+    /// A hotkey button listens for keys, so the hotkeys themselves are
+    /// off for the moment (else Windows wouldn't let the keys through).
+    listening: bool,
     /// Heights of the plates in the last frame.
-    plates: [f32; 4],
+    plates: [f32; 5],
     /// Height of the page in the last frame.
     content_h: f32,
 }
@@ -81,7 +86,9 @@ impl SettingsPage {
             update: Update::Idle,
             release: None,
             asked: None,
-            plates: [0.0; 4],
+            autostart: false,
+            listening: false,
+            plates: [0.0; 5],
             content_h: 0.0,
         }
     }
@@ -160,7 +167,83 @@ fn chips_w(n: usize, w: f32) -> f32 {
     n as f32 * (w + 8.0) - 8.0
 }
 
+/// The buttons that listen for a hotkey: the microphone's, the next
+/// profile's.
+fn hotkey_button(which: usize) -> armorium_ui::Id {
+    id("hotkey-keys", which)
+}
+
 impl Armorium {
+    /// Asks whether Armorium starts at sign-in (`schtasks` takes a
+    /// moment: off the window's thread).
+    pub fn read_autostart(&self) {
+        if !autostart::AVAILABLE {
+            return;
+        }
+        let (tx, waker) = (self.msgs.clone(), self.waker.clone());
+        std::thread::spawn(move || {
+            let on = autostart::enabled();
+            let _ = tx.send(Msg::Autostart { on, error: None });
+            waker.wake();
+        });
+    }
+
+    /// Switches starting at sign-in, off the window's thread.
+    fn set_autostart(&mut self, on: bool) {
+        self.page.autostart = on;
+        let (tx, waker) = (self.msgs.clone(), self.waker.clone());
+        std::thread::spawn(move || {
+            let msg = match autostart::set(on) {
+                Ok(()) => Msg::Autostart { on, error: None },
+                Err(e) => Msg::Autostart {
+                    on: !on,
+                    error: Some(e),
+                },
+            };
+            let _ = tx.send(msg);
+            waker.wake();
+        });
+    }
+
+    /// Takes in whether Armorium starts at sign-in.
+    pub fn autostart_news(&mut self, on: bool, error: Option<String>) {
+        self.page.autostart = on;
+        if let Some(e) = error {
+            let text = self
+                .tr
+                .tr_arg("Starting with Windows wasn't changed: {}", &e);
+            self.say(text, p::WARN.alpha(0.6), 12);
+        }
+    }
+
+    /// Puts the saved hotkeys in use (a label that can't be a hotkey goes
+    /// back to its default) and saves them.
+    fn apply_hotkeys(&mut self) {
+        let s = &mut self.settings;
+        (s.hotkey_mic, s.hotkey_profile) = hotkey::set(&s.hotkey_mic, &s.hotkey_profile);
+        if s.hotkeys && !self.page.listening {
+            if let Some(tray) = &self.tray {
+                tray.hotkeys(true);
+            }
+        }
+        self.save();
+    }
+
+    /// While a hotkey button listens for keys the hotkeys are off, and
+    /// come back (with the new keys) when it stops.
+    pub fn pause_hotkeys(&mut self, ui: &Ui<'_>) {
+        let listening = (0..2).any(|i| ui.focused(hotkey_button(i)));
+        if listening == self.page.listening {
+            return;
+        }
+        self.page.listening = listening;
+        if self.settings.hotkeys {
+            if let Some(tray) = &self.tray {
+                tray.hotkeys(!listening);
+            }
+        }
+    }
+
     /// Starts the thread that says when to look for a new version.
     pub fn watch_updates(&self) {
         let (tx, waker) = (self.msgs.clone(), self.waker.clone());
@@ -319,6 +402,7 @@ impl Armorium {
                 let at = |y| Rect::new(page.x, y, page.w, 0.0);
                 let y = self.language_plate(ui, page, accent) + GAP;
                 let y = self.appearance_plate(ui, at(y), accent) + GAP;
+                let y = self.tray_plate(ui, at(y), accent) + GAP;
                 let y = self.updates_plate(ui, at(y), accent) + GAP;
                 let end = self.about_plate_app(ui, at(y), accent);
                 content_h = end - page.y + 6.0 + 26.0;
@@ -440,6 +524,146 @@ impl Armorium {
             }
         }
         rows.finish(ui, at, &mut self.page.plates[1])
+    }
+
+    /// Closing to the tray, starting at sign-in and the hotkeys: what
+    /// this desktop has of them.
+    fn tray_plate(&mut self, ui: &mut Ui<'_>, at: Rect, accent: Color) -> f32 {
+        let (has_icon, has_hotkeys) = (self.has_icon(), self.tray.is_some());
+        let no_tray_note = !has_icon && cfg!(target_os = "linux");
+        if !(has_icon || no_tray_note || autostart::AVAILABLE || has_hotkeys) {
+            // No plate: the next one starts here.
+            return at.y - GAP;
+        }
+        let mut rows = self.page_plate(ui, 4, at, "Tray and startup", accent);
+        let mut first = true;
+        let mut part = |ui: &mut Ui<'_>, rows: &mut Rows| {
+            if !std::mem::take(&mut first) {
+                rows.rule(ui);
+            }
+        };
+
+        if has_icon {
+            part(ui, &mut rows);
+            let title = self.tr.tr("Close to the tray").to_owned();
+            let about = self
+                .tr
+                .tr("The close button hides the window; lighting, profiles and hotkeys keep working. Open or exit Armorium from its icon in the notification area.")
+                .to_owned();
+            let switch = setting(ui, &mut rows, &title, &about, (42.0, 24.0));
+            let mut on = self.settings.close_to_tray;
+            if widgets::toggle(ui, id("close-to-tray", 0), switch, &mut on, accent) {
+                self.settings.close_to_tray = on;
+                self.save();
+                ui.changed();
+            }
+        } else if no_tray_note {
+            part(ui, &mut rows);
+            let text = self
+                .tr
+                .tr("This desktop shows no tray icons, so closing the window quits Armorium. On GNOME, the AppIndicator extension adds them.")
+                .to_owned();
+            rows.note(ui, &text);
+        }
+
+        if autostart::AVAILABLE {
+            part(ui, &mut rows);
+            let (title, about) = if cfg!(windows) {
+                (
+                    "Start with Windows",
+                    "Armorium starts hidden in the tray when you sign in, with Administrator rights and without a prompt (a task in Task Scheduler). Switching it needs Armorium running as Administrator.",
+                )
+            } else {
+                (
+                    "Start when you sign in",
+                    "Armorium starts hidden in the tray when you sign in (an entry in ~/.config/autostart, read by KDE Plasma, GNOME, Xfce and other desktops).",
+                )
+            };
+            let (title, about) = (self.tr.tr(title).to_owned(), self.tr.tr(about).to_owned());
+            let switch = setting(ui, &mut rows, &title, &about, (42.0, 24.0));
+            let mut on = self.page.autostart;
+            if widgets::toggle(ui, id("autostart", 0), switch, &mut on, accent) {
+                self.set_autostart(on);
+                ui.changed();
+            }
+        }
+
+        if has_hotkeys {
+            part(ui, &mut rows);
+            self.hotkey_rows(ui, &mut rows, accent);
+        }
+        rows.finish(ui, at, &mut self.page.plates[4])
+    }
+
+    /// The hotkeys' switch and, on Windows, the buttons to pick your own
+    /// keys.
+    fn hotkey_rows(&mut self, ui: &mut Ui<'_>, rows: &mut Rows, accent: Color) {
+        // Elsewhere the desktop's own settings change the keys.
+        let own_keys = cfg!(windows);
+        let title = self.tr.tr("Hotkeys").to_owned();
+        let about = if own_keys {
+            self.tr
+                .tr("{} mutes or unmutes the microphone, {} loads the next profile. They work in games and while the window is hidden. Click a key below and press your own.")
+                .replacen("{}", &self.settings.hotkey_mic, 1)
+                .replacen("{}", &self.settings.hotkey_profile, 1)
+        } else {
+            self.tr
+                .tr("Ctrl+Alt+M mutes or unmutes the microphone, Ctrl+Alt+P loads the next profile. On Wayland the desktop asks once to allow them (KDE Plasma, GNOME 48 or newer, Hyprland) and lets you change the keys in its settings.")
+                .to_owned()
+        };
+        let switch = setting(ui, rows, &title, &about, (42.0, 24.0));
+        let mut on = self.settings.hotkeys;
+        if widgets::toggle(ui, id("hotkeys", 0), switch, &mut on, accent) {
+            if let Some(tray) = &self.tray {
+                tray.hotkeys(on);
+            }
+            self.settings.hotkeys = on;
+            self.save();
+            ui.changed();
+        }
+        if !own_keys {
+            return;
+        }
+
+        let row = rows.row(30.0);
+        let prompt = self.tr.tr("Press the keys…").to_owned();
+        let font = onest(13.0, 400);
+        let mut x = row.x;
+        for (which, name) in ["Microphone", "Next profile"].into_iter().enumerate() {
+            let name = self.tr.tr(name).to_owned();
+            let name_w = ui.text_width(&name, font).ceil();
+            let at = Rect::new(x, row.y, name_w, row.h);
+            ui.label(at, &name, font, p::DIM, Align::Start);
+            x += name_w + 10.0;
+            let keys = if which == 0 {
+                self.settings.hotkey_mic.clone()
+            } else {
+                self.settings.hotkey_profile.clone()
+            };
+            let button = hotkey_button(which);
+            let (stroke, r) =
+                widgets::key_capture(ui, button, (x, row.y), (&keys, &prompt), accent);
+            x = r.right() + 24.0;
+            // A modifier on its own, or a key without one: keeps listening.
+            let label = stroke.and_then(|s| hotkey::label(&s.key, s.ctrl, s.alt, s.shift, s.win));
+            if let Some(label) = label {
+                if which == 0 {
+                    self.settings.hotkey_mic = label;
+                } else {
+                    self.settings.hotkey_profile = label;
+                }
+                ui.focus(None);
+                self.apply_hotkeys();
+                ui.changed();
+            }
+        }
+        let reset = self.tr.tr("Reset").to_owned();
+        if widgets::small_button(ui, id("hotkeys-reset", 0), (x, row.y), &reset).0 {
+            self.settings.hotkey_mic = DEFAULT_HOTKEY_MIC.into();
+            self.settings.hotkey_profile = DEFAULT_HOTKEY_PROFILE.into();
+            self.apply_hotkeys();
+            ui.changed();
+        }
     }
 
     fn updates_plate(&mut self, ui: &mut Ui<'_>, at: Rect, accent: Color) -> f32 {

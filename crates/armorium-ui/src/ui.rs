@@ -52,6 +52,24 @@ pub enum Key {
     Backspace,
 }
 
+/// A key pressed together with the modifiers held at that moment, for
+/// controls that ask the user for a key combination.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stroke {
+    /// The key by its place on a US keyboard, whatever the layout: `M`,
+    /// `7`, `F9`, `Space`, `PageUp`, `PageDown`, `End`, `Home`, `Left`,
+    /// `Up`, `Right`, `Down`, `Insert`, `Delete`, `Pause`.
+    pub key: String,
+    /// Ctrl was held.
+    pub ctrl: bool,
+    /// Alt was held.
+    pub alt: bool,
+    /// Shift was held.
+    pub shift: bool,
+    /// The Windows (Super) key was held.
+    pub win: bool,
+}
+
 /// What the user did since the previous frame.
 #[derive(Clone, Debug, Default)]
 pub struct Input {
@@ -72,6 +90,9 @@ pub struct Input {
     pub typed: String,
     /// Other keys pressed.
     pub keys: Vec<Key>,
+    /// Letters, digits, function and navigation keys pressed, with their
+    /// modifiers.
+    pub strokes: Vec<Stroke>,
     /// The system asked to close the window (Alt+F4, the taskbar). The
     /// app answers with [`WindowCommand::Close`] or
     /// [`WindowCommand::Hide`]; the window stays as it is otherwise.

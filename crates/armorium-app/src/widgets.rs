@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use armorium_ui::{Align, Color, Font, Id, Key, Rect, Ui};
+use armorium_ui::{Align, Color, Font, Id, Key, Rect, Stroke, Ui};
 
 /// The window's colours (the same as the Slint window's `Palette`).
 pub mod palette {
@@ -219,6 +219,52 @@ pub fn small_button(ui: &mut Ui<'_>, id: Id, at: (f32, f32), label: &str) -> (bo
     ui.canvas.round(r, 6.0, fill, Color::hexa(0xFFFF_FF24), 1.0);
     ui.label(r, label, font, p::TEXT, Align::Center);
     (resp.clicked, r)
+}
+
+/// A button showing a key combination (`keys`). A click makes it listen
+/// (it shows `prompt`); it then gives every key pressed with its
+/// modifiers until the app takes the keyboard back with `ui.focus(None)`,
+/// the user presses Escape or clicks elsewhere.
+pub fn key_capture(
+    ui: &mut Ui<'_>,
+    id: Id,
+    at: (f32, f32),
+    (keys, prompt): (&str, &str),
+    accent: Color,
+) -> (Option<Stroke>, Rect) {
+    let font = tektur(13.0, 400);
+    let listening = ui.focused(id);
+    let text = if listening { prompt } else { keys };
+    // As wide as the wider of its two texts: listening moves nothing.
+    let widest = ui.text_width(keys, font).max(ui.text_width(prompt, font));
+    let w = (widest.ceil() + 26.0).max(140.0);
+    let r = Rect::new(at.0, at.1, w, 30.0);
+    let resp = ui.interact(id, r);
+    if resp.clicked && !listening {
+        ui.focus(Some(id));
+        ui.changed();
+    }
+    let mut stroke = None;
+    if listening {
+        if ui.input.keys.contains(&Key::Escape) {
+            ui.focus(None);
+            ui.changed();
+        } else {
+            stroke = ui.input.strokes.first().cloned();
+        }
+    }
+    let hover = ui.fade(id, r, resp.hovered, HOVER_TIME);
+    let (fill, line) = if listening {
+        (accent.alpha(0.18), accent)
+    } else {
+        (
+            Color::hexa(0xFFFF_FF0A).mix(Color::hexa(0xFFFF_FF14), hover),
+            Color::hexa(0xFFFF_FF24),
+        )
+    };
+    ui.canvas.round(r, 6.0, fill, line, 1.0);
+    ui.label(r, text, font, p::TEXT, Align::Center);
+    (stroke, r)
 }
 
 /// How far along `r` the mouse is, 0.0-1.0.
