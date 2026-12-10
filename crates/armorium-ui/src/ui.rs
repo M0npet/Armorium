@@ -75,7 +75,7 @@ pub struct Input {
 }
 
 /// Something the app asks of the window.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WindowCommand {
     /// Start moving the window with the mouse.
     Drag,
@@ -85,6 +85,13 @@ pub enum WindowCommand {
     ToggleMaximize,
     /// Close the window.
     Close,
+    /// Draw everything this much bigger from now on (see
+    /// [`Options::zoom`](crate::Options)); the window keeps its size in
+    /// units, so it grows or shrinks on screen.
+    Zoom(f32),
+    /// Put another backdrop behind the window. [`Memory::glass`] says in
+    /// the next frame whether the desktop shows through.
+    Backdrop(crate::Backdrop),
 }
 
 /// Where a scrolled area is.

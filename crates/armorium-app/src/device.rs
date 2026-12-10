@@ -44,6 +44,8 @@ pub enum Msg {
     Games(Vec<String>),
     /// Something about the driver or the firmware (the Device tab).
     Setup(crate::device_tab::News),
+    /// Something about a new version of Armorium (Settings).
+    Update(crate::settings_page::News),
 }
 
 /// The headset's connection, as shown next to its name.

@@ -13,7 +13,7 @@ use std::{
 use tiny_skia::Pixmap;
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalSize},
     event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
     keyboard::{Key as WinitKey, NamedKey},
@@ -161,7 +161,9 @@ impl<A: App> Runner<A> {
         let (w, h) = self.options.size;
         let (mw, mh) = self.options.min_size;
         let zoom = self.options.zoom;
-        let glass = cfg!(windows) && self.options.backdrop != Backdrop::Solid;
+        // On Windows the backdrop can be switched while the window is
+        // open, so the window can always show what is behind it.
+        let glass = cfg!(windows);
         let attrs = Window::default_attributes()
             .with_title(&self.options.title)
             .with_decorations(false)
@@ -175,7 +177,7 @@ impl<A: App> Runner<A> {
         #[cfg(windows)]
         {
             crate::win32::install(&window);
-            self.memory.glass = glass && crate::win32::backdrop(&window, self.options.backdrop);
+            self.memory.glass = crate::win32::backdrop(&window, self.options.backdrop);
         }
         let context = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
         let mut surface = Surface::new(&context, window.clone()).map_err(|e| e.to_string())?;
@@ -410,9 +412,10 @@ impl<A: App> Runner<A> {
                 .collect()
         };
         let src = shown.frame.data();
-        // With glass the window takes premultiplied alpha in the top byte;
-        // otherwise that byte stays 0, as softbuffer wants.
-        let alpha = self.memory.glass;
+        // A window that can show the desktop takes premultiplied alpha in
+        // the top byte (a solid background is opaque there); otherwise
+        // that byte stays 0, as softbuffer wants.
+        let alpha = cfg!(windows);
         for r in &parts {
             for y in r.y as usize..r.bottom() as usize {
                 let row = y * width;
@@ -467,8 +470,43 @@ impl<A: App> Runner<A> {
                     self.shown = None;
                     return;
                 }
+                WindowCommand::Zoom(zoom) => self.zoom(zoom),
+                WindowCommand::Backdrop(b) => {
+                    self.options.backdrop = b;
+                    #[cfg(windows)]
+                    {
+                        self.memory.glass = crate::win32::backdrop(&w, b);
+                    }
+                    self.full = true;
+                    w.request_redraw();
+                }
             }
         }
+    }
+
+    /// Draws everything `zoom` times the display's scale from now on. The
+    /// window keeps its size in units.
+    fn zoom(&mut self, zoom: f32) {
+        let Some(s) = self.shown.as_mut() else { return };
+        let units = (
+            s.frame.width() as f32 / s.scale,
+            s.frame.height() as f32 / s.scale,
+        );
+        self.options.zoom = zoom;
+        s.scale = s.window.scale_factor() as f32 * zoom;
+        self.text.scale = s.scale;
+        let (mw, mh) = self.options.min_size;
+        s.window
+            .set_min_inner_size(Some(LogicalSize::new(mw as f32 * zoom, mh as f32 * zoom)));
+        if !s.window.is_maximized() {
+            // `Resized` follows and draws the frame.
+            let _ = s.window.request_inner_size(PhysicalSize::new(
+                (units.0 * s.scale).round() as u32,
+                (units.1 * s.scale).round() as u32,
+            ));
+        }
+        self.full = true;
+        s.window.request_redraw();
     }
 
     fn press(&mut self) {

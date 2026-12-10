@@ -120,6 +120,9 @@ pub struct Settings {
     pub backdrop: Backdrop,
     /// Window language.
     pub language: Language,
+    /// Size of the interface on top of the display's scale (1.0 as the
+    /// display says). Only the window on Armorium UI uses it.
+    pub zoom: f32,
     /// Whether the window glow follows lighting animations (costs CPU/GPU:
     /// it repaints the whole window); off, it stays on the main colour.
     pub glow_anim: bool,
@@ -226,6 +229,9 @@ pub const DEFAULT_HOTKEY_MIC: &str = "Ctrl+Alt+M";
 /// The "next profile" hotkey until the user picks another.
 pub const DEFAULT_HOTKEY_PROFILE: &str = "Ctrl+Alt+P";
 
+/// The interface sizes Settings offers.
+pub const ZOOMS: [f32; 5] = [0.9, 1.0, 1.1, 1.25, 1.5];
+
 /// The device that older files (one global lighting) belonged to.
 const LEGACY_DEVICE: &str = "rog-theta-71";
 
@@ -268,6 +274,7 @@ impl Default for Settings {
         Self {
             backdrop: Backdrop::platform_default(),
             language: Language::System,
+            zoom: 1.0,
             glow_anim: false,
             close_to_tray: true,
             hotkeys: true,
@@ -302,6 +309,11 @@ impl Settings {
                 "light" | "off.screen" | "off.lock" | "off.sleep" => {
                     s.device_mut(LEGACY_DEVICE).set(key, value);
                 }
+                "zoom" => {
+                    if let Some(z) = value.parse().ok().filter(|z| ZOOMS.contains(z)) {
+                        s.zoom = z;
+                    }
+                }
                 "glow.anim" => s.glow_anim = value == "1",
                 "tray.close" => s.close_to_tray = value == "1",
                 "hotkeys" => s.hotkeys = value == "1",
@@ -335,10 +347,11 @@ impl Settings {
     /// The file contents for these settings.
     pub fn to_text(&self) -> String {
         let mut text = format!(
-            "backdrop={}\nlanguage={}\nglow.anim={}\ntray.close={}\nhotkeys={}\n\
+            "backdrop={}\nlanguage={}\nzoom={}\nglow.anim={}\ntray.close={}\nhotkeys={}\n\
              hotkey.mic={}\nhotkey.profile={}\nmusic.output={}\nupdate.auto={}\nupdate.last={}\n",
             self.backdrop.name(),
             self.language.name(),
+            self.zoom,
             u8::from(self.glow_anim),
             u8::from(self.close_to_tray),
             u8::from(self.hotkeys),
@@ -438,6 +451,7 @@ mod tests {
         let mut s = Settings {
             backdrop: Backdrop::Mica,
             language: Language::Ukrainian,
+            zoom: 1.25,
             close_to_tray: false,
             hotkeys: false,
             hotkey_mic: "Ctrl+Shift+F9".into(),
@@ -469,6 +483,7 @@ mod tests {
             Backdrop::Acrylic
         );
         assert_eq!(Settings::parse("backdrop=glass"), Settings::default());
+        assert_eq!(Settings::parse("zoom=7"), Settings::default());
         s.device_mut("other").off_sleep = false;
         assert_eq!(Settings::parse(&s.to_text()), s);
         assert_eq!(Settings::parse("dev.x.nope=1"), Settings::default());

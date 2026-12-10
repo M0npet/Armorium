@@ -248,27 +248,50 @@ fn open_asus_page() {
 }
 
 /// The rows of a plate, and where the last one ended.
-struct Rows {
+pub(crate) struct Rows {
     stack: Stack,
     end: f32,
-    w: f32,
+    pub(crate) w: f32,
 }
 
 impl Rows {
-    fn row(&mut self, h: f32) -> Rect {
+    /// Draws a plate at `at`, `h` high (what it came to in the last
+    /// frame), with its heading; the rows follow.
+    pub(crate) fn start(ui: &mut Ui<'_>, at: Rect, h: f32, title: &str, accent: Color) -> Self {
+        widgets::plate(ui, Rect::new(at.x, at.y, at.w, h), accent);
+        Self {
+            stack: heading(ui, Rect::new(at.x, at.y, at.w, 0.0), title, ROW_GAP),
+            end: at.y + 16.0 + 20.0,
+            w: at.w - 40.0,
+        }
+    }
+
+    /// Ends the plate: keeps its height in `kept` for the next frame,
+    /// which comes at once if the height changed. Returns where the
+    /// plate ends.
+    pub(crate) fn finish(&self, ui: &mut Ui<'_>, at: Rect, kept: &mut f32) -> f32 {
+        let h = self.end + 20.0 - at.y;
+        if h != *kept {
+            *kept = h;
+            ui.changed();
+        }
+        at.y + h
+    }
+
+    pub(crate) fn row(&mut self, h: f32) -> Rect {
         let r = self.stack.row(h);
         self.end = r.bottom();
         r
     }
 
     /// A thin line across the plate.
-    fn rule(&mut self, ui: &mut Ui<'_>) {
+    pub(crate) fn rule(&mut self, ui: &mut Ui<'_>) {
         let r = self.row(1.0);
         ui.canvas.fill(r, p::EDGE.alpha(0.7));
     }
 
     /// A note over as many lines as it takes.
-    fn note(&mut self, ui: &mut Ui<'_>, text: &str) {
+    pub(crate) fn note(&mut self, ui: &mut Ui<'_>, text: &str) {
         let r = self.row(note_height(ui, text, self.w));
         note(ui, r, text);
     }
@@ -688,25 +711,13 @@ impl Armorium {
         title: &str,
         accent: Color,
     ) -> Rows {
-        let r = Rect::new(at.x, at.y, at.w, self.device.plates[k]);
-        widgets::plate(ui, r, accent);
         let title = self.tr.tr(title).to_owned();
-        Rows {
-            stack: heading(ui, Rect::new(at.x, at.y, at.w, 0.0), &title, ROW_GAP),
-            end: at.y + 16.0 + 20.0,
-            w: at.w - 40.0,
-        }
+        Rows::start(ui, at, self.device.plates[k], &title, accent)
     }
 
-    /// Ends plate `k`: keeps its height for the next frame, which comes
-    /// at once if the height changed. Returns where the plate ends.
+    /// Ends plate `k`; returns where it ends.
     fn plate_end(&mut self, ui: &mut Ui<'_>, k: usize, at: Rect, rows: &Rows) -> f32 {
-        let h = rows.end + 20.0 - at.y;
-        if h != self.device.plates[k] {
-            self.device.plates[k] = h;
-            ui.changed();
-        }
-        at.y + h
+        rows.finish(ui, at, &mut self.device.plates[k])
     }
 
     /// The profiles: switching for games, the list, new and save.

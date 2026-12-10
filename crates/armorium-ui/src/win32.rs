@@ -158,6 +158,9 @@ unsafe extern "system" fn proc(
 /// Puts the backdrop behind the window; false when Windows can't (Mica
 /// before Windows 11, Acrylic before 10 v1809): the window stays solid.
 pub(crate) fn backdrop(window: &Window, b: Backdrop) -> bool {
+    // Only one backdrop at a time; clearing one that isn't set is fine.
+    let _ = window_vibrancy::clear_acrylic(window);
+    let _ = window_vibrancy::clear_mica(window);
     match b {
         Backdrop::Solid => false,
         // Graphite tint over the blur, matching the plates (as the Slint

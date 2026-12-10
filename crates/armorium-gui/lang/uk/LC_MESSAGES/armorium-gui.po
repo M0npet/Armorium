@@ -744,3 +744,9 @@ msgstr "біт"
 
 msgid "The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload."
 msgstr "Показано вбудовану картинку. Щоб поставити свою, покладіть headset.png (і, якщо хочете, glow-l.png, glow-r.png, glow.txt) у папку headset Armorium і натисніть «Оновити»."
+
+msgid "Interface size"
+msgstr "Розмір інтерфейсу"
+
+msgid "Makes everything in the window bigger or smaller, on top of the display's own scale."
+msgstr "Робить усе у вікні більшим або меншим, поверх масштабу самого екрана."

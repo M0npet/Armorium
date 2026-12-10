@@ -278,6 +278,7 @@ dependencies = [
  "rfd",
  "serde_json",
  "sys-locale",
+ "ureq",
  "windows-sys 0.61.2",
 ]
 

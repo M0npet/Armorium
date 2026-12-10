@@ -2,8 +2,8 @@
 //!
 //! The Armorium desktop app built with Armorium UI instead of Slint. It
 //! takes over from `armorium-gui` tab by tab: the Lighting tab (with the
-//! headset), the Sound, Microphone and Device tabs are here; Settings, the
-//! tray and the hotkeys still live in `armorium-gui`.
+//! headset), the Sound, Microphone and Device tabs and the Settings page
+//! are here; the tray and the hotkeys still live in `armorium-gui`.
 //!
 //! The window only shows and edits the state; the device thread
 //! ([`worker`]) owns the headset. What doesn't draw (the lighting model,
@@ -12,8 +12,8 @@
 //!
 //! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N] [--tab N]`:
 //! `--demo` runs without the headset (and without Administrator rights);
-//! `--tab` opens on that tab (0 Lighting, 1 Sound, 2 Microphone, 3 Device); the rest override
-//! the saved settings for one run.
+//! `--tab` opens on that tab (0 Lighting, 1 Sound, 2 Microphone, 3 Device,
+//! 4 the Settings page); the rest override the saved settings for one run.
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -37,8 +37,11 @@ mod model;
 mod music;
 #[path = "../../armorium-gui/src/power.rs"]
 mod power;
+#[path = "../../armorium-gui/src/release.rs"]
+mod release;
 #[path = "../../armorium-gui/src/settings.rs"]
 mod settings;
+mod settings_page;
 mod sound;
 #[cfg(windows)]
 #[path = "../../armorium-gui/src/timer.rs"]
@@ -159,6 +162,12 @@ struct Armorium {
     mic: mic::Mic,
     /// The Device tab, and the profiles behind it.
     device: device_tab::DeviceTab,
+    /// The Settings page shows instead of the device.
+    settings_open: bool,
+    /// The Settings page.
+    page: settings_page::SettingsPage,
+    /// The interface's size now (`--zoom`, else the saved one).
+    zoom: f32,
 }
 
 impl Armorium {
@@ -280,6 +289,7 @@ impl Armorium {
                 Msg::Formats { list, now, failed } => self.formats_read(list, now, failed),
                 Msg::Games(running) => self.games_changed(&running),
                 Msg::Setup(news) => self.setup_news(news),
+                Msg::Update(news) => self.update_news(news),
             }
         }
         if self.toast.as_ref().is_some_and(|t| t.until <= ui.now) {
@@ -441,16 +451,21 @@ impl Armorium {
 
         // The device's card: a live thumbnail and its status.
         let card = rows.row(58.0);
-        ui.interact(id("device", 0), card);
+        if ui.interact(id("device", 0), card).clicked && self.settings_open {
+            self.settings_open = false;
+            ui.changed();
+        }
         ui.canvas
             .round(card, 6.0, widgets::plate_fill(), p::EDGE, 1.0);
-        ui.canvas.round(
-            Rect::new(card.x, card.y + 12.0, 3.0, card.h - 24.0),
-            1.5,
-            accent,
-            Color::NONE,
-            0.0,
-        );
+        if !self.settings_open {
+            ui.canvas.round(
+                Rect::new(card.x, card.y + 12.0, 3.0, card.h - 24.0),
+                1.5,
+                accent,
+                Color::NONE,
+                0.0,
+            );
+        }
         let thumb = Rect::new(card.x + 10.0, card.y + 8.0, 42.0, 42.0);
         ui.canvas
             .round(thumb, 5.0, widgets::well(), Color::NONE, 0.0);
@@ -491,15 +506,26 @@ impl Armorium {
 
         // Settings, at the bottom.
         let set = Rect::new(12.0, side.h - 14.0 - 44.0, SIDE_W - 24.0, 44.0);
-        let over = ui.interact(id("settings", 0), set).hovered;
-        let hover = ui.fade(id("settings", 0), set, over, widgets::HOVER_TIME);
+        let resp = ui.interact(id("settings", 0), set);
+        if resp.clicked && !self.settings_open {
+            self.settings_open = true;
+            ui.changed();
+        }
+        let open = self.settings_open;
+        let hover = ui.fade(
+            id("settings", 0),
+            set,
+            open || resp.hovered,
+            widgets::HOVER_TIME,
+        );
         ui.canvas
             .round(set, 6.0, p::HOVER.fade(hover), Color::NONE, 0.0);
+        let ink = if open { p::TEXT } else { p::DIM };
         ui.canvas.icon(
             Rect::new(set.x + 18.0, set.y + 12.0, 20.0, 20.0),
             icons::SETTINGS,
             24.0,
-            p::DIM,
+            ink,
             1.7,
         );
         let s = self.tr.tr("Settings").to_owned();
@@ -507,16 +533,17 @@ impl Armorium {
             Rect::new(set.x + 54.0, set.y, 150.0, 44.0),
             &s,
             onest(14.0, 500),
-            p::DIM,
+            ink,
             Align::Start,
         );
     }
 
-    fn header(&mut self, ui: &mut Ui<'_>, accent: Color) -> f32 {
+    /// The title bar, `h` high: drag to move, double-click to maximise,
+    /// and the window's three buttons. The empty space around a page's
+    /// heading under it moves the window too.
+    fn title_bar(&mut self, ui: &mut Ui<'_>, h: f32) {
         let w = ui.size.0;
-        // Title bar: drag to move, double-click to maximise. The empty
-        // space around the heading under it moves the window too.
-        ui.caption(id("title", 0), Rect::new(SIDE_W, 0.0, w - SIDE_W, 104.0));
+        ui.caption(id("title", 0), Rect::new(SIDE_W, 0.0, w - SIDE_W, h));
         let max_icon = if ui.memory.maximized {
             icons::RESTORE
         } else {
@@ -533,7 +560,11 @@ impl Armorium {
                 ui.window(command);
             }
         }
+    }
 
+    fn header(&mut self, ui: &mut Ui<'_>, accent: Color) -> f32 {
+        let w = ui.size.0;
+        self.title_bar(ui, 104.0);
         let x = SIDE_W + 32.0;
         ui.label(
             Rect::new(x, 38.0, 500.0, 40.0),
@@ -1127,15 +1158,21 @@ impl App for Armorium {
                 }
             });
         self.sidebar(ui, zones, accent);
-        let top = self.header(ui, accent);
-        self.show_sound(self.tab == 1);
-        self.show_mic(self.tab == 2);
-        self.show_device(self.tab == 3);
-        match self.tab {
-            0 => self.lighting_tab(ui, top, zones, accent),
-            1 => self.sound_tab(ui, top, accent),
-            2 => self.mic_tab(ui, top, accent),
-            _ => self.device_tab(ui, top, accent),
+        // A tab that doesn't show stops what it only does while open.
+        let tab = (!self.settings_open).then_some(self.tab);
+        self.show_sound(tab == Some(1));
+        self.show_mic(tab == Some(2));
+        self.show_device(tab == Some(3));
+        if self.settings_open {
+            self.settings_page(ui, accent);
+        } else {
+            let top = self.header(ui, accent);
+            match self.tab {
+                0 => self.lighting_tab(ui, top, zones, accent),
+                1 => self.sound_tab(ui, top, accent),
+                2 => self.mic_tab(ui, top, accent),
+                _ => self.device_tab(ui, top, accent),
+            }
         }
         self.sync(ui);
         self.toast(ui);
@@ -1161,10 +1198,11 @@ fn arg_value(name: &str) -> Option<String> {
     std::env::args().skip_while(|a| a != name).nth(1)
 }
 
-/// The window's texts: `--lang`, else the saved language, else the
-/// system's; English when we don't have it.
-fn catalog(saved: Language) -> Catalog {
-    let code = arg_value("--lang").unwrap_or_else(|| match saved {
+/// The window's texts: `--lang` (when `args` count), else the saved
+/// language, else the system's; English when we don't have it.
+fn catalog(saved: Language, args: bool) -> Catalog {
+    let from_args = if args { arg_value("--lang") } else { None };
+    let code = from_args.unwrap_or_else(|| match saved {
         Language::System => sys_locale::get_locale()
             .and_then(|l| l.split(['-', '_', '.', '@']).next().map(str::to_owned))
             .unwrap_or_default(),
@@ -1187,11 +1225,7 @@ fn backdrop(saved: settings::Backdrop) -> Backdrop {
         Some("solid") => Backdrop::Solid,
         Some("acrylic") => Backdrop::Acrylic,
         Some("mica") => Backdrop::Mica,
-        _ => match saved {
-            settings::Backdrop::Solid => Backdrop::Solid,
-            settings::Backdrop::Acrylic => Backdrop::Acrylic,
-            settings::Backdrop::Mica => Backdrop::Mica,
-        },
+        _ => settings_page::backdrop(saved),
     }
 }
 
@@ -1216,7 +1250,7 @@ fn headset() -> Result<Headset, String> {
 }
 
 /// Starts the threads behind the window and gives it the saved state.
-fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium {
+fn start(settings: Settings, art: Headset, demo: bool, zoom: f32, waker: Waker) -> Armorium {
     let epoch = Instant::now();
     let (msgs, rx) = mpsc::channel();
     let restarted = has_arg(RESTARTED);
@@ -1257,8 +1291,9 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
     let _ = tx.send(Command::Apply(light.clone()));
     let music = music::Capture::default();
     music.set_output(&settings.music_output);
+    let tab = arg_value("--tab").and_then(|t| t.parse::<usize>().ok());
     let mut app = Armorium {
-        tr: catalog(settings.language),
+        tr: catalog(settings.language, true),
         art,
         hex: model::to_hex(light.primary),
         sent: light.clone(),
@@ -1269,10 +1304,10 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         },
         light,
         slot: 0,
-        tab: arg_value("--tab")
-            .and_then(|t| t.parse().ok())
-            .filter(|&t| t < TABS.len())
-            .unwrap_or(0),
+        tab: tab.filter(|&t| t < TABS.len()).unwrap_or(0),
+        settings_open: tab == Some(TABS.len()),
+        page: settings_page::SettingsPage::new(),
+        zoom,
         epoch,
         backdrop: Layer::default(),
         right_h: 0.0,
@@ -1294,6 +1329,7 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
     };
     app.sync_music();
     app.sync_monitor();
+    app.watch_updates();
     app
 }
 
@@ -1305,6 +1341,11 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
     let settings = Settings::load();
+    // The interface's size: `--zoom` for this run, else the saved one.
+    let zoom = arg_value("--zoom")
+        .and_then(|z| z.parse().ok())
+        .filter(|z| (0.5..=3.0).contains(z))
+        .unwrap_or(settings.zoom);
     let options = Options {
         title: "Armorium".into(),
         size: (1240, 800),
@@ -1313,13 +1354,9 @@ fn main() -> Result<(), String> {
             include_bytes!("../../armorium-gui/ui/fonts/Onest.ttf"),
             include_bytes!("../../armorium-gui/ui/fonts/Tektur.ttf"),
         ],
-        // The interface's size, 1.0 when left out.
-        zoom: arg_value("--zoom")
-            .and_then(|z| z.parse().ok())
-            .filter(|z| (0.5..=3.0).contains(z))
-            .unwrap_or(1.0),
+        zoom,
         backdrop: backdrop(settings.backdrop),
     };
     let art = headset()?;
-    armorium_ui::run_with(options, |waker| start(settings, art, demo, waker))
+    armorium_ui::run_with(options, |waker| start(settings, art, demo, zoom, waker))
 }
