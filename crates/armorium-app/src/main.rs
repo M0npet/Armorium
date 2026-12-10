@@ -1,9 +1,9 @@
 //! # armorium-app
 //!
 //! The Armorium desktop app built with Armorium UI instead of Slint. It
-//! takes over from `armorium-gui` tab by tab: the Lighting tab is here,
-//! with the headset; the other tabs, the tray and the hotkeys still live
-//! in `armorium-gui`.
+//! takes over from `armorium-gui` tab by tab: the Lighting tab (with the
+//! headset) and the Sound tab are here; the other tabs, the tray and the
+//! hotkeys still live in `armorium-gui`.
 //!
 //! The window only shows and edits the state; the device thread
 //! ([`worker`]) owns the headset. What doesn't draw (the lighting model,
@@ -23,8 +23,7 @@ mod device;
 #[cfg(windows)]
 #[path = "../../armorium-gui/src/elevate.rs"]
 mod elevate;
-// The window's side of the equaliser isn't here yet.
-#[allow(unused_imports)]
+mod endpoint;
 #[path = "../../armorium-gui/src/eq.rs"]
 mod eq;
 #[path = "../../armorium-gui/src/model.rs"]
@@ -35,6 +34,7 @@ mod music;
 mod power;
 #[path = "../../armorium-gui/src/settings.rs"]
 mod settings;
+mod sound;
 #[cfg(windows)]
 #[path = "../../armorium-gui/src/timer.rs"]
 mod timer;
@@ -47,8 +47,8 @@ use std::time::{Duration, Instant};
 
 use armorium_core::{anim, Rgb};
 use armorium_ui::{
-    id, key, Align, App, Backdrop, Catalog, Color, Image, Key, Layer, Options, Rect, Ui, Waker,
-    WindowCommand,
+    id, key, Align, App, Backdrop, Catalog, Color, Id, Image, Key, Layer, Options, Rect, Thumb, Ui,
+    Waker, WindowCommand,
 };
 use device::{Link, Msg, RESTARTED};
 use model::{LightState, Mode, MUSIC_INDEX, PC_MODES, SWATCHES};
@@ -92,6 +92,14 @@ struct Away {
     asleep: bool,
     /// What the device thread was last told.
     dark: bool,
+}
+
+/// Draws the thumb of a scrolled area, if it has one.
+fn scroll_thumb(ui: &mut Ui<'_>, id: Id, thumb: Option<Thumb>) {
+    let Some(thumb) = thumb else { return };
+    let hot = ui.fade(id, thumb.rect, thumb.hot, widgets::HOVER_TIME);
+    let ink = Color::hexa(0xFFFF_FF2E).mix(Color::hexa(0xFFFF_FF66), hot);
+    ui.canvas.round(thumb.rect, 2.0, ink, Color::NONE, 0.0);
 }
 
 /// A message at the bottom right.
@@ -138,6 +146,8 @@ struct Armorium {
     /// Music: the outputs it can listen to (id, name), after "Default".
     outputs: Vec<(String, String)>,
     toast: Option<Toast>,
+    /// The Sound tab.
+    sound: sound::Sound,
 }
 
 impl Armorium {
@@ -251,6 +261,8 @@ impl Armorium {
                         .to_owned();
                     self.say(text, p::WARN.alpha(0.6), 12);
                 }
+                Msg::Engine { install, result } => self.engine_switched(install, result),
+                Msg::Formats { list, now, failed } => self.formats_read(list, now, failed),
             }
         }
         if self.toast.as_ref().is_some_and(|t| t.until <= ui.now) {
@@ -1002,6 +1014,63 @@ impl Armorium {
             ui.label(row, &s, onest(14.0, 400), p::TEXT, Align::Start);
         }
     }
+
+    /// The Lighting tab, under the header that ends at `top`.
+    fn lighting_tab(&mut self, ui: &mut Ui<'_>, top: f32, zones: (Color, Color), accent: Color) {
+        let (w, h) = ui.size;
+        let page = Rect::new(SIDE_W + 32.0, top + 18.0, w - SIDE_W - 64.0, h - top - 36.0);
+        let mut left = page;
+        let right = left.take_right(344.0);
+        left.w -= 24.0;
+
+        // Left: the live headset, then the effects. The headset takes
+        // what is left above the effects.
+        const EFFECTS_H: f32 = 302.0;
+        let art_h = (page.h - 52.0 - EFFECTS_H)
+            .min(left.w / self.art.photo.aspect())
+            .clamp(160.0, 540.0);
+        self.preview(ui, left, art_h, zones);
+        let effects = Rect::new(left.x, left.y + art_h.round() + 52.0, left.w, EFFECTS_H);
+        self.effects(ui, effects, accent);
+
+        // Right: colour and motion, then the lighting options. In a low
+        // window the column scrolls; its thumb goes in the margin.
+        // It may run into the page's bottom margin before it has to.
+        let view = Rect::new(right.x, right.y, right.w + 12.0, h - right.y - 6.0);
+        let mut content_h = 0.0;
+        let thumb = ui.scroll(id("right", 0), view, self.right_h, |ui, y| {
+            let col = Rect::new(right.x, y, right.w, right.h);
+            let used = self.colour_plate(ui, col, accent);
+            let options_h = 12.0 + 20.0 + 4.0 * 32.0 + 16.0;
+            let options = Rect::new(col.x, y + used + 12.0, col.w, options_h);
+            self.options_plate(ui, options, accent);
+            content_h = used + 12.0 + options_h;
+        });
+        scroll_thumb(ui, id("right-thumb", 0), thumb);
+        if content_h != self.right_h {
+            self.right_h = content_h;
+            ui.changed();
+        }
+
+        // On top of everything: the open list of outputs.
+        let mut picked = self.output();
+        if widgets::combo_list(
+            ui,
+            id("output", 0),
+            &self.output_names(),
+            &mut picked,
+            accent,
+        ) {
+            let id = picked
+                .checked_sub(1)
+                .map(|i| self.outputs[i].0.clone())
+                .unwrap_or_default();
+            self.music.set_output(&id);
+            self.settings.music_output = id;
+            self.save();
+            ui.changed();
+        }
+    }
 }
 
 impl App for Armorium {
@@ -1039,79 +1108,20 @@ impl App for Armorium {
             });
         self.sidebar(ui, zones, accent);
         let top = self.header(ui, accent);
-        if self.tab != 0 {
-            let s = self.tr.tr("Not moved to the new UI yet").to_owned();
-            ui.label(
-                Rect::new(SIDE_W, top, w - SIDE_W, h - top),
-                &s,
-                onest(14.0, 400),
-                p::DIM,
-                Align::Center,
-            );
-            self.toast(ui);
-            return;
-        }
-
-        let page = Rect::new(SIDE_W + 32.0, top + 18.0, w - SIDE_W - 64.0, h - top - 36.0);
-        let mut left = page;
-        let right = left.take_right(344.0);
-        left.w -= 24.0;
-
-        // Left: the live headset, then the effects. The headset takes
-        // what is left above the effects.
-        const EFFECTS_H: f32 = 302.0;
-        let art_h = (page.h - 52.0 - EFFECTS_H)
-            .min(left.w / self.art.photo.aspect())
-            .clamp(160.0, 540.0);
-        self.preview(ui, left, art_h, zones);
-        let effects = Rect::new(left.x, left.y + art_h.round() + 52.0, left.w, EFFECTS_H);
-        self.effects(ui, effects, accent);
-
-        // Right: colour and motion, then the lighting options. In a low
-        // window the column scrolls; its thumb goes in the margin.
-        // It may run into the page's bottom margin before it has to.
-        let view = Rect::new(right.x, right.y, right.w + 12.0, h - right.y - 6.0);
-        let mut content_h = 0.0;
-        let thumb = ui.scroll(id("right", 0), view, self.right_h, |ui, y| {
-            let col = Rect::new(right.x, y, right.w, right.h);
-            let used = self.colour_plate(ui, col, accent);
-            let options_h = 12.0 + 20.0 + 4.0 * 32.0 + 16.0;
-            let options = Rect::new(col.x, y + used + 12.0, col.w, options_h);
-            self.options_plate(ui, options, accent);
-            content_h = used + 12.0 + options_h;
-        });
-        if let Some(thumb) = thumb {
-            let hot = ui.fade(
-                id("right-thumb", 0),
-                thumb.rect,
-                thumb.hot,
-                widgets::HOVER_TIME,
-            );
-            let ink = Color::hexa(0xFFFF_FF2E).mix(Color::hexa(0xFFFF_FF66), hot);
-            ui.canvas.round(thumb.rect, 2.0, ink, Color::NONE, 0.0);
-        }
-        if content_h != self.right_h {
-            self.right_h = content_h;
-            ui.changed();
-        }
-
-        // On top of everything: the open list of outputs.
-        let mut picked = self.output();
-        if widgets::combo_list(
-            ui,
-            id("output", 0),
-            &self.output_names(),
-            &mut picked,
-            accent,
-        ) {
-            let id = picked
-                .checked_sub(1)
-                .map(|i| self.outputs[i].0.clone())
-                .unwrap_or_default();
-            self.music.set_output(&id);
-            self.settings.music_output = id;
-            self.save();
-            ui.changed();
+        self.show_sound(self.tab == 1);
+        match self.tab {
+            0 => self.lighting_tab(ui, top, zones, accent),
+            1 => self.sound_tab(ui, top, accent),
+            _ => {
+                let s = self.tr.tr("Not moved to the new UI yet").to_owned();
+                ui.label(
+                    Rect::new(SIDE_W, top, w - SIDE_W, h - top),
+                    &s,
+                    onest(14.0, 400),
+                    p::DIM,
+                    Align::Center,
+                );
+            }
         }
         self.sync(ui);
         self.toast(ui);
@@ -1240,7 +1250,6 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         backdrop: Layer::default(),
         right_h: 0.0,
         demo,
-        settings,
         tx,
         rx,
         msgs,
@@ -1251,6 +1260,8 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         away: Away::default(),
         music,
         toast: None,
+        sound: sound::Sound::new(&settings),
+        settings,
     };
     app.sync_music();
     app

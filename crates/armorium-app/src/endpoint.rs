@@ -1,0 +1,184 @@
+//! Windows' side of a device's audio endpoints, for the Sound tab (and the
+//! Microphone tab to come): find the endpoint, level and mute, a live
+//! meter, the output's format, and Armorium's sound engine on it.
+//!
+//! The same as `armorium-gui`'s `endpoint`, without its Slint window.
+
+/// Fortemedia's capture effect (ASUS AI noise cancelling), as installed by
+/// Armoury Crate.
+#[cfg_attr(not(windows), allow(dead_code))]
+const FORTEMEDIA: &str = "{8608AE68-1680-4050-BED3-DCFFCC63E217}";
+/// Windows' own mode effect on a USB output.
+#[cfg_attr(not(windows), allow(dead_code))]
+const WINDOWS_MFX: &str = "{13AB3EBD-137E-4903-9D89-60BE8277FD17}";
+
+/// `*-effect` in the window for the effect `clsid` in the slot:
+/// 0 nothing, 1 Fortemedia, 2 another program's, 3 Windows' own.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn effect_kind(clsid: Option<&str>) -> i32 {
+    match clsid {
+        None | Some("") => 0,
+        Some(c) if c.eq_ignore_ascii_case(FORTEMEDIA) => 1,
+        Some(c) if c.eq_ignore_ascii_case(WINDOWS_MFX) => 3,
+        Some(_) => 2,
+    }
+}
+
+pub use sys::*;
+
+#[cfg(windows)]
+mod sys {
+    use armorium_engine::volume;
+    pub use volume::{Meter, OutputMeter};
+
+    /// The active endpoint (an input when `capture`) whose device name
+    /// contains `pattern`.
+    pub fn find(pattern: &str, capture: bool) -> Option<String> {
+        let all = if capture {
+            armorium_engine::find_inputs()
+        } else {
+            armorium_engine::find_outputs()
+        };
+        all.into_iter()
+            .find(|o| o.active && o.device.contains(pattern))
+            .map(|o| o.id)
+    }
+
+    pub fn level(id: &str) -> Option<(f32, bool)> {
+        volume::get(id).ok()
+    }
+
+    pub fn set_level(id: &str, level: f32) -> std::io::Result<()> {
+        volume::set_level(id, level)
+    }
+
+    pub fn set_mute(id: &str, mute: bool) -> std::io::Result<()> {
+        volume::set_mute(id, mute)
+    }
+
+    /// Engine installed, and what the effect slot holds otherwise.
+    pub fn engine(id: &str) -> Option<(bool, i32)> {
+        let s = armorium_engine::status(id).ok()?;
+        Some((s.installed, super::effect_kind(s.effect.as_deref())))
+    }
+
+    pub fn install(id: &str, device: &str) -> Result<(), String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let dll = exe.with_file_name(armorium_eq::engine::DLL_NAME);
+        if !dll.exists() {
+            return Err(format!("{} not found", dll.display()));
+        }
+        armorium_engine::install(id, device, &dll)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn remove(id: &str) -> Result<(), String> {
+        armorium_engine::remove(id).map_err(|e| e.to_string())
+    }
+
+    /// The formats output `id` takes and the one it has now.
+    pub fn formats(
+        id: &str,
+    ) -> Option<(
+        Vec<armorium_engine::OutFormat>,
+        Option<armorium_engine::OutFormat>,
+    )> {
+        use armorium_engine::format;
+        let list = format::supported(id).ok()?;
+        Some((list, format::current(id).ok()))
+    }
+
+    /// Sets output `id`'s format; `None` = the driver's default.
+    pub fn set_format(id: &str, f: Option<armorium_engine::OutFormat>) -> Result<(), String> {
+        use armorium_engine::format;
+        match f {
+            Some(f) => format::set(id, f),
+            None => format::reset(id),
+        }
+        .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(not(windows))]
+mod sys {
+    //! Other systems: no level, mute or engine yet (PipeWire later).
+
+    pub struct Meter;
+
+    pub struct OutputMeter;
+
+    impl OutputMeter {
+        pub fn open(_: &str) -> std::io::Result<Self> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        pub fn channels(&mut self) -> &[f32] {
+            &[]
+        }
+    }
+
+    impl Meter {
+        pub fn start(_: &str) -> std::io::Result<Self> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        pub fn peak(&self) -> f32 {
+            0.0
+        }
+    }
+
+    pub fn find(_: &str, _: bool) -> Option<String> {
+        None
+    }
+    pub fn level(_: &str) -> Option<(f32, bool)> {
+        None
+    }
+    pub fn set_level(_: &str, _: f32) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    pub fn set_mute(_: &str, _: bool) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    pub fn engine(_: &str) -> Option<(bool, i32)> {
+        None
+    }
+    pub fn install(_: &str, _: &str) -> Result<(), String> {
+        Err("Windows only".into())
+    }
+    pub fn remove(_: &str) -> Result<(), String> {
+        Err("Windows only".into())
+    }
+    pub fn formats(
+        _: &str,
+    ) -> Option<(
+        Vec<armorium_engine::OutFormat>,
+        Option<armorium_engine::OutFormat>,
+    )> {
+        None
+    }
+    pub fn set_format(_: &str, _: Option<armorium_engine::OutFormat>) -> Result<(), String> {
+        Err("Windows only".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn effect_kinds() {
+        assert_eq!(effect_kind(None), 0);
+        assert_eq!(effect_kind(Some("")), 0);
+        assert_eq!(
+            effect_kind(Some("{8608ae68-1680-4050-bed3-dcffcc63e217}")),
+            1
+        );
+        assert_eq!(
+            effect_kind(Some("{13AB3EBD-137E-4903-9D89-60BE8277FD17}")),
+            3
+        );
+        assert_eq!(
+            effect_kind(Some("{00000000-0000-0000-0000-000000000001}")),
+            2
+        );
+    }
+}

@@ -26,6 +26,18 @@ pub enum Msg {
     Power(power::Event),
     /// Whether Windows started the copy that runs as Administrator.
     Restarted(bool),
+    /// The sound engine was switched on (`install`) or off, or why not.
+    Engine {
+        install: bool,
+        result: std::result::Result<(), String>,
+    },
+    /// An output's formats and the one it has now; `failed` is why the
+    /// format asked for wasn't set.
+    Formats {
+        list: Vec<armorium_engine::OutFormat>,
+        now: Option<armorium_engine::OutFormat>,
+        failed: Option<String>,
+    },
 }
 
 /// The headset's connection, as shown next to its name.
