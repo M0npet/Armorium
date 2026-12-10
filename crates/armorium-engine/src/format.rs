@@ -2,7 +2,10 @@
 //! "Default Format" (Properties → Advanced).
 //!
 //! The list offers what the device accepts in exclusive mode
-//! (`IsFormatSupported`), with the channels it has now. Setting a format
+//! (`IsFormatSupported`), with the channels it has now. An output whose
+//! "Allow applications to take exclusive control" is unticked refuses that
+//! question for every format; its formats are asked of the device's
+//! streaming pin instead (`IKsFormatSupport`). Setting a format
 //! goes through the same COM object the Sound panel uses
 //! (`CPolicyConfigClient` / `IPolicyConfig::SetDeviceFormat`, part of
 //! Windows but not documented); "reset" gives the driver's default back.
@@ -10,10 +13,11 @@
 
 use std::io;
 
-use windows::core::{GUID, HRESULT, HSTRING, PCWSTR};
+use windows::core::{Interface, BOOL, GUID, HRESULT, HSTRING, PCWSTR};
 use windows::Win32::Media::Audio::{
-    IAudioClient, IMMDeviceEnumerator, MMDeviceEnumerator, AUDCLNT_SHAREMODE_EXCLUSIVE,
-    WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
+    Connector, IAudioClient, IConnector, IDeviceTopology, IMMDevice, IMMDeviceEnumerator, IPart,
+    MMDeviceEnumerator, Software_IO, AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED,
+    AUDCLNT_SHAREMODE_EXCLUSIVE, WAVEFORMATEX, WAVEFORMATEXTENSIBLE, WAVEFORMATEXTENSIBLE_0,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_ALL, COINIT_MULTITHREADED,
@@ -48,6 +52,158 @@ unsafe trait IPolicyConfig: windows::core::IUnknown {
         endpoint: *const WAVEFORMATEX,
         mix: *const WAVEFORMATEX,
     ) -> HRESULT;
+}
+
+/// `IKsFormatSupport` of a device's streaming pin (devicetopology.h); the
+/// format is a `KSDATAFORMAT` with what follows it ([`KsWave`]).
+#[windows::core::interface("3cb4a69d-bb6f-4d2b-95b7-452d2c155db5")]
+unsafe trait IKsFormatSupport: windows::core::IUnknown {
+    unsafe fn IsFormatSupported(
+        &self,
+        format: *const KsWave,
+        size: u32,
+        supported: *mut BOOL,
+    ) -> HRESULT;
+}
+
+/// `KSDATAFORMAT_WAVEFORMATEX` with the extensible part: a wave format as
+/// kernel streaming takes it.
+#[repr(C)]
+struct KsWave {
+    format_size: u32,
+    flags: u32,
+    sample_size: u32,
+    reserved: u32,
+    major: GUID,
+    sub: GUID,
+    specifier: GUID,
+    wave: WAVEFORMATEXTENSIBLE,
+}
+
+/// `KSDATAFORMAT_TYPE_AUDIO`.
+const KS_AUDIO: GUID = GUID::from_u128(0x73647561_0000_0010_8000_00aa00389b71);
+/// `KSDATAFORMAT_SPECIFIER_WAVEFORMATEX`.
+const KS_WAVEFORMATEX: GUID = GUID::from_u128(0x05589f81_c356_11ce_bf01_00aa0055595a);
+/// Parts to walk at most from the output's jack to its streaming pin.
+const WALK: u32 = 32;
+
+/// Asks an output which formats it takes.
+enum Probe {
+    /// Core Audio's exclusive-mode check.
+    Exclusive(IAudioClient),
+    /// The device's streaming pin, when exclusive mode is switched off.
+    Pin(IKsFormatSupport),
+}
+
+impl Probe {
+    /// # Safety
+    /// COM is set up on this thread.
+    unsafe fn open(dev: &IMMDevice) -> io::Result<Self> {
+        // SAFETY: (caller) COM calls on live interfaces.
+        unsafe {
+            let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+            let any = wave(48_000, 16, 16, 2, 3, false);
+            let hr = client.IsFormatSupported(
+                AUDCLNT_SHAREMODE_EXCLUSIVE,
+                &any as *const _ as *const WAVEFORMATEX,
+                None,
+            );
+            if hr != AUDCLNT_E_EXCLUSIVE_MODE_NOT_ALLOWED {
+                return Ok(Self::Exclusive(client));
+            }
+            let topology: IDeviceTopology = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+            let jack = topology
+                .GetConnector(0)
+                .and_then(|c| c.GetConnectedTo())
+                .and_then(|c| c.cast::<IPart>())
+                .map_err(err)?;
+            let mut left = WALK;
+            streaming_pin(&jack, &mut left)
+                .map(Self::Pin)
+                .ok_or_else(|| io::Error::other("exclusive mode is off and the pin wasn't found"))
+        }
+    }
+
+    /// Whether the output takes `w`.
+    fn takes(&self, w: &WAVEFORMATEXTENSIBLE) -> bool {
+        match self {
+            // SAFETY: a live interface; the format outlives the call.
+            Self::Exclusive(client) => unsafe {
+                client
+                    .IsFormatSupported(
+                        AUDCLNT_SHAREMODE_EXCLUSIVE,
+                        w as *const _ as *const WAVEFORMATEX,
+                        None,
+                    )
+                    .is_ok()
+            },
+            Self::Pin(pin) => {
+                let ks = KsWave {
+                    format_size: size_of::<KsWave>() as u32,
+                    flags: 0,
+                    sample_size: u32::from(w.Format.nBlockAlign),
+                    reserved: 0,
+                    major: KS_AUDIO,
+                    sub: w.SubFormat,
+                    specifier: KS_WAVEFORMATEX,
+                    wave: *w,
+                };
+                let mut yes = BOOL(0);
+                // SAFETY: a live interface; the format and the answer
+                // outlive the call.
+                let hr = unsafe { pin.IsFormatSupported(&ks, ks.format_size, &mut yes) };
+                hr.is_ok() && yes.as_bool()
+            }
+        }
+    }
+}
+
+/// The streaming pin sound enters the device by, looked for upstream of
+/// `part` (through at most `left` parts).
+///
+/// # Safety
+/// COM is set up on this thread.
+unsafe fn streaming_pin(part: &IPart, left: &mut u32) -> Option<IKsFormatSupport> {
+    if *left == 0 {
+        return None;
+    }
+    *left -= 1;
+    // SAFETY: (caller) COM calls on live interfaces; the out pointer is a
+    // local.
+    unsafe {
+        let connector = (part.GetPartType().ok()? == Connector)
+            .then(|| part.cast::<IConnector>().ok())
+            .flatten();
+        if let Some(c) = &connector {
+            if c.GetType().ok()? == Software_IO {
+                let mut raw = std::ptr::null_mut();
+                part.Activate(CLSCTX_ALL.0, &IKsFormatSupport::IID, Some(&mut raw))
+                    .ok()?;
+                return (!raw.is_null()).then(|| IKsFormatSupport::from_raw(raw));
+            }
+        }
+        let incoming = part.EnumPartsIncoming().ok();
+        let count = incoming
+            .as_ref()
+            .and_then(|l| l.GetCount().ok())
+            .unwrap_or(0);
+        for i in 0..count {
+            let found = incoming
+                .as_ref()
+                .and_then(|l| l.GetPart(i).ok())
+                .and_then(|p| streaming_pin(&p, left));
+            if found.is_some() {
+                return found;
+            }
+        }
+        // A connector at the edge of one of the driver's filters: the pin
+        // is in the filter before it.
+        if count == 0 {
+            let before = connector?.GetConnectedTo().ok()?.cast::<IPart>().ok()?;
+            return streaming_pin(&before, left);
+        }
+        None
+    }
 }
 
 /// Core Audio's id of output `id` (`{57e97a6b-…}`).
@@ -166,21 +322,14 @@ pub fn supported(id: &str) -> io::Result<Vec<OutFormat>> {
         let en: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(err)?;
         let dev = en.GetDevice(&full_id(id)).map_err(err)?;
-        let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+        let probe = Probe::open(&dev)?;
         let mut out = Vec::new();
         for &bits in &crate::OUT_BITS {
             for &rate in &crate::OUT_RATES {
                 // 24 bit may come packed (3 bytes) or in 4.
-                let fits = crate::containers(bits).iter().any(|&c| {
-                    let w = wave(rate, bits, c, channels, mask, false);
-                    client
-                        .IsFormatSupported(
-                            AUDCLNT_SHAREMODE_EXCLUSIVE,
-                            &w as *const _ as *const WAVEFORMATEX,
-                            None,
-                        )
-                        .is_ok()
-                });
+                let fits = crate::containers(bits)
+                    .iter()
+                    .any(|&c| probe.takes(&wave(rate, bits, c, channels, mask, false)));
                 if fits {
                     out.push(OutFormat { rate, bits });
                 }
@@ -206,20 +355,11 @@ pub fn set(id: &str, format: OutFormat) -> io::Result<()> {
         let en: IMMDeviceEnumerator =
             CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).map_err(err)?;
         let dev = en.GetDevice(&wid).map_err(err)?;
-        let client: IAudioClient = dev.Activate(CLSCTX_ALL, None).map_err(err)?;
+        let probe = Probe::open(&dev)?;
         // The container the device takes for this depth.
         let container = crate::containers(format.bits)
             .into_iter()
-            .find(|&c| {
-                let w = wave(format.rate, format.bits, c, channels, mask, false);
-                client
-                    .IsFormatSupported(
-                        AUDCLNT_SHAREMODE_EXCLUSIVE,
-                        &w as *const _ as *const WAVEFORMATEX,
-                        None,
-                    )
-                    .is_ok()
-            })
+            .find(|&c| probe.takes(&wave(format.rate, format.bits, c, channels, mask, false)))
             .ok_or_else(|| io::Error::other(format!("{} is not supported", format.label())))?;
         let endpoint = wave(format.rate, format.bits, container, channels, mask, false);
         // The shared-mode mix stays 32-bit float, at the new rate.
