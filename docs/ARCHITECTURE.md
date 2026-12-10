@@ -40,7 +40,7 @@ operating system.
 | `armorium-cli` | The `armorium` command. | through the crates above |
 | `armorium-gui` | The desktop app. | Windows and Linux desktop APIs |
 | `armorium-ui` | Our own small UI toolkit (window, software drawing, text, frame model). It is replacing Slint. | winit, softbuffer, tiny-skia, cosmic-text |
-| `armorium-app` | The desktop app on `armorium-ui`. It takes over from `armorium-gui` tab by tab: the Lighting tab (with the headset), the Sound tab and the Microphone tab so far. Shares the modules that don't draw (lighting model, settings, device thread, music, power events) with `armorium-gui` until that crate goes. | armorium-ui |
+| `armorium-app` | The desktop app on `armorium-ui`. It takes over from `armorium-gui` tab by tab: the Lighting tab (with the headset), the Sound, Microphone and Device tabs (profiles and their games, driver and firmware) so far. Shares the modules that don't draw (lighting model, settings, device thread, music, power events, the game watcher) with `armorium-gui` until that crate goes. | armorium-ui |
 | `armorium-installer` | `armorium-installer.exe` (installs, updates, uninstalls) and `armorium-pack` (appends the app to it as a zip). | Windows |
 
 ## Rules that keep it portable and testable

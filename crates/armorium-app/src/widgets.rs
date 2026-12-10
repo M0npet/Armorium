@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use armorium_ui::{Align, Color, Font, Id, Rect, Ui};
+use armorium_ui::{Align, Color, Font, Id, Key, Rect, Ui};
 
 /// The window's colours (the same as the Slint window's `Palette`).
 pub mod palette {
@@ -299,6 +299,84 @@ pub fn toggle(ui: &mut Ui<'_>, id: Id, r: Rect, on: &mut bool, accent: Color) ->
         0.0,
     );
     resp.clicked
+}
+
+/// A one-line text field. `text` is what it shows while it isn't edited;
+/// `edit` is the app's one editing buffer (the field being typed in and
+/// its text so far). A click starts editing; Enter, or a click anywhere
+/// else, gives the new text; Escape drops it.
+///
+/// The caret stays at the end of the text.
+pub fn field(
+    ui: &mut Ui<'_>,
+    id: Id,
+    r: Rect,
+    (text, placeholder): (&str, &str),
+    edit: &mut Option<(Id, String)>,
+    accent: Color,
+) -> Option<String> {
+    /// Longest text a field takes.
+    const MAX_CHARS: usize = 120;
+    if ui.interact(id, r).clicked && !ui.focused(id) {
+        ui.focus(Some(id));
+        *edit = Some((id, text.to_owned()));
+        ui.changed();
+    }
+    let mut done = None;
+    if edit.as_ref().is_some_and(|(e, _)| *e == id) {
+        let (mut enter, mut escape) = (!ui.focused(id), false);
+        if let Some((_, s)) = edit.as_mut().filter(|_| !enter) {
+            let before = s.clone();
+            let room = MAX_CHARS.saturating_sub(s.chars().count());
+            s.extend(
+                ui.input
+                    .typed
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(room),
+            );
+            for key in &ui.input.keys {
+                match key {
+                    Key::Backspace => {
+                        s.pop();
+                    }
+                    Key::Enter => enter = true,
+                    Key::Escape => escape = true,
+                }
+            }
+            if *s != before {
+                ui.changed();
+            }
+        }
+        if enter || escape {
+            done = edit.take().map(|(_, s)| s).filter(|_| !escape);
+            ui.focus(None);
+            ui.changed();
+        }
+    }
+    let typed = edit.as_ref().filter(|(e, _)| *e == id).map(|(_, s)| s);
+    let line = if typed.is_some() {
+        accent.alpha(0.9)
+    } else {
+        p::EDGE
+    };
+    ui.canvas.round(r, 6.0, well(), line, 1.0);
+    let at = Rect::new(r.x + 10.0, r.y, r.w - 20.0, r.h);
+    let font = onest(14.0, 400);
+    let shown = typed.map_or(text, String::as_str);
+    if shown.is_empty() && typed.is_none() {
+        ui.label(at, placeholder, font, p::FAINT, Align::Start);
+    } else {
+        ui.label(at, shown, font, p::TEXT, Align::Start);
+    }
+    if typed.is_some() {
+        let caret = at.x + ui.text_width(shown, font).min(at.w) + 1.0;
+        ui.canvas.fill(
+            Rect::new(caret.round(), r.y + 8.0, 1.0, r.h - 16.0),
+            p::TEXT,
+        );
+    }
+    done
 }
 
 /// A colour to pick with one click.

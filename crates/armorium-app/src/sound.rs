@@ -229,6 +229,18 @@ impl Armorium {
         }
     }
 
+    /// The engine's settings files were written behind the tabs' backs (a
+    /// profile was loaded): shows and keeps what they say now.
+    pub fn reload_audio(&mut self) {
+        self.sound.eq = saved_eq(&self.settings);
+        self.sound.fx = armorium_engine::read_sound(DEVICE).unwrap_or_default();
+        self.settings
+            .eq
+            .insert(DEVICE.to_owned(), self.sound.eq.clone());
+        self.unsaved = Some(Instant::now());
+        self.reload_voice();
+    }
+
     /// Reads Windows' side of the headset's output: volume, mute, the
     /// engine, and opens its meters.
     fn refresh_output(&mut self) {

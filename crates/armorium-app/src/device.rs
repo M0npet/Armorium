@@ -40,6 +40,10 @@ pub enum Msg {
         now: Option<armorium_engine::OutFormat>,
         failed: Option<String>,
     },
+    /// The programs of the profiles' games that run now.
+    Games(Vec<String>),
+    /// Something about the driver or the firmware (the Device tab).
+    Setup(crate::device_tab::News),
 }
 
 /// The headset's connection, as shown next to its name.

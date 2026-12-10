@@ -1,5 +1,5 @@
 //! Notices when a game from a profile starts or stops (see
-//! [`crate::profiles`]).
+//! [`armorium_engine::profiles`]).
 //!
 //! A background thread looks at the running programs every 2 seconds and
 //! reports only the watched ones, and only when that set changes, so the

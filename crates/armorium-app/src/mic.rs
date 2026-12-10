@@ -143,6 +143,11 @@ impl Armorium {
         }
     }
 
+    /// Reads the voice chain again from the engine's settings file.
+    pub fn reload_voice(&mut self) {
+        self.mic.voice = saved_voice();
+    }
+
     /// Reads Windows' side of the headset's microphone: level, mute and
     /// the engine. The meter is opened by the next frame.
     pub fn refresh_input(&mut self) {

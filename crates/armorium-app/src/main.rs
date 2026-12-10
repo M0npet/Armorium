@@ -2,8 +2,8 @@
 //!
 //! The Armorium desktop app built with Armorium UI instead of Slint. It
 //! takes over from `armorium-gui` tab by tab: the Lighting tab (with the
-//! headset), the Sound tab and the Microphone tab are here; the other
-//! tabs, the tray and the hotkeys still live in `armorium-gui`.
+//! headset), the Sound, Microphone and Device tabs are here; Settings, the
+//! tray and the hotkeys still live in `armorium-gui`.
 //!
 //! The window only shows and edits the state; the device thread
 //! ([`worker`]) owns the headset. What doesn't draw (the lighting model,
@@ -12,7 +12,7 @@
 //!
 //! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N] [--tab N]`:
 //! `--demo` runs without the headset (and without Administrator rights);
-//! `--tab` opens on that tab (0 Lighting, 1 Sound, 2 Microphone, ...); the rest override
+//! `--tab` opens on that tab (0 Lighting, 1 Sound, 2 Microphone, 3 Device); the rest override
 //! the saved settings for one run.
 
 // No console window behind the app in release builds on Windows.
@@ -21,12 +21,15 @@
 #![allow(dead_code, missing_docs, clippy::too_many_lines)]
 
 mod device;
+mod device_tab;
 #[cfg(windows)]
 #[path = "../../armorium-gui/src/elevate.rs"]
 mod elevate;
 mod endpoint;
 #[path = "../../armorium-gui/src/eq.rs"]
 mod eq;
+#[path = "../../armorium-gui/src/games.rs"]
+mod games;
 mod mic;
 #[path = "../../armorium-gui/src/model.rs"]
 mod model;
@@ -154,6 +157,8 @@ struct Armorium {
     sound: sound::Sound,
     /// The Microphone tab.
     mic: mic::Mic,
+    /// The Device tab, and the profiles behind it.
+    device: device_tab::DeviceTab,
 }
 
 impl Armorium {
@@ -273,6 +278,8 @@ impl Armorium {
                     result,
                 } => self.engine_switched(capture, install, result),
                 Msg::Formats { list, now, failed } => self.formats_read(list, now, failed),
+                Msg::Games(running) => self.games_changed(&running),
+                Msg::Setup(news) => self.setup_news(news),
             }
         }
         if self.toast.as_ref().is_some_and(|t| t.until <= ui.now) {
@@ -292,6 +299,12 @@ impl Armorium {
             self.sent = self.light.clone();
             self.sync_music();
             self.unsaved = Some(ui.now);
+            // The Device tab shows whether the loaded profile still has
+            // this lighting.
+            if self.tab == 3 {
+                self.profile_dirty();
+                ui.changed();
+            }
         }
         if let Some(since) = self.unsaved {
             let due = since + SAVE_AFTER;
@@ -1117,20 +1130,12 @@ impl App for Armorium {
         let top = self.header(ui, accent);
         self.show_sound(self.tab == 1);
         self.show_mic(self.tab == 2);
+        self.show_device(self.tab == 3);
         match self.tab {
             0 => self.lighting_tab(ui, top, zones, accent),
             1 => self.sound_tab(ui, top, accent),
             2 => self.mic_tab(ui, top, accent),
-            _ => {
-                let s = self.tr.tr("Not moved to the new UI yet").to_owned();
-                ui.label(
-                    Rect::new(SIDE_W, top, w - SIDE_W, h - top),
-                    &s,
-                    onest(14.0, 400),
-                    p::DIM,
-                    Align::Center,
-                );
-            }
+            _ => self.device_tab(ui, top, accent),
         }
         self.sync(ui);
         self.toast(ui);
@@ -1234,6 +1239,16 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         }
     });
 
+    // Profiles switch while their games run.
+    let watch = games::Watch::default();
+    games::spawn(watch.clone(), {
+        let (msgs, waker) = (msgs.clone(), waker.clone());
+        move |running| {
+            let _ = msgs.send(Msg::Games(running));
+            waker.wake();
+        }
+    });
+
     // The lighting from last time; the headset shows it as soon as it
     // opens.
     let device = settings.device(LIGHT_DEVICE);
@@ -1274,6 +1289,7 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         toast: None,
         sound: sound::Sound::new(&settings),
         mic: mic::Mic::new(),
+        device: device_tab::DeviceTab::new(watch),
         settings,
     };
     app.sync_music();
