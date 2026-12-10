@@ -23,7 +23,9 @@ armorium-eq.workspace = true
 armorium-engine.workspace = true
 # "Same as Windows" for the language.
 sys-locale = "0.3"
-# The list of outputs on Linux (pactl's JSON).
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The list of outputs (pactl's JSON).
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
