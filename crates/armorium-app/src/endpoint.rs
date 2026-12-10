@@ -1,6 +1,6 @@
-//! Windows' side of a device's audio endpoints, for the Sound tab: find
-//! the endpoint, level and mute, the channel meters, the output's format,
-//! and Armorium's sound engine on it.
+//! Windows' side of a device's audio endpoints, for the Sound and
+//! Microphone tabs: find the endpoint, level and mute, the meters, the
+//! output's format, hearing yourself, and Armorium's sound engine on it.
 //!
 //! The same as `armorium-gui`'s `endpoint`, without its Slint window.
 
@@ -28,8 +28,9 @@ pub use sys::*;
 
 #[cfg(windows)]
 mod sys {
+    pub use armorium_engine::monitor::Monitor;
     use armorium_engine::volume;
-    pub use volume::OutputMeter;
+    pub use volume::{Meter, OutputMeter};
 
     /// The active endpoint (an input when `capture`) whose device name
     /// contains `pattern`.
@@ -103,6 +104,26 @@ mod sys {
 #[cfg(not(windows))]
 mod sys {
     //! Other systems: no level, mute or engine yet (PipeWire later).
+
+    pub struct Meter;
+
+    impl Meter {
+        pub fn start(_: &str) -> std::io::Result<Self> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        pub fn peak(&self) -> f32 {
+            0.0
+        }
+    }
+
+    pub struct Monitor;
+
+    impl Monitor {
+        pub fn start(_: &str, _: &str, _: f32) -> std::io::Result<Self> {
+            Err(std::io::ErrorKind::Unsupported.into())
+        }
+        pub fn set_level(&self, _: f32) {}
+    }
 
     pub struct OutputMeter;
 

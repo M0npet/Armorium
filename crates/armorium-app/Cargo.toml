@@ -19,6 +19,8 @@ armorium-core.workspace = true
 armorium-devices.workspace = true
 # The settings file keeps each device's equaliser.
 armorium-eq.workspace = true
+# The microphone's voice chain, kept in the engine's settings file.
+armorium-voice.workspace = true
 # "Music" lighting listens to an output through the engine's loopback.
 armorium-engine.workspace = true
 # "Same as Windows" for the language.

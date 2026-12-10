@@ -273,6 +273,7 @@ dependencies = [
  "armorium-eq",
  "armorium-rtsuapx",
  "armorium-ui",
+ "armorium-voice",
  "serde_json",
  "sys-locale",
  "windows-sys 0.61.2",

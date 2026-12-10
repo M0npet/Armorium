@@ -2,8 +2,8 @@
 //!
 //! The Armorium desktop app built with Armorium UI instead of Slint. It
 //! takes over from `armorium-gui` tab by tab: the Lighting tab (with the
-//! headset) and the Sound tab are here; the other tabs, the tray and the
-//! hotkeys still live in `armorium-gui`.
+//! headset), the Sound tab and the Microphone tab are here; the other
+//! tabs, the tray and the hotkeys still live in `armorium-gui`.
 //!
 //! The window only shows and edits the state; the device thread
 //! ([`worker`]) owns the headset. What doesn't draw (the lighting model,
@@ -12,7 +12,7 @@
 //!
 //! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N] [--tab N]`:
 //! `--demo` runs without the headset (and without Administrator rights);
-//! `--tab` opens on that tab (0 Lighting, 1 Sound, ...); the rest override
+//! `--tab` opens on that tab (0 Lighting, 1 Sound, 2 Microphone, ...); the rest override
 //! the saved settings for one run.
 
 // No console window behind the app in release builds on Windows.
@@ -27,6 +27,7 @@ mod elevate;
 mod endpoint;
 #[path = "../../armorium-gui/src/eq.rs"]
 mod eq;
+mod mic;
 #[path = "../../armorium-gui/src/model.rs"]
 mod model;
 #[path = "../../armorium-gui/src/music.rs"]
@@ -151,6 +152,8 @@ struct Armorium {
     toast: Option<Toast>,
     /// The Sound tab.
     sound: sound::Sound,
+    /// The Microphone tab.
+    mic: mic::Mic,
 }
 
 impl Armorium {
@@ -264,7 +267,11 @@ impl Armorium {
                         .to_owned();
                     self.say(text, p::WARN.alpha(0.6), 12);
                 }
-                Msg::Engine { install, result } => self.engine_switched(install, result),
+                Msg::Engine {
+                    capture,
+                    install,
+                    result,
+                } => self.engine_switched(capture, install, result),
                 Msg::Formats { list, now, failed } => self.formats_read(list, now, failed),
             }
         }
@@ -1109,9 +1116,11 @@ impl App for Armorium {
         self.sidebar(ui, zones, accent);
         let top = self.header(ui, accent);
         self.show_sound(self.tab == 1);
+        self.show_mic(self.tab == 2);
         match self.tab {
             0 => self.lighting_tab(ui, top, zones, accent),
             1 => self.sound_tab(ui, top, accent),
+            2 => self.mic_tab(ui, top, accent),
             _ => {
                 let s = self.tr.tr("Not moved to the new UI yet").to_owned();
                 ui.label(
@@ -1264,9 +1273,11 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         music,
         toast: None,
         sound: sound::Sound::new(&settings),
+        mic: mic::Mic::new(),
         settings,
     };
     app.sync_music();
+    app.sync_monitor();
     app
 }
 

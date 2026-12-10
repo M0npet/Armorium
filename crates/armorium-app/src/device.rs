@@ -26,8 +26,10 @@ pub enum Msg {
     Power(power::Event),
     /// Whether Windows started the copy that runs as Administrator.
     Restarted(bool),
-    /// The sound engine was switched on (`install`) or off, or why not.
+    /// The sound engine was switched on (`install`) or off on the output
+    /// (the microphone when `capture`), or why not.
     Engine {
+        capture: bool,
         install: bool,
         result: std::result::Result<(), String>,
     },

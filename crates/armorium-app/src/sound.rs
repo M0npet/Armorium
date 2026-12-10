@@ -20,11 +20,11 @@ use crate::widgets::{self, onest, palette as p, tektur, Stack};
 use crate::{Armorium, SIDE_W};
 
 /// The device whose sound the tab sets (its key in the settings files).
-const DEVICE: &str = crate::LIGHT_DEVICE;
+pub(crate) const DEVICE: &str = crate::LIGHT_DEVICE;
 /// Its name in the window.
-const DEVICE_NAME: &str = "ROG Theta 7.1";
+pub(crate) const DEVICE_NAME: &str = "ROG Theta 7.1";
 /// Part of the name Windows gives its output.
-const AUDIO: &str = "ROG Theta";
+pub(crate) const AUDIO: &str = "ROG Theta";
 
 /// How often the channel meters are read while the tab is open.
 const METER_TICK: Duration = Duration::from_millis(50);
@@ -36,15 +36,15 @@ const METER_FALL: f32 = 0.05;
 /// Points drawn for the equaliser's curve between two bands.
 const CURVE_STEPS: usize = 8;
 /// Space between the plates.
-const GAP: f32 = 16.0;
+pub(crate) const GAP: f32 = 16.0;
 /// Space between the rows of the right column's plates.
-const ROW_GAP: f32 = 14.0;
+pub(crate) const ROW_GAP: f32 = 14.0;
 /// Height of a row with a slider.
-const ROW: f32 = 30.0;
+pub(crate) const ROW: f32 = 30.0;
 
-/// What the engine does on the output.
+/// What the engine does on an output or a microphone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Engine {
+pub(crate) enum Engine {
     Unavailable,
     Off,
     On,
@@ -153,7 +153,7 @@ fn curve(gains: &[f32; BANDS], track: Rect) -> Vec<(f32, f32)> {
 }
 
 /// A number as the tab prints it: one decimal at most, never "-0".
-fn number(v: f32) -> f32 {
+pub(crate) fn number(v: f32) -> f32 {
     (v * 10.0).round() / 10.0 + 0.0
 }
 
@@ -184,7 +184,7 @@ fn value_row(
 }
 
 /// The plate's heading; the rows under it follow `gap` apart.
-fn heading(ui: &mut Ui<'_>, r: Rect, title: &str, gap: f32) -> Stack {
+pub(crate) fn heading(ui: &mut Ui<'_>, r: Rect, title: &str, gap: f32) -> Stack {
     let mut rows = Stack::new(Rect::new(r.x + 20.0, r.y + 16.0, r.w - 40.0, r.h), gap);
     ui.label(
         rows.row(20.0),
@@ -197,12 +197,12 @@ fn heading(ui: &mut Ui<'_>, r: Rect, title: &str, gap: f32) -> Stack {
 }
 
 /// Height of a note `w` wide.
-fn note_height(ui: &mut Ui<'_>, text: &str, w: f32) -> f32 {
+pub(crate) fn note_height(ui: &mut Ui<'_>, text: &str, w: f32) -> f32 {
     ui.text.wrapped_height(text, onest(12.5, 400), w, 8).ceil()
 }
 
 /// A note: small dim text over several lines.
-fn note(ui: &mut Ui<'_>, r: Rect, text: &str) {
+pub(crate) fn note(ui: &mut Ui<'_>, r: Rect, text: &str) {
     ui.paragraph(r, text, onest(12.5, 400), p::DIM, 8);
 }
 
@@ -284,27 +284,35 @@ impl Armorium {
         s.format_busy = false;
     }
 
-    /// Switches the engine on (`install`) or off for the output, off the
-    /// window's thread: restarting Windows Audio takes seconds.
-    fn switch_engine(&mut self, install: bool) {
-        let Some(output) = self.sound.output.clone() else {
-            return;
+    /// Switches the engine on (`install`) or off for the output (the
+    /// microphone when `capture`), off the window's thread: restarting
+    /// Windows Audio takes seconds.
+    fn switch_engine(&mut self, capture: bool, install: bool) {
+        let endpoint = if capture {
+            self.mic_busy()
+        } else {
+            self.sound.engine = Engine::Busy;
+            self.sound.output.clone()
         };
-        self.sound.engine = Engine::Busy;
+        let Some(endpoint) = endpoint else { return };
         let (tx, waker) = (self.msgs.clone(), self.waker.clone());
         std::thread::spawn(move || {
             let result = if install {
-                sys::install(&output, DEVICE)
+                sys::install(&endpoint, DEVICE)
             } else {
-                sys::remove(&output)
+                sys::remove(&endpoint)
             };
-            let _ = tx.send(Msg::Engine { install, result });
+            let _ = tx.send(Msg::Engine {
+                capture,
+                install,
+                result,
+            });
             waker.wake();
         });
     }
 
     /// The engine was switched, or wasn't.
-    pub fn engine_switched(&mut self, install: bool, result: Result<(), String>) {
+    pub fn engine_switched(&mut self, capture: bool, install: bool, result: Result<(), String>) {
         match result {
             Ok(()) => {
                 let text = self.tr.tr(if install {
@@ -320,7 +328,11 @@ impl Armorium {
             }
         }
         // Windows Audio restarted: the meters have to be opened again.
-        self.refresh_output();
+        if capture {
+            self.refresh_input();
+        } else {
+            self.refresh_output();
+        }
     }
 
     /// Gives a changed equaliser to the engine and keeps it.
@@ -432,7 +444,9 @@ impl Armorium {
 
         y = self.output_plate(ui, right, accent) + 12.0;
         y = self.channels_plate(ui, Rect::new(right.x, y, right.w, 0.0), accent) + 12.0;
-        let right_end = self.engine_plate(ui, Rect::new(right.x, y, right.w, 0.0), accent);
+        let (engine, effect) = (self.sound.engine, self.sound.effect);
+        let at = Rect::new(right.x, y, right.w, 0.0);
+        let right_end = self.engine_plate(ui, at, accent, false, engine, effect);
 
         if self.sound.eq != eq_before {
             self.eq_changed(ui);
@@ -814,12 +828,21 @@ impl Armorium {
         r.bottom()
     }
 
-    /// Armorium's sound engine on the output: what it does now, what the
-    /// output uses otherwise, and the switch.
-    fn engine_plate(&mut self, ui: &mut Ui<'_>, at: Rect, accent: Color) -> f32 {
+    /// Armorium's sound engine on the output (the microphone when
+    /// `capture`): what it does now, what the endpoint uses otherwise
+    /// (`effect`), and the switch.
+    pub(crate) fn engine_plate(
+        &mut self,
+        ui: &mut Ui<'_>,
+        at: Rect,
+        accent: Color,
+        capture: bool,
+        engine: Engine,
+        effect: i32,
+    ) -> f32 {
         let inner = at.w - 40.0;
-        let engine = self.sound.engine;
         let (status, ink) = match engine {
+            Engine::On if capture => ("On: the microphone goes through Armorium.", p::OK),
             Engine::On => ("On: the sound goes through Armorium.", p::OK),
             Engine::Busy => ("Working on it...", p::DIM),
             Engine::Off => ("Off: these settings are kept but not applied yet.", p::WARN),
@@ -828,7 +851,7 @@ impl Armorium {
         let status = self.tr.tr(status).to_owned();
         let instead = self
             .tr
-            .tr(match self.sound.effect {
+            .tr(match effect {
                 1 => "Now the microphone uses ASUS AI noise cancelling (Fortemedia). Turning the engine on saves it and puts it back when you turn the engine off.",
                 2 => "Now the device uses another program's effect. Turning the engine on saves it and puts it back when you turn the engine off.",
                 3 => "Now Windows' standard effects are used. Turning the engine on saves them and puts them back when you turn the engine off.",
@@ -873,8 +896,8 @@ impl Armorium {
                 .to_owned();
             let row = rows.row(40.0);
             let button = Rect::new(row.x, row.y, 220.0_f32.min(row.w), 40.0);
-            if widgets::action_button(ui, id("engine", 0), button, &s, true) {
-                self.switch_engine(!on);
+            if widgets::action_button(ui, id("engine", usize::from(capture)), button, &s, true) {
+                self.switch_engine(capture, !on);
                 ui.changed();
             }
             note(ui, rows.row(warning_h), &warning);
