@@ -10,9 +10,10 @@
 //! the settings file, the device thread, listening to music, power
 //! events) is shared with `armorium-gui` until that crate goes.
 //!
-//! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N]`:
+//! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N] [--tab N]`:
 //! `--demo` runs without the headset (and without Administrator rights);
-//! the rest override the saved settings for one run.
+//! `--tab` opens on that tab (0 Lighting, 1 Sound, ...); the rest override
+//! the saved settings for one run.
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
@@ -66,6 +67,8 @@ const THUMB_FRAME: Duration = Duration::from_millis(100);
 const SAVE_AFTER: Duration = Duration::from_millis(800);
 /// The device the Lighting tab drives (its key in the settings file).
 const LIGHT_DEVICE: &str = "rog-theta-71";
+/// The device's tabs.
+const TABS: [&str; 4] = ["Lighting", "Sound", "Microphone", "Device"];
 /// Argument: run without the headset.
 const DEMO: &str = "--demo";
 
@@ -562,10 +565,7 @@ impl Armorium {
 
         // Tabs.
         let mut tx = x;
-        for (i, name) in ["Lighting", "Sound", "Microphone", "Device"]
-            .into_iter()
-            .enumerate()
-        {
+        for (i, name) in TABS.into_iter().enumerate() {
             let s = self.tr.tr(name).to_owned();
             let picked = self.tab == i;
             let font = tektur(15.0, if picked { 600 } else { 500 });
@@ -1245,7 +1245,10 @@ fn start(settings: Settings, art: Headset, demo: bool, waker: Waker) -> Armorium
         },
         light,
         slot: 0,
-        tab: 0,
+        tab: arg_value("--tab")
+            .and_then(|t| t.parse().ok())
+            .filter(|&t| t < TABS.len())
+            .unwrap_or(0),
         epoch,
         backdrop: Layer::default(),
         right_h: 0.0,
