@@ -2,13 +2,12 @@
 //! equaliser on a playback output, the voice chain on a microphone.
 
 use crate::registry::{self, Key};
+use crate::service::{restart_audio, wait_opens};
 use crate::{checksum, settings_path, voice_settings_path, write_settings, write_voice_settings};
 use armorium_eq::{engine, EqState};
 use armorium_voice::VoiceState;
 use std::io;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 /// Playback outputs known to Windows.
 const RENDER: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render";
@@ -34,8 +33,6 @@ const MISSING: &str = "missing:";
 const REG_MULTI_SZ: u32 = 7;
 /// `DeviceState` of an active output.
 const ACTIVE: u32 = 1;
-/// `CREATE_NO_WINDOW`.
-const NO_WINDOW: u32 = 0x0800_0000;
 
 fn config_value() -> String {
     format!("{},{}", engine::CONFIG_FMTID, engine::CONFIG_PID)
@@ -267,6 +264,18 @@ pub fn install(output: &str, device_id: &str, dll: &Path) -> io::Result<Status> 
     fx.set_string(&config_value(), &settings.to_string_lossy())?;
     drop(fx);
     restart_audio()?;
+    if let Err(e) = wait_opens(output, capture) {
+        // The engine broke the endpoint (no sound at all): put its own
+        // effects back rather than leave it silent.
+        return Err(match remove(output) {
+            Ok(()) => io::Error::other(format!(
+                "the sound engine did not start on this output ({e}); its own effects are back"
+            )),
+            Err(undo) => io::Error::other(format!(
+                "the sound engine did not start on this output ({e}), and putting its own effects back failed: {undo}"
+            )),
+        });
+    }
     status(output)
 }
 
@@ -339,31 +348,21 @@ pub fn refresh_dll(dll: &Path) -> io::Result<bool> {
     }
     register(&dest)?;
     restart_audio()?;
-    Ok(true)
-}
-
-/// Restarts the Windows Audio service so outputs reload their effects.
-///
-/// # Errors
-///
-/// An error when `net start audiosrv` cannot be run or does not succeed.
-pub fn restart_audio() -> io::Result<()> {
-    let net = |args: &[&str]| {
-        Command::new("net")
-            .args(args)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(NO_WINDOW)
-            .status()
-    };
-    // "Stop" fails when the service is already stopped; only start matters.
-    let _ = net(&["stop", "audiosrv", "/y"]);
-    let started = net(&["start", "audiosrv"])?;
-    if started.success() {
-        Ok(())
+    // An endpoint the new engine breaks gets its own effects back.
+    let mut broken = Vec::new();
+    for id in installed() {
+        let capture = is_capture(&id).unwrap_or(false);
+        if let Err(e) = wait_opens(&id, capture) {
+            broken.push(format!("{id} ({e})"));
+            let _ = remove(&id);
+        }
+    }
+    if broken.is_empty() {
+        Ok(true)
     } else {
-        Err(io::Error::other(
-            "could not start the Windows Audio service",
-        ))
+        Err(io::Error::other(format!(
+            "the new sound engine did not start on {}; their own effects are back",
+            broken.join(", ")
+        )))
     }
 }

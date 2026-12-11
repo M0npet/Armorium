@@ -208,7 +208,24 @@ pub fn spawn(
 #[cfg(target_os = "linux")]
 pub use linux::other_instance;
 #[cfg(windows)]
-pub use win::other_instance;
+pub use win::{claim, other_instance};
+
+/// On Linux the socket `other_instance` listens on keeps one copy.
+#[cfg(not(windows))]
+pub fn claim(_wait: Duration) -> bool {
+    true
+}
+
+/// Shows the window of the Armorium that holds the place (it may still be
+/// starting: its window comes a moment later).
+pub fn show_other(show: bool) {
+    for _ in 0..25 {
+        if other_instance(show) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
 
 /// Without a tray there is no other instance to find.
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -257,12 +274,16 @@ mod win {
     use std::cell::RefCell;
     use std::sync::{mpsc, Arc, Mutex};
     use std::time::Duration;
-    use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, GetLastError, ERROR_ACCESS_DENIED, HWND, LPARAM, LRESULT, POINT,
+        WAIT_ABANDONED_0, WAIT_OBJECT_0, WPARAM,
+    };
     use windows_sys::Win32::Graphics::Gdi::{
         CreateBitmap, CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
         DIB_RGB_COLORS,
     };
     use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         RegisterHotKey, UnregisterHotKey, MOD_NOREPEAT,
     };
@@ -653,6 +674,36 @@ mod win {
                     DestroyIcon(s.icon);
                 }
             });
+        }
+    }
+
+    /// Held by the Armorium that runs, for as long as it runs.
+    const RUNNING: &str = r"Local\Armorium-running";
+
+    /// Makes this process the one Armorium that runs: `true` when it is,
+    /// `false` when another one holds the place. One that is closing (an
+    /// update, a restart as Administrator) gets `wait` to finish first.
+    ///
+    /// Unlike looking for the tray window, this also catches two copies
+    /// started at once, before either has a window.
+    pub fn claim(wait: Duration) -> bool {
+        let name = wide(RUNNING);
+        let ms = u32::try_from(wait.as_millis()).unwrap_or(u32::MAX);
+        // SAFETY: a valid name. The handle stays open (and the mutex owned
+        // by this, the main, thread) until the process ends.
+        unsafe {
+            let h = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
+            if h.is_null() {
+                // An Armorium running as Administrator holds it and this
+                // one isn't: that one runs. Any other error: run anyway.
+                return GetLastError() != ERROR_ACCESS_DENIED;
+            }
+            let got = WaitForSingleObject(h, ms);
+            if got == WAIT_OBJECT_0 || got == WAIT_ABANDONED_0 {
+                return true;
+            }
+            CloseHandle(h);
+            false
         }
     }
 

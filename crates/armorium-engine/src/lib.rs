@@ -54,6 +54,9 @@ pub mod monitor;
 pub mod registry;
 #[cfg(windows)]
 #[allow(unsafe_code)]
+mod service;
+#[cfg(windows)]
+#[allow(unsafe_code)]
 pub mod volume;
 #[cfg(windows)]
 mod windows;
@@ -72,9 +75,10 @@ pub mod profiles;
 #[cfg(test)]
 pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[cfg(windows)]
+pub use service::restart_audio;
+#[cfg(windows)]
 pub use windows::{
-    find_inputs, find_outputs, install, installed, refresh_dll, remove, restart_audio, status,
-    Output, Status,
+    find_inputs, find_outputs, install, installed, refresh_dll, remove, status, Output, Status,
 };
 
 /// Folder of the settings files: `%ProgramData%\Armorium\eq` (on other
