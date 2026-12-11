@@ -1390,14 +1390,24 @@ fn main() -> Result<(), String> {
     // once. A "No" keeps this one, with the restart button.
     // Started at sign-in: only the tray icon until it is clicked.
     let hidden = has_arg(autostart::TRAY_ARG);
-    if !demo && !has_arg(RESTARTED) {
+    if !demo {
         // Only one Armorium runs: the one already there shows its window
-        // instead. (A restarted one replaces the old, which is closing; a
-        // demo may run next to it.)
-        if tray::other_instance(!hidden) {
-            return Ok(());
+        // instead. (A restarted one, elevated or updated, replaces the
+        // old, which is closing; a demo may run next to it.)
+        let restarted = has_arg(RESTARTED);
+        if !restarted {
+            if tray::other_instance(!hidden) {
+                return Ok(());
+            }
+            if !device::is_admin() && device::run_elevated() {
+                return Ok(());
+            }
         }
-        if !device::is_admin() && device::run_elevated() {
+        // Two started at once (or both through the UAC prompt): the first
+        // one to get here runs, the other shows it.
+        let wait = std::time::Duration::from_secs(if restarted { 8 } else { 0 });
+        if !tray::claim(wait) {
+            tray::show_other(!hidden);
             return Ok(());
         }
     }
