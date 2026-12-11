@@ -82,27 +82,37 @@ fn has_arg(arg: &str) -> bool {
 }
 
 /// Hands over to another process when this one should not run: an
-/// Armorium that already runs is shown instead (a restarted one replaces
-/// the old, which is closing; a demo may run next to it), and on Windows a
-/// copy without Administrator rights restarts elevated (the headset
-/// driver, the sound engine and the lighting need them). A "No" in the UAC
-/// prompt keeps this one, with the restart button.
+/// Armorium that already runs is shown instead, and on Windows a copy
+/// without Administrator rights restarts elevated (the headset driver, the
+/// sound engine and the lighting need them). A "No" in the UAC prompt
+/// keeps this one, with the restart button. A demo may run next to it.
 fn handed_over(demo: bool, start_hidden: bool) -> bool {
-    if demo || has_arg(RESTARTED) {
+    if demo {
         return false;
     }
-    if tray::other_instance(!start_hidden) {
-        return true;
-    }
-    #[cfg(windows)]
-    if !elevate::is_admin() {
-        if let Ok(exe) = std::env::current_exe() {
-            let args: Vec<String> = std::env::args().skip(1).collect();
-            return elevate::run_as_admin(
-                &exe,
-                &elevate::restart_args(&args, RESTARTED, RESTARTED),
-            );
+    // Restarted (elevated, updated): the copy before it is closing.
+    let restarted = has_arg(RESTARTED);
+    if !restarted {
+        if tray::other_instance(!start_hidden) {
+            return true;
         }
+        #[cfg(windows)]
+        if !elevate::is_admin() {
+            if let Ok(exe) = std::env::current_exe() {
+                let args: Vec<String> = std::env::args().skip(1).collect();
+                if elevate::run_as_admin(&exe, &elevate::restart_args(&args, RESTARTED, RESTARTED))
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    // Two started at once (or both through the UAC prompt): the first
+    // one to get here runs, the other shows it.
+    let wait = std::time::Duration::from_secs(if restarted { 8 } else { 0 });
+    if !tray::claim(wait) {
+        tray::show_other(!start_hidden);
+        return true;
     }
     false
 }

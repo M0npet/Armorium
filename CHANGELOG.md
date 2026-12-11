@@ -16,6 +16,19 @@ version may change settings files or the command line).
   APOs inside a COM aggregate, and the engine's class factory refused
   that. It now supports aggregation; the microphone engine, which uses
   the same factory, gets the same fix.
+- Turning the sound engine on or off sometimes left the PC without
+  sound until Windows Audio was started by hand: the service was started
+  once, right after the stop, and a slow stop (or two restarts at the
+  same moment) made that start fail. It now waits until the service has
+  stopped, starts it again with retries until it runs, and two restarts
+  take turns.
+- If the endpoint doesn't open after the engine went on it (no sound at
+  all), the engine is taken off again and its own effects are put back,
+  with an error that says so. The same after an update moves the engine
+  to a new DLL.
+- Two Armoriums could run at once when they were started close together
+  (sign-in and a click, a double click, or two through the UAC prompt):
+  the one that comes second now shows the first and quits.
 - The engine accepted an input and an output with different channel
   counts although it only works in place; it now refuses them, as its
   registration says.
