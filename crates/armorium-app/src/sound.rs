@@ -355,6 +355,7 @@ impl Armorium {
             .eq
             .insert(DEVICE.to_owned(), self.sound.eq.clone());
         self.unsaved = Some(ui.now);
+        self.live_changed();
         ui.changed();
     }
 
@@ -362,6 +363,7 @@ impl Armorium {
     fn fx_changed(&mut self, ui: &mut Ui<'_>) {
         let result = armorium_engine::write_sound(DEVICE, &self.sound.fx);
         self.engine_file(result.map(|_| ()));
+        self.live_changed();
         ui.changed();
     }
 

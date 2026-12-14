@@ -329,12 +329,9 @@ impl Armorium {
             self.sent = self.light.clone();
             self.sync_music();
             self.unsaved = Some(ui.now);
-            // The Device tab shows whether the loaded profile still has
-            // this lighting.
-            if self.tab == 3 {
-                self.profile_dirty();
-                ui.changed();
-            }
+            // The header shows whether the loaded profile still has this
+            // lighting.
+            self.live_changed();
         }
         if let Some(since) = self.unsaved {
             let due = since + SAVE_AFTER;
@@ -637,6 +634,10 @@ impl Armorium {
             ink,
             Align::End,
         );
+
+        // The loaded profile, left of that.
+        let lighting_w = ui.text_width(&s, onest(14.0, 400));
+        self.profile_picker(ui, switch.x - 12.0 - lighting_w - 24.0, 70.0, accent);
 
         // Tabs.
         let mut tx = x;
@@ -1210,6 +1211,7 @@ impl App for Armorium {
                 2 => self.mic_tab(ui, top, accent),
                 _ => self.device_tab(ui, top, accent),
             }
+            self.profile_menu(ui, accent);
         }
         self.sync(ui);
         self.toast(ui);

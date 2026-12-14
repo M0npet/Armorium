@@ -24,7 +24,7 @@ use crate::device::{Link, Msg};
 use crate::games::Watch;
 use crate::settings::{light_text, parse_light};
 use crate::sound::{heading, note, note_height, DEVICE, ROW_GAP};
-use crate::widgets::{self, onest, palette as p, tektur, Stack};
+use crate::widgets::{self, onest, palette as p, tektur, MenuItem, Stack};
 use crate::worker::{self, Command};
 use crate::{model, Armorium, SIDE_W};
 
@@ -134,6 +134,8 @@ pub struct DeviceTab {
     watch: Watch,
     /// The live settings differ from the loaded profile.
     dirty: bool,
+    /// The live settings changed since `dirty` was worked out.
+    stale: bool,
     /// The text field being typed in, and its text so far.
     edit: Option<(Id, String)>,
     found: Found,
@@ -165,6 +167,7 @@ impl DeviceTab {
             before: None,
             watch,
             dirty: false,
+            stale: false,
             edit: None,
             found: Found::default(),
             flash: Flash::Idle,
@@ -365,6 +368,137 @@ impl Armorium {
             });
             self.light = light;
         }
+    }
+
+    /// The live sound or lighting changed: whether it still matches the
+    /// loaded profile is worked out when it is next shown.
+    pub fn live_changed(&mut self) {
+        self.device.stale = true;
+    }
+
+    /// The loaded profile, as a button that ends at `right`, centred on
+    /// `mid`: its name, the game that loaded it, a dot when the live
+    /// settings changed since. A click opens [`Self::profile_menu`].
+    pub fn profile_picker(&mut self, ui: &mut Ui<'_>, right: f32, mid: f32, accent: Color) {
+        if self.device.stale {
+            self.device.stale = false;
+            self.profile_dirty();
+        }
+        let d = &self.device;
+        let (name, named) = match d.profiles.active_index() {
+            Some(i) => (d.profiles.list[i].name.clone(), true),
+            None => (self.tr.tr("None").to_owned(), false),
+        };
+        let (game, dirty) = (d.game.clone(), d.dirty);
+        let label = self.tr.tr("Profile").to_owned();
+        let (small, bold) = (onest(12.0, 400), onest(13.0, 600));
+
+        // Padding, gaps and the arrow; then what is there besides the name.
+        let label_w = ui.text_width(&label, small);
+        let game_w = game
+            .as_ref()
+            .map_or(0.0, |g| ui.text_width(g, small).min(110.0));
+        let mut fixed = 12.0 + label_w + 8.0 + 8.0 + 12.0 + 12.0;
+        if game.is_some() {
+            fixed += game_w + 8.0;
+        }
+        if dirty {
+            fixed += 7.0 + 8.0;
+        }
+        let name_w = ui.text_width(&name, bold).min(160.0).min(320.0 - fixed);
+        let r = Rect::new(right - fixed - name_w, mid - 17.0, fixed + name_w, 34.0);
+
+        let pick = id("profile-pick", 0);
+        let resp = ui.interact(pick, r);
+        if resp.clicked {
+            self.profile_dirty();
+            ui.open_popup(pick, r);
+        }
+        let open = ui.popup_open(pick);
+        let hover = ui.fade(pick, r, open || resp.hovered, widgets::HOVER_TIME);
+        let fill = Color::hexa(0xFFFF_FF08).mix(Color::hexa(0xFFFF_FF12), hover);
+        ui.canvas.round(r, 6.0, fill, Color::hexa(0xFFFF_FF1A), 1.0);
+
+        let mut x = r.x + 12.0;
+        let mut put = |ui: &mut Ui<'_>, w: f32, s: &str, font, ink| {
+            ui.label(Rect::new(x, r.y, w, r.h), s, font, ink, Align::Start);
+            x += w + 8.0;
+        };
+        put(ui, label_w, &label, small, p::FAINT);
+        let ink = if named { p::TEXT } else { p::DIM };
+        put(ui, name_w, &name, bold, ink);
+        if let Some(game) = &game {
+            put(ui, game_w, game, small, accent);
+        }
+        let mut x = r.right() - 12.0 - 12.0;
+        if dirty {
+            let dot = Rect::new(x - 8.0 - 7.0, mid - 3.5, 7.0, 7.0);
+            ui.canvas.round(dot, 3.5, p::WARN, Color::NONE, 0.0);
+        }
+        x -= 2.0;
+        ui.canvas.icon(
+            Rect::new(x, mid - 8.0, 16.0, 16.0),
+            widgets::icons::DOWN,
+            24.0,
+            p::DIM,
+            1.6,
+        );
+    }
+
+    /// The open menu of [`Self::profile_picker`]: the profiles to load,
+    /// then saving to the loaded one, a new one from the live settings and
+    /// the Device tab. Call after everything else is drawn.
+    pub fn profile_menu(&mut self, ui: &mut Ui<'_>, accent: Color) {
+        let pick = id("profile-pick", 0);
+        if !ui.popup_open(pick) {
+            return;
+        }
+        let d = &self.device;
+        let active = d.profiles.active_index();
+        let mut items: Vec<_> = d
+            .profiles
+            .list
+            .iter()
+            .enumerate()
+            .map(|(i, x)| MenuItem {
+                selected: active == Some(i),
+                ..MenuItem::new(x.name.as_str())
+            })
+            .collect();
+        let n = items.len();
+        if n == 0 {
+            items.push(MenuItem {
+                enabled: false,
+                ..MenuItem::new(self.tr.tr("No profiles yet"))
+            });
+        }
+        let save = match active {
+            Some(i) => self
+                .tr
+                .tr_arg("Save changes to {}", &d.profiles.list[i].name),
+            None => self.tr.tr("Save changes").to_owned(),
+        };
+        items.push(MenuItem {
+            enabled: active.is_some() && d.dirty,
+            line_before: true,
+            ..MenuItem::new(save)
+        });
+        items.push(MenuItem::new(
+            self.tr.tr("New profile from the current settings"),
+        ));
+        items.push(MenuItem::new(self.tr.tr("Manage profiles")));
+
+        let Some(k) = widgets::menu(ui, pick, &items, 280.0, accent) else {
+            return;
+        };
+        let first = n.max(1);
+        match k.checked_sub(first) {
+            None => self.profile_ask(Ask::Load(k)),
+            Some(0) => self.profile_ask(Ask::Save),
+            Some(1) => self.profile_ask(Ask::New),
+            _ => self.tab = 3,
+        }
+        ui.changed();
     }
 
     /// Works out whether the live settings still match the loaded profile.

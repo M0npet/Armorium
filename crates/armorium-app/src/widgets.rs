@@ -480,6 +480,107 @@ pub fn combo(ui: &mut Ui<'_>, id: Id, r: Rect, label: &str) {
     );
 }
 
+/// One row of a [`menu`].
+pub struct MenuItem {
+    /// The text.
+    pub label: String,
+    /// Marked with the accent (the loaded one).
+    pub selected: bool,
+    /// Greyed out and not clickable when false.
+    pub enabled: bool,
+    /// A dividing line above the row.
+    pub line_before: bool,
+}
+
+impl MenuItem {
+    /// A plain, clickable row.
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            selected: false,
+            enabled: true,
+            line_before: false,
+        }
+    }
+}
+
+/// The open menu `id` (opened with `ui.open_popup`), under the right end
+/// of what opened it and at least `min_w` wide: call after everything else
+/// is drawn. The index of the row clicked; the menu closes then.
+pub fn menu(
+    ui: &mut Ui<'_>,
+    id: Id,
+    items: &[MenuItem],
+    min_w: f32,
+    accent: Color,
+) -> Option<usize> {
+    const ROW: f32 = 32.0;
+    const LINE: f32 = 9.0;
+    let anchor = ui.popup(id)?;
+    let font = onest(13.0, 400);
+    let widest = items
+        .iter()
+        .map(|it| ui.text_width(&it.label, font))
+        .fold(0.0, f32::max);
+    let w = (widest + 36.0).max(min_w).min(ui.size.0 - 16.0);
+    let h = items
+        .iter()
+        .map(|it| if it.line_before { ROW + LINE } else { ROW })
+        .sum::<f32>()
+        + 12.0;
+    let x = (anchor.right() - w).max(8.0);
+    let below = anchor.bottom() + 6.0;
+    let y = if below + h <= ui.size.1 - 8.0 {
+        below
+    } else {
+        anchor.y - 6.0 - h
+    };
+    let list = Rect::new(x, y, w, h);
+    ui.interact_plain(id ^ 1, list); // a press between the rows keeps it open
+    ui.canvas.round(list, 8.0, p::PLATE, p::EDGE, 1.0);
+    let mut hit = None;
+    let mut top = list.y + 6.0;
+    for (i, it) in items.iter().enumerate() {
+        if it.line_before {
+            ui.canvas.fill(
+                Rect::new(list.x + 6.0, top + 4.0, list.w - 12.0, 1.0),
+                p::EDGE,
+            );
+            top += LINE;
+        }
+        let row = Rect::new(list.x + 6.0, top, list.w - 12.0, ROW);
+        top += ROW;
+        if it.enabled {
+            let row_id = id ^ (2 + i as u64);
+            let resp = ui.interact(row_id, row);
+            let hover = ui.fade(row_id, row, resp.hovered, HOVER_TIME);
+            ui.canvas
+                .round(row, 5.0, p::HOVER.fade(hover), Color::NONE, 0.0);
+            if resp.clicked {
+                hit = Some(i);
+            }
+        }
+        if it.selected {
+            ui.canvas.round(
+                Rect::new(row.x + 2.0, row.y + 9.0, 3.0, ROW - 18.0),
+                1.5,
+                accent,
+                Color::NONE,
+                0.0,
+            );
+        }
+        let mut text = row;
+        text.take_left(12.0);
+        text.w -= 8.0;
+        let ink = if it.enabled { p::TEXT } else { p::FAINT };
+        ui.label(text, &it.label, font, ink, Align::Start);
+    }
+    if hit.is_some() {
+        ui.close_popup();
+    }
+    hit
+}
+
 /// The open list of the [`combo`] `id`: call after everything else is
 /// drawn. True when another item was picked.
 pub fn combo_list(

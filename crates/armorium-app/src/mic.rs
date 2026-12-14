@@ -273,6 +273,7 @@ impl Armorium {
                 let text = self.tr.tr_arg("Settings were not saved: {}", &e);
                 self.say(text, p::WARN.alpha(0.6), 12);
             }
+            self.live_changed();
             ui.changed();
         }
         left_end.max(right_end)
