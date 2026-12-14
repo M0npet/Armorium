@@ -1083,4 +1083,25 @@ mod tests {
         );
         assert_eq!(wine_path(r"C:\Games\x.exe"), r"C:\Games\x.exe");
     }
+
+    /// Lists what this PC has: `cargo test -p armorium-app print_installed
+    /// -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads this PC's launchers"]
+    fn print_installed() {
+        for g in installed() {
+            println!(
+                "{:<16} {:<40} {} | exe: {} | icon: {}",
+                g.from,
+                g.name,
+                g.folder.display(),
+                g.exe
+                    .as_ref()
+                    .map_or("-".into(), |e| e.display().to_string()),
+                g.icon
+                    .as_ref()
+                    .map_or("-".into(), |i| format!("{}x{}", i.w, i.h)),
+            );
+        }
+    }
 }
