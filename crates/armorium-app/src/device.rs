@@ -40,8 +40,9 @@ pub enum Msg {
         now: Option<armorium_engine::OutFormat>,
         failed: Option<String>,
     },
-    /// The programs of the profiles' games that run now.
-    Games(Vec<String>),
+    /// The program whose window is in front now (its full path; empty for
+    /// none).
+    Front(String),
     /// Something about the driver or the firmware (the Device tab).
     Setup(crate::device_tab::News),
     /// Whether Armorium starts at sign-in, and why switching that failed.

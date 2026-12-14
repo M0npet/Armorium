@@ -99,6 +99,7 @@ pub mod icons {
     pub const RESTORE: &str = "M8.5 8.5 H17.5 V17.5 H8.5 Z M6.5 15.5 V6.5 H15.5";
     pub const CLOSE: &str = "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
     pub const DOWN: &str = "M7 10 L12 15 L17 10";
+    pub const TICK: &str = "M6 12.5 L10.5 17 L18 8";
     /// Armorium's emblem in a 100x100 box: a shield with a chevron "A".
     pub const EMBLEM: &str =
         "M50 6 L88 20 L83 64 L50 94 L17 64 L12 20 Z M32 72 L50 28 L68 72 M40 56 H60";
@@ -118,6 +119,11 @@ impl Stack {
             gap,
             first: true,
         }
+    }
+
+    /// Left edge of the rows.
+    pub fn left(&self) -> f32 {
+        self.area.x
     }
 
     /// The next row, `h` pixels high.
@@ -347,6 +353,44 @@ pub fn toggle(ui: &mut Ui<'_>, id: Id, r: Rect, on: &mut bool, accent: Color) ->
         0.0,
     );
     resp.clicked
+}
+
+/// A tick box with its label at `at`; true when it was flipped. Returns
+/// the area it took too.
+pub fn check(
+    ui: &mut Ui<'_>,
+    id: Id,
+    at: (f32, f32),
+    label: &str,
+    on: &mut bool,
+    accent: Color,
+) -> (bool, Rect) {
+    let font = onest(13.0, 500);
+    let r = Rect::new(
+        at.0,
+        at.1,
+        18.0 + 8.0 + ui.text_width(label, font).ceil() + 4.0,
+        26.0,
+    );
+    let resp = ui.interact(id, r);
+    if resp.clicked {
+        *on = !*on;
+    }
+    let t = ui.fade(id, r, *on, SWITCH_TIME);
+    let hover = ui.fade(!id, r, resp.hovered, HOVER_TIME);
+    let tick = Rect::new(r.x, r.y + 4.0, 18.0, 18.0);
+    let fill = Color::hexa(0xFFFF_FF0A)
+        .mix(Color::hexa(0xFFFF_FF16), hover)
+        .mix(accent, t);
+    let line = p::FAINT.mix(accent, t);
+    ui.canvas.round(tick, 4.0, fill, line, 1.0);
+    if t > 0.01 {
+        ui.canvas
+            .icon(tick, icons::TICK, 24.0, p::WELL.fade(t), 2.4);
+    }
+    let text = Rect::new(tick.right() + 8.0, r.y, r.w - 26.0, r.h);
+    ui.label(text, label, font, p::DIM.mix(p::TEXT, t), Align::Start);
+    (resp.clicked, r)
 }
 
 /// A one-line text field. `text` is what it shows while it isn't edited;

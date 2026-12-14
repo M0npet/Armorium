@@ -38,7 +38,8 @@ armorium-rtsuapx.workspace = true
 # Picking an ASUS file (Device > Driver and firmware).
 rfd = { version = "0.15", default-features = false }
 # Screen, lock and sleep notifications; the precise frame timer; starting
-# as Administrator; the running programs (profiles for games); the tray
+# as Administrator; the window in front, the launchers' registry keys and
+# the programs' icons (profiles for games); the tray
 # icon, its menu and the hotkeys.
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
@@ -48,6 +49,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_LibraryLoader",
     "Win32_System_Power",
+    "Win32_System_Registry",
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemServices",
     "Win32_System_Threading",

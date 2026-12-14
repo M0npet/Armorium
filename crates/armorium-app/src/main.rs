@@ -33,7 +33,6 @@ mod elevate;
 mod endpoint;
 #[path = "../../armorium-gui/src/eq.rs"]
 mod eq;
-#[path = "../../armorium-gui/src/games.rs"]
 mod games;
 // Slint's key names (`from_key`) go with armorium-gui.
 #[allow(dead_code)]
@@ -298,7 +297,7 @@ impl Armorium {
                     result,
                 } => self.engine_switched(capture, install, result),
                 Msg::Formats { list, now, failed } => self.formats_read(list, now, failed),
-                Msg::Games(running) => self.games_changed(&running),
+                Msg::Front(program) => self.front_changed(program),
                 Msg::Setup(news) => self.setup_news(news),
                 Msg::Update(news) => self.update_news(news),
                 Msg::Tray(event) => self.tray_event(ui, event),
@@ -1352,12 +1351,12 @@ fn start(
         }
     });
 
-    // Profiles switch while their games run.
-    let watch = games::Watch::default();
-    games::spawn(watch.clone(), {
+    // Profiles switch while a game's window is in front.
+    let front = games::Front::default();
+    games::spawn(front.clone(), {
         let (msgs, waker) = (msgs.clone(), waker.clone());
-        move |running| {
-            let _ = msgs.send(Msg::Games(running));
+        move |program| {
+            let _ = msgs.send(Msg::Front(program));
             waker.wake();
         }
     });
@@ -1407,7 +1406,7 @@ fn start(
         toast: None,
         sound: sound::Sound::new(&settings),
         mic: mic::Mic::new(),
-        device: device_tab::DeviceTab::new(watch),
+        device: device_tab::DeviceTab::new(front),
         settings,
     };
     app.sync_music();

@@ -1,27 +1,31 @@
 //! The Device tab: the headset's profiles (and switching them while a
-//! game runs), the RtsUapx driver and the firmware, and what Armorium
-//! knows about the device.
+//! game's window is in front), the RtsUapx driver and the firmware, and
+//! what Armorium knows about the device.
 //!
 //! A profile keeps the equaliser, the effects, the microphone and the
-//! lighting (see [`armorium_engine::profiles`]). Edits on the other tabs
-//! change the live settings only; the plate then offers to save them to
-//! the loaded profile.
+//! lighting (see [`armorium_engine::profiles`]); ticks say which of them
+//! loading it changes. Its games are picked from the ones installed on
+//! this PC (see [`crate::games`]). One profile may be the default: it
+//! comes back when the game's window goes to the background. Edits on the
+//! other tabs change the live settings only; the plate then offers to save
+//! them to the loaded profile.
 //!
 //! The driver is taken from the ASUS files on this PC and the firmware
 //! from an official ASUS package the user picks: Armorium ships neither
 //! and downloads nothing. Both are worked on off the window's thread; the
 //! window hears how it went as [`News`].
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
 use armorium_devices::rog_theta71;
-use armorium_engine::profiles::{parse_games, Error, Live, Profiles};
+use armorium_engine::profiles::{Error, Game, Live, Profiles};
 use armorium_setup::{firmware, rtsuapx, Step};
-use armorium_ui::{id, Align, Color, Id, Rect, TextEdit, Ui, Waker};
+use armorium_ui::{id, Align, Color, Id, Image, Rect, TextEdit, Ui, Waker};
 
 use crate::device::{Link, Msg};
-use crate::games::Watch;
+use crate::games::{self, Front, Icon, Installed};
 use crate::settings::{light_text, parse_light};
 use crate::sound::{heading, note, note_height, DEVICE, ROW_GAP};
 use crate::widgets::{self, onest, palette as p, tektur, MenuItem, Stack};
@@ -37,6 +41,12 @@ const KEY_W: f32 = 150.0;
 const GAP: f32 = 18.0;
 /// Height of a profile's row.
 const PROFILE_ROW: f32 = 34.0;
+/// Height of a game's tile in a profile.
+const TILE: f32 = 32.0;
+/// Most installed games listed at once under the search field.
+const SHOWN_GAMES: usize = 8;
+/// How long a profile switch for a game is shown, in seconds.
+const SWITCH_TOAST: u64 = 4;
 
 /// The RtsUapx service.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -94,6 +104,12 @@ pub enum News {
     Step(Step),
     /// The version the headset has after the update, or why it failed.
     Flashed(Result<u16, String>),
+    /// The games installed on this PC.
+    Installed(Vec<Installed>),
+    /// Icons of programs (lower-case paths) asked for.
+    Icons(Vec<(String, Option<Icon>)>),
+    /// A program picked as a game for profile `.0`.
+    Picked(usize, PathBuf),
 }
 
 /// A way for a background thread to reach the window.
@@ -116,7 +132,14 @@ type Before = (Option<String>, Live, String);
 enum Ask {
     Auto(bool),
     Rename(usize, String),
-    Games(usize, String),
+    /// Make it the default (or no longer).
+    Default(usize, bool),
+    /// Tick a part: 0 lighting, 1 sound, 2 microphone.
+    Part(usize, u8, bool),
+    AddGame(usize, Game),
+    RemoveGame(usize, usize),
+    /// Open the "Add a game" panel under a profile (or close it).
+    Adding(Option<usize>),
     Load(usize),
     Delete(usize),
     New,
@@ -126,12 +149,26 @@ enum Ask {
 /// The tab's state.
 pub struct DeviceTab {
     profiles: Profiles,
-    /// The game that loaded the current profile, while it runs.
+    /// The game that loaded the current profile, while it is in front.
     game: Option<String>,
-    /// What was loaded before the game.
+    /// What was loaded before the game (when there is no default).
     before: Option<Before>,
-    /// The games the watcher thread looks for.
-    watch: Watch,
+    /// Whether the watcher thread looks at the window in front.
+    watch: Front,
+    /// The program in front, as the watcher last said.
+    front: String,
+    /// The profile whose "Add a game" panel is open.
+    adding: Option<usize>,
+    /// The panel's search field wants the keyboard.
+    focus_search: bool,
+    /// What was typed in the search field.
+    search: String,
+    /// The installed games (`None`: not looked for yet).
+    installed: Option<Vec<Installed>>,
+    /// They are being looked for.
+    scanning: bool,
+    /// Icons of programs by lower-case path (`None`: none, or on the way).
+    icons: HashMap<String, Option<Image>>,
     /// The live settings differ from the loaded profile.
     dirty: bool,
     /// The live settings changed since `dirty` was worked out.
@@ -159,13 +196,20 @@ impl DeviceTab {
         self.profiles.active_index()
     }
 
-    /// Loads the profiles; `watch` is what the game watcher looks at.
-    pub fn new(watch: Watch) -> Self {
+    /// Loads the profiles; `watch` switches the game watcher on and off.
+    pub fn new(watch: Front) -> Self {
         let tab = Self {
             profiles: Profiles::load(DEVICE),
             game: None,
             before: None,
             watch,
+            front: String::new(),
+            adding: None,
+            focus_search: false,
+            search: String::new(),
+            installed: None,
+            scanning: false,
+            icons: HashMap::new(),
             dirty: false,
             stale: false,
             edit: None,
@@ -179,13 +223,9 @@ impl DeviceTab {
         tab
     }
 
-    /// Tells the watcher which games to look for.
+    /// Tells the watcher whether to look.
     fn rewatch(&self) {
-        self.watch.set(if self.profiles.auto {
-            self.profiles.all_games()
-        } else {
-            Vec::new()
-        });
+        self.watch.set(self.profiles.auto);
     }
 }
 
@@ -258,6 +298,30 @@ fn open_asus_page() {
         "xdg-open"
     };
     let _ = std::process::Command::new(opener).arg(ASUS_PAGE).spawn();
+}
+
+/// Key of a program's icon: its path in lower case.
+fn icon_key(exe: &Path) -> String {
+    exe.to_string_lossy().to_lowercase().replace('\\', "/")
+}
+
+/// An icon's pixels as a picture to draw.
+fn to_image(icon: &Icon) -> Option<Image> {
+    Image::from_rgba(icon.w, icon.h, &icon.rgba).ok()
+}
+
+/// An installed game as a profile's game: any program in its folder
+/// counts.
+fn as_game(g: &Installed) -> Game {
+    Game {
+        name: g.name.clone(),
+        exe: g
+            .exe
+            .as_ref()
+            .map(|e| e.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        folder: g.folder.to_string_lossy().into_owned(),
+    }
 }
 
 /// The rows of a plate, and where the last one ended.
@@ -348,6 +412,7 @@ impl Armorium {
             }
         } else {
             self.device.edit = None;
+            self.device.adding = None;
         }
     }
 
@@ -506,11 +571,10 @@ impl Armorium {
         let d = &self.device;
         let dirty = d.profiles.active_index().is_some_and(|i| {
             let profile = &d.profiles.list[i];
-            profile.live() != Live::read(DEVICE)
+            !profile.holds(&Live::read(DEVICE))
                 || profile
-                    .light
-                    .as_ref()
-                    .is_some_and(|l| *l != light_text(&self.light))
+                    .light_to_load()
+                    .is_some_and(|l| l != light_text(&self.light))
         });
         self.device.dirty = dirty;
     }
@@ -564,7 +628,11 @@ impl Armorium {
         let Some(profile) = self.device.profiles.list.get(i) else {
             return false;
         };
-        let (name, live, light) = (profile.name.clone(), profile.live(), profile.light.clone());
+        let live = profile.merge(Live::read(DEVICE));
+        let (name, light) = (
+            profile.name.clone(),
+            profile.light_to_load().map(str::to_owned),
+        );
         if !self.go_live(&live, light.as_deref()) {
             return false;
         }
@@ -573,49 +641,74 @@ impl Armorium {
         true
     }
 
-    /// The watched programs changed: switches the profile of a running
-    /// game on, or puts back what was there before it.
-    pub fn games_changed(&mut self, running: &[String]) {
+    /// The program in front changed (`program`: its path, empty for none).
+    pub fn front_changed(&mut self, program: String) {
+        self.device.front = program;
+        self.follow_front();
+    }
+
+    /// Loads the profile of the game in front; when the game goes to the
+    /// background, the default profile, or else what was there before.
+    fn follow_front(&mut self) {
         if !self.device.profiles.auto {
             return;
         }
-        let running: Vec<&str> = running.iter().map(String::as_str).collect();
         let d = &self.device;
-        let target = d
-            .profiles
-            .for_games(&running)
-            .map(|(i, exe)| (i, exe.to_owned()));
-        match (target, d.game.is_some()) {
-            // Already on, for this or another of its games.
-            (Some((i, _)), true) if d.profiles.active_index() == Some(i) => return,
-            (Some((i, exe)), playing) => {
-                if !playing {
+        let target = d.profiles.for_program(&d.front).map(|i| {
+            let game = d.profiles.list[i]
+                .games
+                .iter()
+                .find(|g| g.matches(&d.front))
+                .map(|g| g.shown().to_owned())
+                .unwrap_or_default();
+            (i, game)
+        });
+        let default = d.profiles.default_index();
+        match target {
+            Some((i, game)) => {
+                if d.game.is_none() && default.is_none() {
                     self.device.before = Some((
                         d.profiles.active.clone(),
                         Live::read(DEVICE),
                         light_text(&self.light),
                     ));
                 }
-                if self.apply_profile(i) {
+                if self.device.profiles.active_index() != Some(i) && self.apply_profile(i) {
                     let name = &self.device.profiles.list[i].name;
                     let text = self
                         .tr
-                        .tr_arg("Game profile on: {}", &format!("{name} ({exe})"));
-                    self.device.game = Some(exe);
-                    self.say(text, p::EDGE, 12);
+                        .tr_arg("Game profile on: {}", &format!("{name} ({game})"));
+                    self.say(text, p::EDGE, SWITCH_TOAST);
                 }
+                self.device.game = Some(game);
             }
-            (None, true) => {
+            None if d.game.is_some() => {
                 self.device.game = None;
-                if let Some((name, live, light)) = self.device.before.take() {
+                if let Some(k) = default {
+                    self.device.before = None;
+                    if self.device.profiles.active_index() != Some(k) && self.apply_profile(k) {
+                        let name = self.device.profiles.list[k].name.clone();
+                        let text = self.tr.tr_arg("Default profile on: {}", &name);
+                        self.say(text, p::EDGE, SWITCH_TOAST);
+                    }
+                } else if let Some((name, live, light)) = self.device.before.take() {
                     self.go_live(&live, Some(&light));
                     let profiles = &mut self.device.profiles;
                     profiles.active = name.filter(|n| profiles.index(n).is_some());
                     self.save_profiles();
+                    let text = self
+                        .tr
+                        .tr("The game went to the background: the settings from before are back.")
+                        .to_owned();
+                    self.say(text, p::EDGE, SWITCH_TOAST);
                 }
-                self.inform("The game was closed: the settings from before are back.");
             }
-            (None, false) => return,
+            // Nothing loaded yet (Armorium just started): the default.
+            None => {
+                if let Some(k) = default.filter(|_| d.profiles.active.is_none()) {
+                    self.apply_profile(k);
+                }
+            }
         }
         self.profile_dirty();
     }
@@ -641,11 +734,46 @@ impl Armorium {
                 Some(profile) if profile.name == name.trim() => Ok(()),
                 _ => d.profiles.rename(i, &name),
             },
-            // The watcher reports a game that already runs within 2 s.
-            Ask::Games(i, text) => d.profiles.list.get_mut(i).ok_or(Error::Missing).map(|x| {
-                x.games = parse_games(&text);
+            Ask::Default(i, on) => {
+                d.profiles.set_default(on.then_some(i));
+                Ok(())
+            }
+            Ask::Part(i, part, on) => {
+                d.profiles
+                    .list
+                    .get_mut(i)
+                    .ok_or(Error::Missing)
+                    .map(|x| match part {
+                        0 => x.parts.light = on,
+                        1 => x.parts.sound = on,
+                        _ => x.parts.mic = on,
+                    })
+            }
+            Ask::AddGame(i, game) => d.profiles.list.get_mut(i).ok_or(Error::Missing).map(|x| {
+                x.add_game(game);
+                d.adding = None;
+                d.search.clear();
             }),
-            Ask::Delete(i) => d.profiles.delete(i),
+            Ask::RemoveGame(i, k) => d.profiles.list.get_mut(i).ok_or(Error::Missing).map(|x| {
+                if k < x.games.len() {
+                    x.games.remove(k);
+                }
+            }),
+            Ask::Adding(i) => {
+                d.adding = i;
+                d.search.clear();
+                d.focus_search = i.is_some();
+                if i.is_some() && d.installed.is_none() && !d.scanning {
+                    d.scanning = true;
+                    let tell = self.tell();
+                    std::thread::spawn(move || tell.news(News::Installed(games::installed())));
+                }
+                return;
+            }
+            Ask::Delete(i) => {
+                d.adding = None;
+                d.profiles.delete(i)
+            }
             Ask::New => {
                 let name = d.profiles.free_name(&base);
                 d.profiles.add(&name, Live::read(DEVICE)).map(|i| {
@@ -674,13 +802,35 @@ impl Armorium {
             Err(Error::Missing) => {}
         }
         self.device.rewatch();
-        self.profile_dirty();
+        // A game added, the default changed: what is in front may matter now.
+        self.follow_front();
     }
 
     /// Takes in what a thread working on the driver or the firmware says.
     pub fn setup_news(&mut self, news: News) {
         match news {
             News::Found(found) => self.device.found = found,
+            News::Installed(list) => {
+                let d = &mut self.device;
+                d.scanning = false;
+                let mut list = list;
+                for g in &mut list {
+                    if let (Some(exe), Some(icon)) = (&g.exe, g.icon.take()) {
+                        d.icons.insert(icon_key(exe), to_image(&icon));
+                    }
+                }
+                d.installed = Some(list);
+            }
+            News::Icons(icons) => {
+                for (key, icon) in icons {
+                    let image = icon.as_ref().and_then(to_image);
+                    self.device.icons.insert(key, image);
+                }
+            }
+            News::Picked(i, path) => {
+                let game = Game::program(&path.to_string_lossy());
+                self.profile_ask(Ask::AddGame(i, game));
+            }
             News::Busy => self.device.found.driver = Driver::Busy,
             News::Driver(Ok(version)) => {
                 let text = self
@@ -877,7 +1027,7 @@ impl Armorium {
 
         let about = self
             .tr
-            .tr("A profile keeps this device's equaliser, effects, microphone and lighting. While one of its games runs it is loaded by itself; when the game closes, the settings from before come back.")
+            .tr("A profile keeps this device's equaliser, effects, microphone and lighting. While a game's window is in front, its profile is loaded; switch away from the game and the default profile, or what was there before, comes back.")
             .to_owned();
         let about_h = note_height(ui, &about, rows.w - 42.0 - 24.0);
         let mut area = rows.row(18.0 + 4.0 + about_h);
@@ -895,70 +1045,24 @@ impl Armorium {
         note(ui, area, &about);
         rows.rule(ui);
 
-        let list: Vec<(String, String)> = self
-            .device
-            .profiles
-            .list
-            .iter()
-            .map(|x| (x.name.clone(), x.games.join(", ")))
-            .collect();
-        let active = self.device.profiles.active_index();
-        if list.is_empty() {
+        let n = self.device.profiles.list.len();
+        if n == 0 {
             let s = self
                 .tr
                 .tr("No profiles yet. Set up the sound, microphone and lighting, then make a profile from them.")
                 .to_owned();
             rows.note(ui, &s);
-        } else {
-            let mut head = rows.row(16.0);
-            head.take_left(18.0);
-            let font = onest(12.0, 400);
-            let s = self.tr.tr("Name").to_owned();
-            ui.label(head.take_left(200.0), &s, font, p::FAINT, Align::Start);
-            head.take_left(10.0);
-            let s = self
-                .tr
-                .tr("Games (program files, comma between them)")
-                .to_owned();
-            ui.label(head, &s, font, p::FAINT, Align::Start);
         }
-        let load = self.tr.tr("Load").to_owned();
-        let delete = self.tr.tr("Delete").to_owned();
-        let button = |ui: &mut Ui<'_>, s: &str| ui.text_width(s, onest(13.0, 600)).ceil() + 26.0;
-        let (load_w, delete_w) = (button(ui, &load), button(ui, &delete));
-        for (i, (name, games)) in list.iter().enumerate() {
-            let mut row = rows.row(PROFILE_ROW);
-            let dot = Rect::new(row.x, row.y + (row.h - 8.0) / 2.0, 8.0, 8.0);
-            let ink = if active == Some(i) {
-                accent
-            } else {
-                Color::hexa(0xFFFF_FF1F)
-            };
-            ui.canvas.round(dot, 4.0, ink, Color::NONE, 0.0);
-            row.take_left(18.0);
-            let edit = &mut self.device.edit;
-            let at = row.take_left(200.0);
-            if let Some(s) = widgets::field(ui, id("profile-name", i), at, (name, ""), edit, accent)
-            {
-                ask = Some(Ask::Rename(i, s));
+        self.ask_icons();
+        for i in 0..n {
+            if i > 0 {
+                rows.rule(ui);
             }
-            let at = (row.take_right(delete_w).x, row.y + 2.0);
-            if widgets::small_button(ui, id("profile-delete", i), at, &delete).0 {
-                ask = Some(Ask::Delete(i));
-            }
-            row.take_right(10.0);
-            let at = (row.take_right(load_w).x, row.y + 2.0);
-            if widgets::small_button(ui, id("profile-load", i), at, &load).0 {
-                ask = Some(Ask::Load(i));
-            }
-            row.take_right(10.0);
-            row.take_left(10.0);
-            let text = (games.as_str(), "cs2.exe, valorant.exe");
-            if let Some(s) = widgets::field(ui, id("profile-games", i), row, text, edit, accent) {
-                ask = Some(Ask::Games(i, s));
-            }
+            self.profile_card(ui, &mut rows, i, accent, &mut ask);
         }
+        rows.rule(ui);
 
+        let active = self.device.profiles.active_index();
         let row = rows.row(30.0);
         let s = self
             .tr
@@ -969,7 +1073,8 @@ impl Armorium {
             ask = Some(Ask::New);
         }
         if let Some(i) = active.filter(|_| self.device.dirty) {
-            let s = self.tr.tr_arg("Save changes to {}", &list[i].0);
+            let name = self.device.profiles.list[i].name.clone();
+            let s = self.tr.tr_arg("Save changes to {}", &name);
             let at = (new.right() + 8.0, row.y);
             if widgets::small_button(ui, id("profile-save", 0), at, &s).0 {
                 ask = Some(Ask::Save);
@@ -980,6 +1085,325 @@ impl Armorium {
             ui.changed();
         }
         self.plate_end(ui, 0, at, &rows)
+    }
+
+    /// One profile: its name, default, load and delete; what it loads;
+    /// its games; and the "Add a game" panel when it is open.
+    fn profile_card(
+        &mut self,
+        ui: &mut Ui<'_>,
+        rows: &mut Rows,
+        i: usize,
+        accent: Color,
+        ask: &mut Option<Ask>,
+    ) {
+        let d = &self.device;
+        let profile = &d.profiles.list[i];
+        let (name, parts) = (profile.name.clone(), profile.parts);
+        let games: Vec<(String, Option<String>)> = profile
+            .games
+            .iter()
+            .map(|g| {
+                let key = (!g.exe.is_empty()).then(|| icon_key(Path::new(&g.exe)));
+                (g.shown().to_owned(), key)
+            })
+            .collect();
+        let active = d.profiles.active_index() == Some(i);
+        let is_default = d.profiles.default_index() == Some(i);
+        let adding = d.adding == Some(i);
+
+        // Name, default, load, delete.
+        let mut row = rows.row(PROFILE_ROW);
+        let dot = Rect::new(row.x, row.y + (row.h - 8.0) / 2.0, 8.0, 8.0);
+        let ink = if active {
+            accent
+        } else {
+            Color::hexa(0xFFFF_FF1F)
+        };
+        ui.canvas.round(dot, 4.0, ink, Color::NONE, 0.0);
+        row.take_left(18.0);
+        let edit = &mut self.device.edit;
+        let at = row.take_left(220.0);
+        if let Some(s) = widgets::field(ui, id("profile-name", i), at, (&name, ""), edit, accent) {
+            *ask = Some(Ask::Rename(i, s));
+        }
+        row.take_left(10.0);
+        let s = self.tr.tr("Default").to_owned();
+        let w = ui.text_width(&s, onest(13.0, 600)).ceil() + 28.0;
+        let chip = Rect::new(row.x, row.y + 2.0, w, 30.0);
+        if widgets::chip(
+            ui,
+            id("profile-default", i),
+            chip,
+            &s,
+            is_default,
+            accent,
+            false,
+        ) {
+            *ask = Some(Ask::Default(i, !is_default));
+        }
+        let load = self.tr.tr("Load").to_owned();
+        let delete = self.tr.tr("Delete").to_owned();
+        let button = |ui: &mut Ui<'_>, s: &str| ui.text_width(s, onest(13.0, 600)).ceil() + 26.0;
+        let (load_w, delete_w) = (button(ui, &load), button(ui, &delete));
+        let at = (row.take_right(delete_w).x, row.y + 2.0);
+        if widgets::small_button(ui, id("profile-delete", i), at, &delete).0 {
+            *ask = Some(Ask::Delete(i));
+        }
+        row.take_right(10.0);
+        let at = (row.take_right(load_w).x, row.y + 2.0);
+        if widgets::small_button(ui, id("profile-load", i), at, &load).0 {
+            *ask = Some(Ask::Load(i));
+        }
+
+        // What loading it changes.
+        let mut row = rows.row(26.0);
+        row.take_left(18.0);
+        let s = self.tr.tr("Loads:").to_owned();
+        let w = ui.text_width(&s, onest(13.0, 400)).ceil() + 12.0;
+        ui.label(row.take_left(w), &s, onest(13.0, 400), p::DIM, Align::Start);
+        for (k, (label, mut on)) in [
+            ("Lighting", parts.light),
+            ("Sound", parts.sound),
+            ("Microphone", parts.mic),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let label = self.tr.tr(label).to_owned();
+            let at = (row.x, row.y);
+            let part = id("profile-part", i * 3 + k);
+            let (flipped, r) = widgets::check(ui, part, at, &label, &mut on, accent);
+            if flipped {
+                *ask = Some(Ask::Part(i, k as u8, on));
+            }
+            row.take_left(r.w + 16.0);
+        }
+
+        // Its games, as tiles that wrap, then "Add a game".
+        let font = onest(13.0, 500);
+        let add = self.tr.tr("+ Add a game").to_owned();
+        let add_w = ui.text_width(&add, onest(13.0, 600)).ceil() + 26.0;
+        let left = rows.stack.left() + 18.0;
+        let right = left - 18.0 + rows.w;
+        let widths: Vec<f32> = games
+            .iter()
+            .map(|(g, _)| 8.0 + 20.0 + 8.0 + ui.text_width(g, font).ceil().min(220.0) + 34.0)
+            .chain(Some(add_w))
+            .collect();
+        let mut spots = Vec::with_capacity(widths.len());
+        let (mut x, mut line) = (left, 0usize);
+        for w in &widths {
+            if x > left && x + w > right {
+                x = left;
+                line += 1;
+            }
+            spots.push((x, line));
+            x += w + 8.0;
+        }
+        let lines = line + 1;
+        let area = rows.row(lines as f32 * (TILE + 6.0) - 6.0);
+        let top = |line: usize| area.y + line as f32 * (TILE + 6.0);
+        for (k, ((game, key), &(x, line))) in games.iter().zip(&spots).enumerate() {
+            let r = Rect::new(x, top(line), widths[k], TILE);
+            let line_ink = Color::hexa(0xFFFF_FF14);
+            ui.canvas
+                .round(r, 6.0, Color::hexa(0xFFFF_FF0A), line_ink, 1.0);
+            let pic = Rect::new(r.x + 8.0, r.y + 6.0, 20.0, 20.0);
+            self.draw_icon(ui, pic, game, key.as_deref());
+            let text = Rect::new(pic.right() + 8.0, r.y, r.w - 36.0 - 34.0, r.h);
+            ui.label(text, game, font, p::TEXT, Align::Start);
+            let cross = Rect::new(r.right() - 27.0, r.y + 5.0, 22.0, 22.0);
+            let gone = id("game-remove", i * 64 + k);
+            if widgets::icon_button(ui, gone, cross, widgets::icons::CLOSE, 14.0, false) {
+                *ask = Some(Ask::RemoveGame(i, k));
+            }
+        }
+        let (x, line) = spots[games.len()];
+        if widgets::small_button(ui, id("game-add", i), (x, top(line) + 1.0), &add).0 {
+            *ask = Some(Ask::Adding(if adding { None } else { Some(i) }));
+        }
+
+        if adding {
+            self.add_game_panel(ui, rows, i, accent, ask);
+        }
+    }
+
+    /// Under a profile: a search over the installed games, and picking or
+    /// typing a program for anything not found.
+    fn add_game_panel(
+        &mut self,
+        ui: &mut Ui<'_>,
+        rows: &mut Rows,
+        i: usize,
+        accent: Color,
+        ask: &mut Option<Ask>,
+    ) {
+        let left = rows.stack.left() + 18.0;
+        let w = rows.w - 18.0;
+        let search = id("game-search", i);
+        if self.device.focus_search {
+            self.device.focus_search = false;
+            ui.focus(Some(search));
+            self.device.edit = Some((search, TextEdit::new(&self.device.search)));
+            ui.changed();
+        }
+        let r = rows.row(34.0);
+        let field = Rect::new(left, r.y, w, r.h);
+        let hint = self
+            .tr
+            .tr("Search installed games, or type a program (game.exe)")
+            .to_owned();
+        let shown = self.device.search.clone();
+        let edit = &mut self.device.edit;
+        let entered = widgets::field(ui, search, field, (&shown, &hint), edit, accent);
+        // The list follows what is typed, key by key.
+        let typed = match &self.device.edit {
+            Some((e, t)) if *e == search => t.text.clone(),
+            _ => entered.clone().unwrap_or(shown),
+        };
+        let query = typed.trim().to_lowercase();
+        self.device.search = typed;
+
+        let found: Vec<&Installed> = self
+            .device
+            .installed
+            .iter()
+            .flatten()
+            .filter(|g| query.is_empty() || g.name.to_lowercase().contains(&query))
+            .collect();
+        if let Some(text) = entered.filter(|t| !t.trim().is_empty()) {
+            let t = text.trim();
+            let program = t.to_lowercase().ends_with(".exe") || t.contains(['\\', '/']);
+            *ask = Some(Ask::AddGame(
+                i,
+                match found.first() {
+                    Some(g) if !program => as_game(g),
+                    _ => Game::program(t),
+                },
+            ));
+        }
+
+        let note_at = |rows: &mut Rows, ui: &mut Ui<'_>, s: &str| {
+            let h = note_height(ui, s, w);
+            let r = rows.row(h);
+            note(ui, Rect::new(left, r.y, w, h), s);
+        };
+        if self.device.scanning {
+            let s = self.tr.tr("Looking for installed games...").to_owned();
+            note_at(rows, ui, &s);
+        } else if found.is_empty() {
+            let s = if self.device.installed.as_ref().is_some_and(Vec::is_empty) {
+                self.tr.tr("No installed games were found (Steam, Epic Games, GOG, Ubisoft Connect, Riot, Battle.net, EA app). Pick the game's program, or type its file name and press Enter.")
+            } else {
+                self.tr.tr("Nothing found. Pick the game's program, or type its file name and press Enter.")
+            }
+            .to_owned();
+            note_at(rows, ui, &s);
+        }
+        let mut picked = None;
+        for (k, g) in found.iter().take(SHOWN_GAMES).enumerate() {
+            let r = rows.row(34.0);
+            let r = Rect::new(left, r.y, w, r.h);
+            let row_id = id("game-found", i * 256 + k);
+            let resp = ui.interact(row_id, r);
+            let hover = ui.fade(row_id, r, resp.hovered, widgets::HOVER_TIME);
+            ui.canvas
+                .round(r, 6.0, p::HOVER.fade(hover), Color::NONE, 0.0);
+            let key = g.exe.as_deref().map(icon_key);
+            let pic = Rect::new(r.x + 10.0, r.y + 5.0, 24.0, 24.0);
+            let from = self.tr.tr(g.from).to_owned();
+            let small = onest(12.0, 400);
+            let from_w = ui.text_width(&from, small).ceil();
+            let name_w = r.w - 10.0 - 24.0 - 10.0 - from_w - 24.0;
+            let name_r = Rect::new(pic.right() + 10.0, r.y, name_w, r.h);
+            self.draw_icon(ui, pic, &g.name, key.as_deref());
+            ui.label(name_r, &g.name, onest(14.0, 500), p::TEXT, Align::Start);
+            let from_r = Rect::new(r.right() - 12.0 - from_w, r.y, from_w, r.h);
+            ui.label(from_r, &from, small, p::FAINT, Align::Start);
+            if resp.clicked {
+                picked = Some(as_game(g));
+            }
+        }
+        if found.len() > SHOWN_GAMES {
+            let more = found.len() - SHOWN_GAMES;
+            let s = self.tr.tr_arg("{} more: type to narrow the list.", &more);
+            note_at(rows, ui, &s);
+        }
+        if let Some(g) = picked {
+            *ask = Some(Ask::AddGame(i, g));
+        }
+
+        let r = rows.row(30.0);
+        let mut x = left;
+        if cfg!(windows) {
+            let s = self.tr.tr("Pick a program...").to_owned();
+            let (clicked, b) = widgets::small_button(ui, id("game-pick", i), (x, r.y), &s);
+            if clicked {
+                self.pick_game(i);
+            }
+            x = b.right() + 8.0;
+        }
+        let s = self.tr.tr("Close").to_owned();
+        if widgets::small_button(ui, id("game-close", i), (x, r.y), &s).0 {
+            *ask = Some(Ask::Adding(None));
+        }
+    }
+
+    /// A program's icon in `r`, or the first letter of `name` on a tile.
+    fn draw_icon(&self, ui: &mut Ui<'_>, r: Rect, name: &str, key: Option<&str>) {
+        if let Some(Some(img)) = key.and_then(|k| self.device.icons.get(k)) {
+            ui.canvas.image(img, r);
+            return;
+        }
+        ui.canvas
+            .round(r, 5.0, Color::hexa(0xFFFF_FF14), Color::NONE, 0.0);
+        let letter: String = name
+            .chars()
+            .find(|c| c.is_alphanumeric())
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .collect();
+        ui.label(r, &letter, tektur(r.h * 0.55, 600), p::DIM, Align::Center);
+    }
+
+    /// Asks for the icons of the profiles' games not looked at yet.
+    fn ask_icons(&mut self) {
+        let d = &mut self.device;
+        let mut want = Vec::new();
+        for g in d.profiles.list.iter().flat_map(|p| &p.games) {
+            if g.exe.is_empty() {
+                continue;
+            }
+            let key = icon_key(Path::new(&g.exe));
+            if !d.icons.contains_key(&key) {
+                d.icons.insert(key.clone(), None);
+                want.push((key, PathBuf::from(&g.exe)));
+            }
+        }
+        if want.is_empty() {
+            return;
+        }
+        let tell = self.tell();
+        std::thread::spawn(move || {
+            let icons = want
+                .into_iter()
+                .map(|(key, exe)| (key, games::icon(&exe, 32)))
+                .collect();
+            tell.news(News::Icons(icons));
+        });
+    }
+
+    /// "Pick a program...": the system's file dialog, off the window's
+    /// thread.
+    fn pick_game(&self, i: usize) {
+        let tell = self.tell();
+        let title = self.tr.tr("The game's program").to_owned();
+        std::thread::spawn(move || {
+            if let Some(path) = pick(&title, ("Programs", &["exe"])) {
+                tell.news(News::Picked(i, path));
+            }
+        });
     }
 
     /// The driver's line and what can be done about it.

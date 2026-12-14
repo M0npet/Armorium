@@ -750,3 +750,47 @@ msgstr "Розмір інтерфейсу"
 
 msgid "Makes everything in the window bigger or smaller, on top of the display's own scale."
 msgstr "Робить усе у вікні більшим або меншим, поверх масштабу самого екрана."
+
+# Profiles follow the game in front (armorium-app)
+
+msgid "A profile keeps this device's equaliser, effects, microphone and lighting. While a game's window is in front, its profile is loaded; switch away from the game and the default profile, or what was there before, comes back."
+msgstr "Профіль зберігає еквалайзер, ефекти, мікрофон і підсвітку цього пристрою. Поки вікно гри на передньому плані, вмикається її профіль; перейдіть з гри — і повернеться профіль за замовчуванням або те, що було до гри."
+
+msgid "Default"
+msgstr "За замовчуванням"
+
+msgid "Loads:"
+msgstr "Вмикає:"
+
+msgid "+ Add a game"
+msgstr "+ Додати гру"
+
+msgid "Search installed games, or type a program (game.exe)"
+msgstr "Пошук серед встановлених ігор або назва програми (game.exe)"
+
+msgid "Looking for installed games..."
+msgstr "Шукаю встановлені ігри..."
+
+msgid "No installed games were found (Steam, Epic Games, GOG, Ubisoft Connect, Riot, Battle.net, EA app). Pick the game's program, or type its file name and press Enter."
+msgstr "Встановлених ігор не знайдено (Steam, Epic Games, GOG, Ubisoft Connect, Riot, Battle.net, EA app). Виберіть програму гри або введіть назву її файлу й натисніть Enter."
+
+msgid "Nothing found. Pick the game's program, or type its file name and press Enter."
+msgstr "Нічого не знайдено. Виберіть програму гри або введіть назву її файлу й натисніть Enter."
+
+msgid "{} more: type to narrow the list."
+msgstr "Ще {}: друкуйте, щоб звузити список."
+
+msgid "Pick a program..."
+msgstr "Вибрати програму..."
+
+msgid "Close"
+msgstr "Закрити"
+
+msgid "The game's program"
+msgstr "Програма гри"
+
+msgid "Default profile on: {}"
+msgstr "Увімкнено профіль за замовчуванням: {}"
+
+msgid "The game went to the background: the settings from before are back."
+msgstr "Гра на задньому плані: повернулися налаштування, що були до неї."

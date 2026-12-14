@@ -750,3 +750,47 @@ msgstr "Größe der Oberfläche"
 
 msgid "Makes everything in the window bigger or smaller, on top of the display's own scale."
 msgstr "Macht alles im Fenster größer oder kleiner, zusätzlich zur Skalierung des Bildschirms."
+
+# Profiles follow the game in front (armorium-app)
+
+msgid "A profile keeps this device's equaliser, effects, microphone and lighting. While a game's window is in front, its profile is loaded; switch away from the game and the default profile, or what was there before, comes back."
+msgstr "Ein Profil speichert Equalizer, Effekte, Mikrofon und Beleuchtung dieses Geräts. Solange das Fenster eines Spiels im Vordergrund ist, ist sein Profil geladen; wechseln Sie aus dem Spiel, kommt das Standardprofil zurück oder das, was vorher eingestellt war."
+
+msgid "Default"
+msgstr "Standard"
+
+msgid "Loads:"
+msgstr "Lädt:"
+
+msgid "+ Add a game"
+msgstr "+ Spiel hinzufügen"
+
+msgid "Search installed games, or type a program (game.exe)"
+msgstr "Installierte Spiele suchen oder ein Programm eingeben (game.exe)"
+
+msgid "Looking for installed games..."
+msgstr "Suche installierte Spiele..."
+
+msgid "No installed games were found (Steam, Epic Games, GOG, Ubisoft Connect, Riot, Battle.net, EA app). Pick the game's program, or type its file name and press Enter."
+msgstr "Keine installierten Spiele gefunden (Steam, Epic Games, GOG, Ubisoft Connect, Riot, Battle.net, EA app). Wählen Sie das Programm des Spiels oder geben Sie seinen Dateinamen ein und drücken Sie Enter."
+
+msgid "Nothing found. Pick the game's program, or type its file name and press Enter."
+msgstr "Nichts gefunden. Wählen Sie das Programm des Spiels oder geben Sie seinen Dateinamen ein und drücken Sie Enter."
+
+msgid "{} more: type to narrow the list."
+msgstr "{} weitere: tippen Sie, um die Liste einzugrenzen."
+
+msgid "Pick a program..."
+msgstr "Programm wählen..."
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "The game's program"
+msgstr "Programm des Spiels"
+
+msgid "Default profile on: {}"
+msgstr "Standardprofil an: {}"
+
+msgid "The game went to the background: the settings from before are back."
+msgstr "Das Spiel ist im Hintergrund: Die vorherigen Einstellungen sind zurück."

@@ -86,7 +86,7 @@ fn list(p: &Profiles) {
         let games = if x.games.is_empty() {
             String::new()
         } else {
-            format!("  games: {}", x.games.join(", "))
+            format!("  games: {}", x.games_text())
         };
         println!("{mark} {}{games}", x.name);
     }

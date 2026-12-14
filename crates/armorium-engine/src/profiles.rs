@@ -1,6 +1,7 @@
 //! Profiles: named snapshots of a device's sound — equaliser, effects and
 //! microphone — and, if the app adds it, its lighting; loaded by hand or
-//! switched to automatically while a game runs.
+//! switched to automatically while a game's window is in front. One
+//! profile may be the default: it is loaded when no game is in front.
 //!
 //! The live settings stay where the engine reads them (see the crate
 //! docs); a profile is only a copy. Loading one writes its copy back into
@@ -10,8 +11,11 @@
 //! ```text
 //! auto=1
 //! active=Shooters
+//! default=Everyday
 //! [Shooters]
-//! games=cs2.exe,valorant-win64-shipping.exe
+//! parts=sound,mic
+//! game=Counter-Strike 2<TAB>D:\Steam\...\cs2.exe<TAB>D:\Steam\steamapps\common\Counter-Strike Global Offensive
+//! game=<TAB>valorant.exe<TAB>
 //! eq=1,0,4,3,...
 //! sound=2,4,30,0,0,...
 //! voice=1,80,1,-50,...
@@ -19,7 +23,12 @@
 //! ```
 //!
 //! `light=` belongs to the app (its own lighting format); this crate only
-//! keeps it.
+//! keeps it. `parts=` lists what loading the profile changes (all three
+//! when the line is missing). A `game=` line is the shown name, the
+//! program (a full path or just a file name) and the folder the game is
+//! installed in (any program under it counts), separated by tabs. Files
+//! from older versions have `games=cs2.exe,valorant` instead; they are
+//! read as programs without a name or folder.
 //!
 //! Unknown lines and damaged values are skipped, so a hand-edited file
 //! never stops the app.
@@ -38,14 +47,173 @@ pub const MAX_PROFILES: usize = 20;
 /// Longest profile name, in characters.
 pub const MAX_NAME: usize = 40;
 
+/// A game that loads a profile while its window is in front.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Game {
+    /// Shown name (`Counter-Strike 2`); empty: the program's file name.
+    pub name: String,
+    /// The program: a full path, or only a file name (`cs2.exe`;
+    /// `valorant` also matches `valorant.exe`).
+    pub exe: String,
+    /// The folder the game is installed in; any program under it counts
+    /// as the game. Empty: only `exe`. Too short a folder (a drive,
+    /// `C:\Games`) is ignored, so one game can't take over a whole disk.
+    pub folder: String,
+}
+
+/// A path for comparing: lower case, `/` between parts, none at the end.
+fn norm(path: &str) -> String {
+    path.trim()
+        .trim_matches('"')
+        .replace('\\', "/")
+        .trim_end_matches('/')
+        .to_lowercase()
+}
+
+/// The last part of a path.
+fn file_name(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
+impl Game {
+    /// A game known only by its program (typed in or picked as a file).
+    pub fn program(exe: &str) -> Self {
+        let exe = exe.trim().trim_matches('"').trim();
+        Self {
+            exe: if exe.contains(['\\', '/']) {
+                exe.to_string()
+            } else {
+                exe.to_lowercase()
+            },
+            ..Self::default()
+        }
+    }
+
+    /// The name to show: its own, or the program's file name.
+    pub fn shown(&self) -> &str {
+        if self.name.is_empty() {
+            file_name(&self.exe)
+        } else {
+            &self.name
+        }
+    }
+
+    /// The folder, if it is deep enough to stand for one game.
+    fn own_folder(&self) -> Option<String> {
+        let f = norm(&self.folder);
+        (f.split('/').filter(|p| !p.is_empty()).count() >= 3).then_some(f)
+    }
+
+    /// Whether `program` (a full path, or only a file name where the path
+    /// isn't known) is this game.
+    pub fn matches(&self, program: &str) -> bool {
+        let program = norm(program);
+        if program.is_empty() {
+            return false;
+        }
+        if let Some(folder) = self.own_folder() {
+            if program.starts_with(&format!("{folder}/")) {
+                return true;
+            }
+        }
+        if self.exe.is_empty() {
+            return false;
+        }
+        let exe = norm(&self.exe);
+        if exe.contains('/') && program.contains('/') {
+            return exe == program;
+        }
+        game_matches(file_name(&exe), file_name(&program))
+    }
+
+    /// The `game=` value.
+    fn to_value(&self) -> String {
+        let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+        format!(
+            "{}\t{}\t{}",
+            clean(&self.name),
+            clean(&self.exe),
+            clean(&self.folder)
+        )
+    }
+
+    /// Reads [`to_value`](Self::to_value); `None` when it names nothing.
+    fn from_value(value: &str) -> Option<Self> {
+        let mut parts = value.split('\t');
+        let name = clean_name(parts.next().unwrap_or(""));
+        let exe = parts.next().unwrap_or("").trim();
+        let folder = parts.next().unwrap_or("").trim().to_string();
+        let mut g = if exe.is_empty() {
+            Self::default()
+        } else {
+            Self::program(exe)
+        };
+        g.name = name;
+        g.folder = folder;
+        (!g.exe.is_empty() || !g.folder.is_empty()).then_some(g)
+    }
+
+    /// Whether `other` is the same game (same program and folder).
+    pub fn same(&self, other: &Self) -> bool {
+        norm(&self.exe) == norm(&other.exe) && norm(&self.folder) == norm(&other.folder)
+    }
+}
+
+/// What loading a profile changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Parts {
+    /// The lighting (only if the profile has one).
+    pub light: bool,
+    /// The equaliser and the effects.
+    pub sound: bool,
+    /// The microphone's voice chain.
+    pub mic: bool,
+}
+
+impl Default for Parts {
+    fn default() -> Self {
+        Self {
+            light: true,
+            sound: true,
+            mic: true,
+        }
+    }
+}
+
+impl Parts {
+    /// The `parts=` value.
+    fn to_value(self) -> String {
+        [
+            (self.light, "light"),
+            (self.sound, "sound"),
+            (self.mic, "mic"),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, n)| *n)
+        .collect::<Vec<_>>()
+        .join(",")
+    }
+
+    fn from_value(value: &str) -> Self {
+        let has = |n| value.split(',').any(|p| p.trim() == n);
+        Self {
+            light: has("light"),
+            sound: has("sound"),
+            mic: has("mic"),
+        }
+    }
+}
+
 /// One named snapshot.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Profile {
     /// Shown name, unique per device (case-insensitive).
     pub name: String,
-    /// Program file names (`cs2.exe`) that switch to this profile while
-    /// they run; lower case.
-    pub games: Vec<String>,
+    /// Games that load this profile while their window is in front.
+    pub games: Vec<Game>,
+    /// What loading it changes.
+    pub parts: Parts,
     /// Equaliser.
     pub eq: EqState,
     /// Effects after the equaliser.
@@ -109,10 +277,53 @@ impl Profile {
         self.voice = live.voice;
     }
 
-    /// Whether `exe` (a program file name, any case) is one of its games.
-    pub fn has_game(&self, exe: &str) -> bool {
-        let exe = exe.to_lowercase();
-        self.games.iter().any(|g| game_matches(g, &exe))
+    /// What loading this profile over `live` gives: only its parts
+    /// change.
+    pub fn merge(&self, mut live: Live) -> Live {
+        if self.parts.sound {
+            live.eq = self.eq.clone();
+            live.sound = self.sound.clone();
+        }
+        if self.parts.mic {
+            live.voice = self.voice.clone();
+        }
+        live
+    }
+
+    /// Whether `live` already is what this profile loads (its parts only).
+    pub fn holds(&self, live: &Live) -> bool {
+        (!self.parts.sound || (self.eq == live.eq && self.sound == live.sound))
+            && (!self.parts.mic || self.voice == live.voice)
+    }
+
+    /// The lighting loading this profile sets, if any.
+    pub fn light_to_load(&self) -> Option<&str> {
+        self.light.as_deref().filter(|_| self.parts.light)
+    }
+
+    /// Whether `program` (a full path or a file name, any case) is one of
+    /// its games.
+    pub fn has_game(&self, program: &str) -> bool {
+        self.games.iter().any(|g| g.matches(program))
+    }
+
+    /// Adds `game` unless it is there already; true when added.
+    pub fn add_game(&mut self, game: Game) -> bool {
+        if self.games.iter().any(|g| g.same(&game)) {
+            return false;
+        }
+        self.games.push(game);
+        true
+    }
+
+    /// The games as text, for a single line (`cs2.exe, valorant.exe`).
+    pub fn games_text(&self) -> String {
+        self.games
+            .iter()
+            .map(|g| file_name(&g.exe).to_string())
+            .filter(|g| !g.is_empty())
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 }
 
@@ -149,7 +360,9 @@ pub struct Profiles {
     pub list: Vec<Profile>,
     /// Name of the profile loaded last, if any.
     pub active: Option<String>,
-    /// Switch profiles while their games run.
+    /// Name of the profile loaded when no game is in front, if any.
+    pub default: Option<String>,
+    /// Switch profiles while their games are in front.
     pub auto: bool,
 }
 
@@ -158,6 +371,7 @@ impl Default for Profiles {
         Self {
             list: Vec::new(),
             active: None,
+            default: None,
             auto: true,
         }
     }
@@ -184,21 +398,14 @@ pub fn game_matches(game: &str, exe: &str) -> bool {
     game == exe || (!game.contains('.') && exe.strip_suffix(".exe") == Some(game))
 }
 
-/// Game list from text like `cs2.exe, C:\Games\x.exe; dota2`: file names
-/// only, lower case, without duplicates.
-pub fn parse_games(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+/// Games from text like `cs2.exe, C:\Games\x.exe; dota2`: programs
+/// without a name or folder, without duplicates.
+pub fn parse_games(text: &str) -> Vec<Game> {
+    let mut out: Vec<Game> = Vec::new();
     for part in text.split([',', ';', '\n']) {
-        let name = part
-            .trim()
-            .trim_matches('"')
-            .rsplit(['\\', '/'])
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_lowercase();
-        if !name.is_empty() && !out.contains(&name) {
-            out.push(name);
+        let g = Game::program(part);
+        if !g.exe.is_empty() && !out.iter().any(|o| o.same(&g)) {
+            out.push(g);
         }
     }
     out
@@ -238,6 +445,7 @@ impl Profiles {
         let mut s = Self::default();
         let mut cur: Option<Profile> = None;
         let mut active = None;
+        let mut default = None;
         let flush = |s: &mut Self, p: Option<Profile>| {
             if let Some(p) = p {
                 if s.index(&p.name).is_none() && s.list.len() < MAX_PROFILES {
@@ -261,11 +469,23 @@ impl Profiles {
             let Some((key, value)) = line.split_once('=') else {
                 continue;
             };
-            let (key, value) = (key.trim(), value.trim());
+            // A game's empty name is a leading tab: kept for `game=`.
+            let (key, raw, value) = (key.trim(), value, value.trim());
             match (&mut cur, key) {
                 (None, "auto") => s.auto = value == "1",
                 (None, "active") => active = Some(value.to_string()),
-                (Some(p), "games") => p.games = parse_games(value),
+                (None, "default") => default = Some(value.to_string()),
+                (Some(p), "games") => {
+                    for g in parse_games(value) {
+                        p.add_game(g);
+                    }
+                }
+                (Some(p), "game") => {
+                    if let Some(g) = Game::from_value(raw) {
+                        p.add_game(g);
+                    }
+                }
+                (Some(p), "parts") => p.parts = Parts::from_value(value),
                 (Some(p), "eq") => p.eq = EqState::parse(value).unwrap_or_default(),
                 (Some(p), "sound") => p.sound = SoundState::parse(value).unwrap_or_default(),
                 (Some(p), "voice") => p.voice = VoiceState::parse(value).unwrap_or_default(),
@@ -275,6 +495,7 @@ impl Profiles {
         }
         flush(&mut s, cur);
         s.active = active.and_then(|a| s.index(&a).map(|i| s.list[i].name.clone()));
+        s.default = default.and_then(|a| s.index(&a).map(|i| s.list[i].name.clone()));
         s
     }
 
@@ -284,11 +505,19 @@ impl Profiles {
         if let Some(a) = &self.active {
             t += &format!("active={a}\n");
         }
+        if let Some(d) = &self.default {
+            t += &format!("default={d}\n");
+        }
         for p in &self.list {
+            t += &format!("[{}]\n", p.name);
+            if p.parts != Parts::default() {
+                t += &format!("parts={}\n", p.parts.to_value());
+            }
+            for g in &p.games {
+                t += &format!("game={}\n", g.to_value());
+            }
             t += &format!(
-                "[{}]\ngames={}\neq={}\nsound={}\nvoice={}\n",
-                p.name,
-                p.games.join(","),
+                "eq={}\nsound={}\nvoice={}\n",
                 p.eq.to_text(),
                 p.sound.to_text(),
                 p.voice.to_text()
@@ -309,6 +538,16 @@ impl Profiles {
     /// Place of the active profile.
     pub fn active_index(&self) -> Option<usize> {
         self.active.as_deref().and_then(|a| self.index(a))
+    }
+
+    /// Place of the default profile.
+    pub fn default_index(&self) -> Option<usize> {
+        self.default.as_deref().and_then(|a| self.index(a))
+    }
+
+    /// Makes profile `i` the default (`None`: no default).
+    pub fn set_default(&mut self, i: Option<usize>) {
+        self.default = i.and_then(|i| self.list.get(i)).map(|p| p.name.clone());
     }
 
     /// A name like "Profile 3" that no profile has yet.
@@ -366,6 +605,9 @@ impl Profiles {
         if self.active_index() == Some(i) {
             self.active = Some(name.clone());
         }
+        if self.default_index() == Some(i) {
+            self.default = Some(name.clone());
+        }
         self.list[i].name = name;
         Ok(())
     }
@@ -382,8 +624,16 @@ impl Profiles {
         if self.active_index() == Some(i) {
             self.active = None;
         }
+        if self.default_index() == Some(i) {
+            self.default = None;
+        }
         self.list.remove(i);
         Ok(())
+    }
+
+    /// The first profile that has `program` (the one in front) as a game.
+    pub fn for_program(&self, program: &str) -> Option<usize> {
+        self.list.iter().position(|p| p.has_game(program))
     }
 
     /// The first profile with a game among `running` (program file names).
@@ -396,9 +646,16 @@ impl Profiles {
         })
     }
 
-    /// Every game of every profile (what to look for among processes).
+    /// The program file names of every profile's games (what to look for
+    /// among processes).
     pub fn all_games(&self) -> Vec<String> {
-        let mut g: Vec<String> = self.list.iter().flat_map(|p| p.games.clone()).collect();
+        let mut g: Vec<String> = self
+            .list
+            .iter()
+            .flat_map(|p| &p.games)
+            .map(|g| file_name(&g.exe).to_lowercase())
+            .filter(|g| !g.is_empty())
+            .collect();
         g.sort();
         g.dedup();
         g
@@ -421,15 +678,83 @@ mod tests {
     fn names_and_games_are_cleaned() {
         assert_eq!(clean_name("  Game\n night  "), "Game  night");
         assert_eq!(clean_name(&"x".repeat(60)).len(), MAX_NAME);
+        let exes: Vec<String> =
+            parse_games(r#" CS2.exe, "C:\Games\Dota 2\dota2.exe"; ,cs2.exe; /usr/bin/hl2"#)
+                .into_iter()
+                .map(|g| g.exe)
+                .collect();
         assert_eq!(
-            parse_games(r#" CS2.exe, "C:\Games\Dota 2\dota2.exe"; ,cs2.exe; /usr/bin/hl2"#),
-            ["cs2.exe", "dota2.exe", "hl2"]
+            exes,
+            ["cs2.exe", r"C:\Games\Dota 2\dota2.exe", "/usr/bin/hl2"]
         );
         let p = Profile {
-            games: parse_games("valorant, game.exe"),
+            games: parse_games("valorant, game.exe, D:\\x\\Dota2.exe"),
             ..Profile::default()
         };
         assert!(p.has_game("VALORANT.exe") && p.has_game("Game.EXE") && !p.has_game("val.exe"));
+        assert!(p.has_game(r"C:\Some\Where\valorant.exe"));
+        // A full path must match as a path, but a bare name still matches.
+        assert!(p.has_game(r"d:/X/dota2.EXE") && p.has_game("dota2.exe"));
+        assert!(!p.has_game(r"E:\other\dota2.exe"));
+    }
+
+    #[test]
+    fn games_by_folder() {
+        let g = Game {
+            name: "Counter-Strike 2".into(),
+            exe: r"D:\Steam\steamapps\common\CS2\game\bin\win64\cs2.exe".into(),
+            folder: r"D:\Steam\steamapps\common\CS2\".into(),
+        };
+        assert!(g.matches(r"d:\steam\steamapps\common\cs2\game\bin\win64\cs2.exe"));
+        assert!(g.matches(r"D:/Steam/steamapps/common/CS2/launcher.exe"));
+        assert!(!g.matches(r"D:\Steam\steamapps\common\CS2x\a.exe"));
+        assert!(!g.matches(r"D:\Steam\steam.exe"));
+        assert!(!g.matches(""));
+        assert_eq!(g.shown(), "Counter-Strike 2");
+        // A folder this short would take in a whole disk: only the program counts.
+        let wide = Game {
+            exe: "game.exe".into(),
+            folder: r"C:\Games".into(),
+            ..Game::default()
+        };
+        assert!(!wide.matches(r"C:\Games\Other\other.exe"));
+        assert!(wide.matches(r"C:\Games\Mine\game.exe"));
+        assert_eq!(wide.shown(), "game.exe");
+        let linux = Game {
+            folder: "/home/mk/Games/osu".into(),
+            ..Game::default()
+        };
+        assert!(linux.matches("/home/mk/Games/osu/osu!.exe"));
+        assert!(!linux.matches("/usr/bin/bash"));
+    }
+
+    #[test]
+    fn parts_and_default() {
+        let mut s = Profiles::default();
+        s.add("Day", live(1.0)).unwrap();
+        s.add("Night", live(7.0)).unwrap();
+        s.set_default(Some(0));
+        assert_eq!(s.default_index(), Some(0));
+        s.rename(0, "Everyday").unwrap();
+        assert_eq!(s.default.as_deref(), Some("Everyday"));
+        // Only the parts that are on change, and only they count.
+        let p = &mut s.list[1];
+        p.parts.mic = false;
+        p.light = Some("x".into());
+        let before = live(1.0);
+        let mut other_mic = before.clone();
+        other_mic.voice.apply_preset(0);
+        let after = p.merge(other_mic.clone());
+        assert_eq!(after.sound, p.sound);
+        assert_eq!(after.voice, other_mic.voice);
+        assert!(p.holds(&after));
+        assert!(!p.holds(&before));
+        assert_eq!(p.light_to_load(), Some("x"));
+        p.parts.light = false;
+        assert_eq!(p.light_to_load(), None);
+        s.delete(0).unwrap();
+        assert_eq!(s.default, None);
+        assert_eq!(s.default_index(), None);
     }
 
     #[test]
@@ -466,8 +791,33 @@ mod tests {
         s.list[1].games = parse_games("cs2.exe, valorant");
         s.list[0].games = parse_games("spotify.exe, cs2.exe");
         s.list[0].light = Some("0,FF0000,0000FF,0.5,1,1".into());
+        s.list[0].parts = Parts {
+            light: false,
+            sound: true,
+            mic: false,
+        };
+        assert!(s.list[1].add_game(Game {
+            name: "Elden\tRing".into(),
+            exe: r"E:\Games\ELDEN RING\Game\eldenring.exe".into(),
+            folder: r"E:\Games\ELDEN RING".into(),
+        }));
+        assert!(!s.list[1].add_game(Game::program("CS2.EXE")));
+        s.set_default(Some(1));
         let back = Profiles::parse(&s.to_text());
+        assert_eq!(back.list[1].games[2].name, "Elden Ring");
+        s.list[1].games[2].name = "Elden Ring".into();
         assert_eq!(back, s);
+        assert_eq!(
+            s.for_program(r"e:\games\elden ring\game\eldenring.exe"),
+            Some(1)
+        );
+        assert_eq!(s.for_program(r"C:\x\CS2.exe"), Some(0));
+        assert_eq!(s.for_program("notepad.exe"), None);
+        assert_eq!(s.list[1].games_text(), "cs2.exe, valorant, eldenring.exe");
+        // Files from before 0.0.5 list programs on one line.
+        let old = Profiles::parse("auto=1\n[A]\ngames=cs2.exe,valorant\n");
+        assert_eq!(old.list[0].games, parse_games("cs2.exe, valorant"));
+        assert_eq!(old.list[0].parts, Parts::default());
         // The first profile in the list wins when both games run.
         assert_eq!(
             s.for_games(&["explorer.exe", "CS2.exe"]),
@@ -475,7 +825,10 @@ mod tests {
         );
         assert_eq!(s.for_games(&["valorant.exe"]), Some((1, "valorant.exe")));
         assert_eq!(s.for_games(&["notepad.exe"]), None);
-        assert_eq!(s.all_games(), ["cs2.exe", "spotify.exe", "valorant"]);
+        assert_eq!(
+            s.all_games(),
+            ["cs2.exe", "eldenring.exe", "spotify.exe", "valorant"]
+        );
         // Damaged lines are skipped, unknown active names dropped.
         let t = "auto=0\nactive=Nope\n[A]\neq=broken\njunk\n[A]\n[]\n[B]\ngames=x.exe\n";
         let p = Profiles::parse(t);

@@ -156,7 +156,7 @@ impl Ctl {
         ui.set_profile_games(ModelRc::new(VecModel::from(
             p.list
                 .iter()
-                .map(|x| SharedString::from(x.games.join(", ")))
+                .map(|x| SharedString::from(x.games_text()))
                 .collect::<Vec<_>>(),
         )));
         let active = p.active_index();

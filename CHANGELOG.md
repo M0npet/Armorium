@@ -7,6 +7,25 @@ version may change settings files or the command line).
 
 ## [Unreleased]
 
+### Added
+
+- Profiles follow the game whose window is in front, not every game that
+  runs: Alt+Tab out of a game and its profile goes, come back and it
+  returns (`armorium-app`).
+- A default profile: it is loaded when no game is in front.
+- Ticks for what a profile loads: lighting, sound, microphone.
+- Games are added from the ones installed on this PC (Steam, Epic Games,
+  GOG, Ubisoft Connect, Riot; Battle.net and EA app games from the
+  Windows list of installed programs), with their names and icons; any
+  program in a game's folder counts. A program can still be picked or
+  typed in.
+
+### Changed
+
+- The profiles file keeps each game as `game=name<TAB>program<TAB>folder`
+  and gets `default=` and `parts=` lines; files with the old `games=`
+  line are still read.
+
 ## [0.0.4] - 2026-12-07
 
 ### Fixed

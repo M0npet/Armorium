@@ -58,6 +58,28 @@ impl Image {
         })
     }
 
+    /// A picture from straight (not premultiplied) RGBA pixels, top row
+    /// first: an icon taken from a program, say.
+    ///
+    /// # Errors
+    ///
+    /// When the size is zero or `rgba` isn't `w * h * 4` bytes.
+    pub fn from_rgba(w: u32, h: u32, rgba: &[u8]) -> Result<Self, String> {
+        let mut src = Pixmap::new(w, h).ok_or("empty picture")?;
+        if rgba.len() != src.data().len() {
+            return Err(format!("{} bytes for {w}x{h} pixels", rgba.len()));
+        }
+        for (to, from) in src.data_mut().chunks_exact_mut(4).zip(rgba.chunks_exact(4)) {
+            let a = u16::from(from[3]);
+            let pre = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
+            to.copy_from_slice(&[pre(from[0]), pre(from[1]), pre(from[2]), from[3]]);
+        }
+        Ok(Self {
+            src,
+            scaled: RefCell::new(None),
+        })
+    }
+
     /// Width divided by height.
     pub fn aspect(&self) -> f32 {
         self.src.width() as f32 / self.src.height() as f32
