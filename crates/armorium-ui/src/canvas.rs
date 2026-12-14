@@ -69,7 +69,9 @@ impl Image {
         if rgba.len() != src.data().len() {
             return Err(format!("{} bytes for {w}x{h} pixels", rgba.len()));
         }
-        for (to, from) in src.data_mut().chunks_exact_mut(4).zip(rgba.chunks_exact(4)) {
+        let (pixels, _) = src.data_mut().as_chunks_mut::<4>();
+        let (given, _) = rgba.as_chunks::<4>();
+        for (to, from) in pixels.iter_mut().zip(given) {
             let a = u16::from(from[3]);
             let pre = |c: u8| ((u16::from(c) * a + 127) / 255) as u8;
             to.copy_from_slice(&[pre(from[0]), pre(from[1]), pre(from[2]), from[3]]);
