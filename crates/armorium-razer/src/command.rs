@@ -222,10 +222,14 @@ pub fn get_idle() -> Report {
     Report::new(0x07, 0x83, 0x02)
 }
 
-/// `0x07/0x01`: low-battery warning level, 5–25 %.
+/// `0x07/0x01`: low-battery warning level in percent (at least 5 %).
+///
+/// OpenRazer stops at 25 %, but Razer Synapse 4 set 30 % on a `DeathAdder`
+/// V3 Pro and the device kept it, so there is no upper limit here; a
+/// device that does not take a value refuses it.
 pub fn set_low_battery(percent: u8) -> Report {
-    let raw = (u16::from(percent) * 255 / 100) as u8;
-    Report::new(0x07, 0x01, 0x01).with_args(&[raw.clamp(0x0C, 0x3F)])
+    let raw = (u16::from(percent.min(100)) * 255 / 100) as u8;
+    Report::new(0x07, 0x01, 0x01).with_args(&[raw.max(0x0C)])
 }
 
 /// `0x07/0x81`: low-battery warning level.
@@ -380,7 +384,7 @@ mod tests {
         assert_eq!(to_percent(255), 100);
         assert_eq!(to_percent(from_percent(37)), 37);
         assert_eq!(set_low_battery(1).args()[0], 0x0C);
-        assert_eq!(set_low_battery(50).args()[0], 0x3F);
+        assert_eq!(low_battery(&set_low_battery(30)), 30);
         assert_eq!(set_low_battery(15).args()[0], 38);
     }
 

@@ -16,7 +16,7 @@ pub const USAGE: &str = "\
                                         XxY) and the active one (1-5)
   razer poll <125|500|1000>             mouse: polling rate in Hz
   razer sleep <SECONDS>                 mouse: sleep after 60-900 s idle
-  razer low-battery <PERCENT>           mouse: warning level, 5-25 %
+  razer low-battery <PERCENT>           mouse: warning level (5 % or more)
   razer brightness <PERCENT>            keyboard: backlight 0-100 %
   razer light off|spectrum              keyboard: backlight effect
   razer light static <RRGGBB>
