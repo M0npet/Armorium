@@ -25,6 +25,12 @@ version may change settings files or the command line).
   low-battery level and battery on the DeathAdder V3 Pro, without Razer
   Synapse or a driver of Armorium's own (`armorium-razer`). `--dry-run`
   prints the requests. Not in the app yet.
+- `armorium razer actuation|rapid|continuous-rapid|snap-tap` set the
+  actuation point, Rapid Trigger and Snap Tap of the Huntsman V3 Pro;
+  `razer tracking` the lift-off and landing distance of the DeathAdder V3
+  Pro; `razer mic …` gain, mute, high-pass filter, limiter, auto gain,
+  noise gate, peaking light and dial of the Seiren V3 Chroma (its own
+  64-byte report).
 - Your own hotkeys are typed into a field that shows the keys as they are
   pressed; text fields have a caret, selection and the clipboard.
 - On Linux the window has Armorium's icon in the taskbar.

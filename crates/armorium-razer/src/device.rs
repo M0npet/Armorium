@@ -15,7 +15,7 @@
 //! Only models checked on real hardware are marked `checked`; the others
 //! follow the same public facts but nobody has tried them with Armorium.
 
-use crate::report::Report;
+use crate::report::{Frame, Report};
 use std::time::Duration;
 
 /// Razer's USB vendor ID.
@@ -28,6 +28,8 @@ pub enum Kind {
     Keyboard,
     /// Mouse (wired, or through its receiver).
     Mouse,
+    /// USB microphone.
+    Microphone,
 }
 
 /// Something a model can do.
@@ -51,6 +53,12 @@ pub enum Feature {
     GameMode,
     /// Macro-recording LED.
     MacroLed,
+    /// Analog keys: actuation point, Rapid Trigger, Snap Tap.
+    Analog,
+    /// Mouse sensor lift-off and landing distance.
+    Tracking,
+    /// Microphone gain, mute, filters and indicators.
+    Mic,
 }
 
 /// One model.
@@ -78,6 +86,8 @@ pub struct Model {
     pub dpi_max: u16,
     /// Key matrix rows and columns (0 when there is none).
     pub matrix: (u8, u8),
+    /// How the message is framed on the wire.
+    pub frame: Frame,
     /// Whether Armorium was tried on this model.
     pub checked: bool,
 }
@@ -91,7 +101,7 @@ impl Model {
     /// `request` with this model's transaction ID and checksum.
     pub fn seal(&self, request: Report) -> Report {
         let tid = match request.class() {
-            0x0F | 0x05 => self.tid,
+            0x0F | 0x05 | 0x02 => self.tid,
             _ => self.tid_legacy,
         };
         request.sealed(tid)
@@ -103,7 +113,12 @@ impl Model {
     }
 }
 
-const HUNTSMAN_V3_PRO: &[Feature] = &[Feature::Lighting, Feature::GameMode, Feature::MacroLed];
+const HUNTSMAN_V3_PRO: &[Feature] = &[
+    Feature::Lighting,
+    Feature::GameMode,
+    Feature::MacroLed,
+    Feature::Analog,
+];
 const DEATHADDER_V3_PRO: &[Feature] = &[
     Feature::Dpi,
     Feature::DpiStages,
@@ -111,7 +126,9 @@ const DEATHADDER_V3_PRO: &[Feature] = &[
     Feature::Battery,
     Feature::Idle,
     Feature::LowBattery,
+    Feature::Tracking,
 ];
+const SEIREN_V3_CHROMA: &[Feature] = &[Feature::Mic];
 
 /// Keyboards of the Huntsman V3 Pro family: interface 3, 0x1F / 0xFF.
 const fn huntsman(pid: u16, name: &'static str, cols: u8, checked: bool) -> Model {
@@ -126,6 +143,7 @@ const fn huntsman(pid: u16, name: &'static str, cols: u8, checked: bool) -> Mode
         features: HUNTSMAN_V3_PRO,
         dpi_max: 0,
         matrix: (6, cols),
+        frame: Frame::Long,
         checked,
     }
 }
@@ -143,6 +161,26 @@ const fn deathadder(pid: u16, name: &'static str, checked: bool) -> Model {
         features: DEATHADDER_V3_PRO,
         dpi_max: 35_000,
         matrix: (0, 0),
+        frame: Frame::Long,
+        checked,
+    }
+}
+
+/// Seiren V3 Chroma: interface 3, the short frame (report ID 7). Synapse
+/// counts the transaction ID 0..=31; 0x1F is one of them.
+const fn seiren(pid: u16, name: &'static str, checked: bool) -> Model {
+    Model {
+        pid,
+        name,
+        kind: Kind::Microphone,
+        tid: 0x1F,
+        tid_legacy: 0x1F,
+        interface: 3,
+        wait: Duration::from_millis(10),
+        features: SEIREN_V3_CHROMA,
+        dpi_max: 0,
+        matrix: (0, 0),
+        frame: Frame::Short,
         checked,
     }
 }
@@ -155,6 +193,7 @@ pub static MODELS: &[Model] = &[
     deathadder(0x00B7, "Razer DeathAdder V3 Pro (receiver)", true),
     deathadder(0x00C2, "Razer DeathAdder V3 Pro (wired)", false),
     deathadder(0x00C3, "Razer DeathAdder V3 Pro (receiver)", false),
+    seiren(0x056F, "Razer Seiren V3 Chroma", false),
 ];
 
 /// The model with USB product ID `pid`.

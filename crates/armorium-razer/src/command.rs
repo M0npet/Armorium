@@ -224,7 +224,7 @@ pub fn get_idle() -> Report {
 
 /// `0x07/0x01`: low-battery warning level in percent (at least 5 %).
 ///
-/// OpenRazer stops at 25 %, but Razer Synapse 4 set 30 % on a `DeathAdder`
+/// `OpenRazer` stops at 25 %, but Razer Synapse 4 set 30 % on a `DeathAdder`
 /// V3 Pro and the device kept it, so there is no upper limit here; a
 /// device that does not take a value refuses it.
 pub fn set_low_battery(percent: u8) -> Report {
@@ -235,6 +235,74 @@ pub fn set_low_battery(percent: u8) -> Report {
 /// `0x07/0x81`: low-battery warning level.
 pub fn get_low_battery() -> Report {
     Report::new(0x07, 0x81, 0x01)
+}
+
+/// Mouse sensor lift-off (class `0x0B`), as Razer Synapse 4 sets it on a
+/// `DeathAdder` V3 Pro: sensor class 0, sensor 4 (the proximity sensor).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tracking {
+    /// "Smart Tracking": one distance, 1 (low) to 3 (high).
+    Symmetric(u8),
+    /// "Asymmetric cut-off": stop tracking at `lift_off` (2–26), start
+    /// again at `landing` (1–25, below `lift_off`).
+    Asymmetric {
+        /// Lift-off distance.
+        lift_off: u8,
+        /// Landing distance.
+        landing: u8,
+    },
+}
+
+/// Sensor class and ID of the lift-off sensor.
+const SENSOR: [u8; 2] = [0, 4];
+
+/// The requests that set `t`, in order. `None` when a value is out of
+/// range.
+pub fn set_tracking(t: Tracking) -> Option<Vec<Report>> {
+    let on = Report::new(0x0B, 0x03, 3).with_args(&[SENSOR[0], SENSOR[1], 1]);
+    // Lift setting: mode 1 = one cut-off height, 4 = two (hysteresis).
+    let lift = |mode: u8, height: u8| {
+        Report::new(0x0B, 0x0B, 4).with_args(&[SENSOR[0], SENSOR[1], mode, height])
+    };
+    Some(match t {
+        Tracking::Symmetric(d) if (1..=3).contains(&d) => vec![on, lift(1, d - 1)],
+        Tracking::Asymmetric { lift_off, landing }
+            if (2..=26).contains(&lift_off) && (1..lift_off).contains(&landing) =>
+        {
+            let config = Report::new(0x0B, 0x05, 10).with_args(&[
+                SENSOR[0],
+                SENSOR[1],
+                lift_off - 1,
+                landing - 1,
+            ]);
+            vec![on, lift(4, 0), config]
+        }
+        _ => return None,
+    })
+}
+
+/// `0x0B/0x8B`: lift setting (mode and height).
+pub fn get_lift() -> Report {
+    Report::new(0x0B, 0x8B, 4).with_args(&SENSOR)
+}
+
+/// `0x0B/0x85`: sensor configuration (the asymmetric distances).
+pub fn get_sensor_config() -> Report {
+    Report::new(0x0B, 0x85, 10).with_args(&SENSOR)
+}
+
+/// Tracking from the [`get_lift`] and [`get_sensor_config`] answers;
+/// `None` for a mode Synapse does not use on this mouse.
+pub fn tracking(lift: &Report, config: &Report) -> Option<Tracking> {
+    let (mode, height) = (lift.args()[2], lift.args()[3]);
+    match mode {
+        1 => Some(Tracking::Symmetric(height + 1)),
+        4 => Some(Tracking::Asymmetric {
+            lift_off: config.args()[2] + 1,
+            landing: config.args()[3] + 1,
+        }),
+        _ => None,
+    }
 }
 
 /// 0–100 % → 0–255.
@@ -386,6 +454,31 @@ mod tests {
         assert_eq!(set_low_battery(1).args()[0], 0x0C);
         assert_eq!(low_battery(&set_low_battery(30)), 30);
         assert_eq!(set_low_battery(15).args()[0], 38);
+    }
+
+    #[test]
+    fn tracking_requests() {
+        let r = set_tracking(Tracking::Symmetric(2)).unwrap();
+        assert_eq!(r[0].args()[..3], [0, 4, 1]);
+        assert_eq!((r[1].class(), r[1].id()), (0x0B, 0x0B));
+        assert_eq!(r[1].args()[..4], [0, 4, 1, 1]);
+        assert_eq!(tracking(&r[1], &r[1]), Some(Tracking::Symmetric(2)));
+
+        let t = Tracking::Asymmetric {
+            lift_off: 13,
+            landing: 12,
+        };
+        let r = set_tracking(t).unwrap();
+        assert_eq!(r[1].args()[..4], [0, 4, 4, 0]);
+        assert_eq!(r[2].args()[..4], [0, 4, 12, 11]);
+        assert_eq!(tracking(&r[1], &r[2]), Some(t));
+
+        assert!(set_tracking(Tracking::Symmetric(4)).is_none());
+        let bad = Tracking::Asymmetric {
+            lift_off: 5,
+            landing: 5,
+        };
+        assert!(set_tracking(bad).is_none());
     }
 
     #[test]

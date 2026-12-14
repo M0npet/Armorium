@@ -1,9 +1,12 @@
-//! `armorium razer …` — Razer keyboards and mice.
+//! `armorium razer …` — Razer keyboards, mice and microphones.
 
 use armorium_razer::{
-    command::{self, Effect, Led, Rgb, NOSTORE, VARSTORE},
+    analog::{self, Rapid},
+    command::{self, Effect, Led, Rgb, Tracking, NOSTORE, VARSTORE},
     device::{Feature, MODELS},
-    exchange, open, DryRun, Link, Model, Report,
+    exchange, open,
+    seiren::{self, Dial, Input},
+    DryRun, Link, Model, Report,
 };
 
 pub const USAGE: &str = "\
@@ -27,10 +30,28 @@ pub const USAGE: &str = "\
   razer light frame <RRGGBB>            keyboard: one frame, every key
   razer game-mode on|off                keyboard: game mode
   razer macro-led on|off|blink          keyboard: macro-recording LED
+  razer actuation [MM] [KEY...]         analog keyboard: actuation point
+                                        0.1-4.0 mm (no MM: show; no KEY:
+                                        every key to set, W A S D to show)
+  razer rapid [off|UP [DOWN]] [KEY...]  analog keyboard: Rapid Trigger,
+                                        0.1-1.0 mm (DOWN = UP if left out)
+  razer continuous-rapid on|off         analog keyboard: reset Rapid
+                                        Trigger only at the top
+  razer snap-tap on|off [KEY KEY]       analog keyboard: of two keys held,
+                                        the last one wins (default A D)
+  razer tracking [1-3]                  mouse: lift-off distance, one value
+  razer tracking <LIFT> <LAND>          mouse: lift-off 2-26 and landing
+                                        1-25 (below LIFT)
+  razer mic gain <0-100>                Seiren: microphone gain
+  razer mic mute|high-pass|peak on|off  Seiren: mute, high-pass filter,
+                                        peaking indicator
+  razer mic limiter|auto-gain|noise-gate on|off
+  razer mic dial headphone|gain         Seiren: what the front dial turns
 
   Options: --device <PID> (e.g. 02A7) picks one of several devices;
   --dry-run prints the requests instead of sending them (no device
-  needed). Razer Synapse may hold a device: quit it if a command says the
+  needed). Millimetres are written with a dot (1.0, 0.5): a plain number
+  is a key ID. Razer Synapse may hold a device: quit it if a command says the
   device is taken.";
 
 /// Runs a `razer` command; `None` means the arguments were wrong.
@@ -108,6 +129,83 @@ pub fn run(args: &[&str]) -> Option<Result<(), String>> {
             t.ask(command::set_led_blink(VARSTORE, Led::Macro, *v == "blink"))
                 .map(drop)
         }),
+        other => return run_more(other, &need),
+    })
+}
+
+type Need<'a> = &'a dyn Fn(Feature) -> Result<Target, String>;
+
+/// Analog keys, mouse tracking and the microphone.
+fn run_more(rest: &[&str], need: Need) -> Option<Result<(), String>> {
+    Some(match rest {
+        ["actuation", rest @ ..] => {
+            let (mm, keys) = match rest.split_first() {
+                Some((m, keys)) if m.contains('.') => (Some(mm_in(m, analog::ACTUATION_MM)?), keys),
+                _ => (None, rest),
+            };
+            let keys = parse_keys(keys)?;
+            need(Feature::Analog).and_then(|mut t| t.actuation(mm, &keys))
+        }
+        ["rapid", "off", keys @ ..] => {
+            let keys = parse_keys(keys)?;
+            need(Feature::Analog).and_then(|mut t| t.rapid(None, &keys))
+        }
+        ["rapid", rest @ ..] => {
+            let mut nums = Vec::new();
+            let mut keys = rest;
+            while let Some((m, more)) = keys.split_first() {
+                if !m.contains('.') || nums.len() == 2 {
+                    break;
+                }
+                nums.push(mm_in(m, analog::RAPID_MM)?);
+                keys = more;
+            }
+            let keys = parse_keys(keys)?;
+            let set = match nums.as_slice() {
+                [] => None,
+                [up] => Some((*up, *up)),
+                [up, down] => Some((*up, *down)),
+                _ => return None,
+            };
+            need(Feature::Analog).and_then(|mut t| match set {
+                Some(s) => t.rapid(Some(s), &keys),
+                None => t.show_rapid(&keys),
+            })
+        }
+        ["continuous-rapid", v @ ("on" | "off")] => need(Feature::Analog).and_then(|mut t| {
+            let p = t.store();
+            t.ask(analog::set_continuous(p, *v == "on")).map(drop)
+        }),
+        ["snap-tap", v @ ("on" | "off"), keys @ ..] => {
+            let (a, b) = match parse_keys(keys)?.as_slice() {
+                [] => (analog::key("a")?, analog::key("d")?),
+                [a, b] => (*a, *b),
+                _ => return None,
+            };
+            need(Feature::Analog).and_then(|mut t| {
+                let p = t.store();
+                t.ask(analog::set_snap_tap(p, *v == "on", a, b)).map(drop)
+            })
+        }
+        ["tracking"] => need(Feature::Tracking).and_then(|mut t| {
+            println!("{}", t.tracking()?);
+            Ok(())
+        }),
+        ["tracking", d] => {
+            let reqs = command::set_tracking(Tracking::Symmetric(d.parse().ok()?));
+            need(Feature::Tracking).and_then(|mut t| t.all(reqs))
+        }
+        ["tracking", lift, land] => {
+            let reqs = command::set_tracking(Tracking::Asymmetric {
+                lift_off: lift.parse().ok()?,
+                landing: land.parse().ok()?,
+            });
+            need(Feature::Tracking).and_then(|mut t| t.all(reqs))
+        }
+        ["mic", what @ ..] => {
+            let req = parse_mic(what)?;
+            need(Feature::Mic).and_then(|mut t| t.ask(req).map(drop))
+        }
         _ => return None,
     })
 }
@@ -196,6 +294,96 @@ impl Target {
         }
     }
 
+    /// Sends each request of `reqs` in turn; `None` = a value out of range.
+    fn all(&mut self, reqs: Option<Vec<Report>>) -> Result<(), String> {
+        for r in reqs.ok_or("value out of range (see `armorium help`)")? {
+            self.ask(r)?;
+        }
+        Ok(())
+    }
+
+    /// Sets the actuation point (every key when `keys` is empty) or shows
+    /// it (W A S D when `keys` is empty).
+    fn actuation(&mut self, mm: Option<f32>, keys: &[u8]) -> Result<(), String> {
+        let p = self.store();
+        let Some(mm) = mm else {
+            return self.show_actuation(p, &default_keys(keys));
+        };
+        let keys = if keys.is_empty() {
+            vec![analog::ALL_KEYS]
+        } else {
+            keys.to_vec()
+        };
+        for chunk in keys.chunks(analog::ACTUATION_KEYS) {
+            let list: Vec<(u8, f32)> = chunk.iter().map(|&k| (k, mm)).collect();
+            self.ask(analog::set_actuation(p, &list))?;
+        }
+        Ok(())
+    }
+
+    fn show_actuation(&mut self, p: u8, keys: &[u8]) -> Result<(), String> {
+        for chunk in keys.chunks(analog::ACTUATION_KEYS) {
+            let a = self.ask(analog::get_actuation(p, chunk))?;
+            for (k, press, release) in analog::actuation(&a) {
+                println!(
+                    "{:<6} press {press:.2} mm, release {release:.2} mm",
+                    analog::key_name(k)
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Rapid Trigger `(up, down)` on, or off (`None`), for `keys` (every
+    /// key when empty).
+    fn rapid(&mut self, set: Option<(f32, f32)>, keys: &[u8]) -> Result<(), String> {
+        let p = self.store();
+        let keys = if keys.is_empty() {
+            vec![analog::ALL_KEYS]
+        } else {
+            keys.to_vec()
+        };
+        let (on, (up, down)) = (set.is_some(), set.unwrap_or((0.1, 0.1)));
+        for chunk in keys.chunks(analog::RAPID_KEYS) {
+            let list: Vec<Rapid> = chunk
+                .iter()
+                .map(|&key| Rapid { key, on, up, down })
+                .collect();
+            self.ask(analog::set_rapid(p, &list))?;
+        }
+        Ok(())
+    }
+
+    fn show_rapid(&mut self, keys: &[u8]) -> Result<(), String> {
+        let p = self.store();
+        for chunk in default_keys(keys).chunks(analog::RAPID_KEYS) {
+            let a = self.ask(analog::get_rapid(p, chunk))?;
+            for r in analog::rapid(&a) {
+                println!(
+                    "{:<6} {} up {:.2} mm, down {:.2} mm",
+                    analog::key_name(r.key),
+                    on_off(r.on),
+                    r.up,
+                    r.down
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// The mouse's lift-off setting in words.
+    fn tracking(&mut self) -> Result<String, String> {
+        let lift = self.ask(command::get_lift())?;
+        let config = self.ask(command::get_sensor_config())?;
+        Ok(match command::tracking(&lift, &config) {
+            Some(Tracking::Symmetric(d)) => format!("one distance: {d} (1-3)"),
+            Some(Tracking::Asymmetric { lift_off, landing }) => {
+                format!("asymmetric: lift-off {lift_off}, landing {landing}")
+            }
+            None => format!("unknown mode {}", lift.args()[2]),
+        })
+    }
+
     /// Every key in `c`: one frame row by row, then "show the frame".
     fn frame(&mut self, c: Rgb) -> Result<(), String> {
         let (rows, cols) = self.model.matrix;
@@ -233,7 +421,7 @@ fn info(pick: Option<u16>, dry: bool) -> Result<(), String> {
     let targets: Vec<Target> = if dry {
         MODELS
             .iter()
-            .filter(|m| m.checked && pick.map_or(true, |p| p == m.pid))
+            .filter(|m| pick.map_or(m.checked, |p| p == m.pid))
             .map(|model| Target {
                 model,
                 link: Box::new(DryRun::default()),
@@ -351,6 +539,7 @@ fn read_all(t: &mut Target) -> Vec<Line> {
                 .map(|a| format!("{} %", command::brightness(&a))),
         ));
     }
+    read_more(t, &mut out);
     if m.has(Feature::GameMode) {
         out.push((
             "game mode",
@@ -368,8 +557,139 @@ fn read_all(t: &mut Target) -> Vec<Line> {
     out
 }
 
+/// Analog keys, tracking and microphone lines of `razer info`.
+fn read_more(t: &mut Target, out: &mut Vec<Line>) {
+    if t.model.has(Feature::Analog) {
+        let p = t.store();
+        let wasd = default_keys(&[]);
+        out.push((
+            "actuation",
+            t.ask(analog::get_actuation(p, &wasd)).map(|a| {
+                let list: Vec<String> = analog::actuation(&a)
+                    .iter()
+                    .map(|(k, press, _)| format!("{} {press:.2}", analog::key_name(*k)))
+                    .collect();
+                format!("{} mm", list.join(", "))
+            }),
+        ));
+        out.push((
+            "rapid trigger",
+            t.ask(analog::get_rapid(p, &wasd)).map(|a| {
+                let list: Vec<String> = analog::rapid(&a)
+                    .iter()
+                    .map(|r| {
+                        if r.on {
+                            format!("{} {:.2}/{:.2}", analog::key_name(r.key), r.up, r.down)
+                        } else {
+                            format!("{} off", analog::key_name(r.key))
+                        }
+                    })
+                    .collect();
+                list.join(", ")
+            }),
+        ));
+        out.push((
+            "continuous rt",
+            t.ask(analog::get_continuous(p))
+                .map(|a| on_off(analog::continuous(&a))),
+        ));
+        out.push((
+            "snap tap",
+            t.ask(analog::get_snap_tap(p)).map(|a| {
+                let (on, k1, k2) = analog::snap_tap(&a);
+                format!(
+                    "{} ({} + {})",
+                    on_off(on),
+                    analog::key_name(k1),
+                    analog::key_name(k2)
+                )
+            }),
+        ));
+    }
+    if t.model.has(Feature::Tracking) {
+        out.push(("tracking", t.tracking()));
+    }
+    if t.model.has(Feature::Mic) {
+        out.push((
+            "gain",
+            t.ask(seiren::get_gain())
+                .map(|a| seiren::value(&a).to_string()),
+        ));
+        for (name, req) in [
+            ("mute", seiren::get_mute()),
+            ("high-pass", seiren::get_high_pass()),
+            ("peak light", seiren::get_peak()),
+        ] {
+            out.push((name, t.ask(req).map(|a| on_off(seiren::value(&a) != 0))));
+        }
+        for (name, which) in [
+            ("limiter", Input::Limiter),
+            ("auto gain", Input::AutoGain),
+            ("noise gate", Input::NoiseGate),
+        ] {
+            out.push((
+                name,
+                t.ask(seiren::get_input(which))
+                    .map(|a| on_off(seiren::input(&a))),
+            ));
+        }
+        out.push((
+            "dial",
+            t.ask(seiren::get_dial()).map(|a| match seiren::value(&a) {
+                0 => "headphone volume".to_string(),
+                1 => "mic gain".to_string(),
+                v => format!("mode {v}"),
+            }),
+        ));
+    }
+}
+
 fn on_off(on: bool) -> String {
     if on { "on" } else { "off" }.to_string()
+}
+
+/// W A S D when `keys` is empty.
+fn default_keys(keys: &[u8]) -> Vec<u8> {
+    if keys.is_empty() {
+        ["w", "a", "s", "d"]
+            .iter()
+            .filter_map(|k| analog::key(k))
+            .collect()
+    } else {
+        keys.to_vec()
+    }
+}
+
+/// Key names or IDs.
+fn parse_keys(names: &[&str]) -> Option<Vec<u8>> {
+    names.iter().map(|n| analog::key(n)).collect()
+}
+
+/// Millimetres within `range`.
+fn mm_in(s: &str, (lo, hi): (f32, f32)) -> Option<f32> {
+    let v: f32 = s.parse().ok()?;
+    (lo - 1e-4..=hi + 1e-4).contains(&v).then_some(v)
+}
+
+/// `razer mic …`.
+fn parse_mic(args: &[&str]) -> Option<Report> {
+    let on = |v: &str| match v {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    };
+    Some(match args {
+        ["gain", v] => seiren::set_gain(v.parse::<u8>().ok().filter(|v| *v <= 100)?),
+        ["mute", v] => seiren::set_mute(on(v)?),
+        ["high-pass", v] => seiren::set_high_pass(on(v)?),
+        ["peak", v] => seiren::set_peak(on(v)?),
+        ["limiter", v] => seiren::set_input(Input::Limiter, on(v)?),
+        ["auto-gain", v] => seiren::set_input(Input::AutoGain, on(v)?),
+        ["noise-gate", v] => seiren::set_input(Input::NoiseGate, on(v)?),
+        ["dial", "headphone"] => seiren::set_dial(Dial::Headphone),
+        ["dial", "gain"] => seiren::set_dial(Dial::MicGain),
+        _ => return None,
+    })
 }
 
 /// `RRGGBB`.
@@ -456,10 +776,30 @@ mod tests {
             &["light", "frame", "00ff00", "--dry-run"],
             &["macro-led", "blink", "--dry-run"],
             &["info", "--dry-run"],
+            &["actuation", "1.2", "--dry-run"],
+            &["actuation", "--dry-run"],
+            &["actuation", "0.5", "w", "a", "s", "d", "--dry-run"],
+            &["rapid", "0.1", "0.2", "a", "d", "--dry-run"],
+            &["rapid", "off", "--dry-run"],
+            &["rapid", "--dry-run"],
+            &["continuous-rapid", "on", "--dry-run"],
+            &["snap-tap", "on", "--dry-run"],
+            &["tracking", "2", "--dry-run"],
+            &["tracking", "13", "12", "--dry-run"],
+            &["tracking", "--dry-run"],
+            &["mic", "gain", "48", "--dry-run"],
+            &["mic", "auto-gain", "on", "--dry-run"],
+            &["info", "--device", "056F", "--dry-run"],
         ] {
             assert_eq!(run(args), Some(Ok(())), "{args:?}");
         }
         assert!(matches!(run(&["dpi", "40000", "--dry-run"]), Some(Err(_))));
         assert_eq!(run(&["poll", "250", "--dry-run"]), None);
+        assert_eq!(run(&["actuation", "5.0", "--dry-run"]), None);
+        assert_eq!(run(&["mic", "gain", "101", "--dry-run"]), None);
+        assert!(matches!(
+            run(&["tracking", "5", "5", "--dry-run"]),
+            Some(Err(_))
+        ));
     }
 }

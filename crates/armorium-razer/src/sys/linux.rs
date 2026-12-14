@@ -6,7 +6,7 @@
 use super::Candidate;
 use crate::device::VID;
 use crate::link::Link;
-use crate::report::{Report, LEN};
+use crate::report::{Frame, Report};
 use std::{
     fs::{self, File, OpenOptions},
     io,
@@ -19,10 +19,15 @@ const fn ioc(nr: u32, len: u32) -> u32 {
     (3 << 30) | (len << 16) | ((b'H' as u32) << 8) | nr
 }
 
-/// Report ID + report.
-const BUF: usize = LEN + 1;
-const SET_FEATURE: u32 = ioc(0x06, BUF as u32);
-const GET_FEATURE: u32 = ioc(0x07, BUF as u32);
+/// `HIDIOCSFEATURE(len)`.
+const fn set_feature(len: usize) -> u32 {
+    ioc(0x06, len as u32)
+}
+
+/// `HIDIOCGFEATURE(len)`.
+const fn get_feature(len: usize) -> u32 {
+    ioc(0x07, len as u32)
+}
 
 /// Every hidraw node of a Razer device, with its USB interface number.
 pub(super) fn candidates() -> io::Result<Vec<Candidate>> {
@@ -65,19 +70,19 @@ fn read_hex(path: &Path) -> Option<u8> {
     u8::from_str_radix(fs::read_to_string(path).ok()?.trim(), 16).ok()
 }
 
-pub(super) fn open_path(path: &str) -> io::Result<Box<dyn Link>> {
+pub(super) fn open_path(path: &str, frame: Frame) -> io::Result<Box<dyn Link>> {
     let file = OpenOptions::new().read(true).write(true).open(path)?;
-    Ok(Box::new(Hidraw(file)))
+    Ok(Box::new(Hidraw(file, frame)))
 }
 
-struct Hidraw(File);
+struct Hidraw(File, Frame);
 
 impl Hidraw {
     // The request's C type differs between C libraries, hence `as _`.
     #[allow(clippy::cast_lossless)]
-    fn ioctl(&self, request: u32, buf: &mut [u8; BUF]) -> io::Result<()> {
-        // SAFETY: `buf` is valid for BUF bytes, the length encoded in
-        // `request`; the kernel reads or writes at most that much.
+    fn ioctl(&self, request: u32, buf: &mut [u8]) -> io::Result<()> {
+        // SAFETY: `buf` is valid for its length, which is the length
+        // encoded in `request`; the kernel reads or writes at most that.
         let r = unsafe { libc::ioctl(self.0.as_raw_fd(), request as _, buf.as_mut_ptr()) };
         if r < 0 {
             Err(io::Error::last_os_error())
@@ -89,17 +94,18 @@ impl Hidraw {
 
 impl Link for Hidraw {
     fn send(&mut self, request: &Report) -> io::Result<()> {
-        let mut buf = [0u8; BUF];
-        buf[1..].copy_from_slice(&request.0);
-        self.ioctl(SET_FEATURE, &mut buf)
+        let mut buf = self
+            .1
+            .encode(request)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "request too long"))?;
+        self.ioctl(set_feature(buf.len()), &mut buf)
     }
 
     fn receive(&mut self) -> io::Result<Report> {
-        let mut buf = [0u8; BUF];
-        self.ioctl(GET_FEATURE, &mut buf)?;
-        let mut r = [0u8; LEN];
-        r.copy_from_slice(&buf[1..]);
-        Ok(Report(r))
+        let mut buf = vec![0u8; self.1.wire_len()];
+        buf[0] = self.1.report_id();
+        self.ioctl(get_feature(buf.len()), &mut buf)?;
+        Ok(self.1.decode(&buf))
     }
 }
 
@@ -110,7 +116,7 @@ mod tests {
     /// Values from <linux/hidraw.h> for a 91-byte buffer.
     #[test]
     fn ioctl_numbers() {
-        assert_eq!(SET_FEATURE, 0xC05B_4806);
-        assert_eq!(GET_FEATURE, 0xC05B_4807);
+        assert_eq!(set_feature(91), 0xC05B_4806);
+        assert_eq!(get_feature(91), 0xC05B_4807);
     }
 }

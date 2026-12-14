@@ -5,14 +5,15 @@
 //! report lives on the collection `MI_00` of the `DeathAdder` V3 Pro receiver
 //! (a mouse collection, which Windows lets us open only with access 0 —
 //! enough for feature reports) and on `MI_03` of the Huntsman V3 Pro TKL.
-//! Both report a 91-byte feature report (report ID + 90).
+//! Both report a 91-byte feature report (report ID + 90). The Seiren V3
+//! Chroma uses report ID 7 with 64 bytes on `MI_03`.
 
 #![allow(unsafe_code)]
 
 use super::Candidate;
 use crate::device::VID;
 use crate::link::Link;
-use crate::report::{Report, LEN};
+use crate::report::{Frame, Report};
 use std::{
     io,
     os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
@@ -36,9 +37,6 @@ use windows_sys::{
         Storage::FileSystem::{CreateFileW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING},
     },
 };
-
-/// Report ID + report.
-const BUF: usize = LEN + 1;
 
 /// Every HID collection of a Razer device.
 pub(super) fn candidates() -> io::Result<Vec<Candidate>> {
@@ -67,30 +65,37 @@ pub(super) fn candidates() -> io::Result<Vec<Candidate>> {
         .collect())
 }
 
-/// Opens `path` if its collection has a 91-byte feature report.
-pub(super) fn open_path(path: &str) -> io::Result<Box<dyn Link>> {
+/// Opens `path` if its collection has the feature report `frame` uses.
+pub(super) fn open_path(path: &str, frame: Frame) -> io::Result<Box<dyn Link>> {
     // Keyboard and mouse collections are held by Windows; access 0 still
     // allows feature reports.
     let handle =
         create_file(path, GENERIC_READ | GENERIC_WRITE).or_else(|_| create_file(path, 0))?;
-    if feature_len(&handle)? != BUF {
+    if feature_len(&handle)? != frame.wire_len() {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "not the collection with Razer's feature report",
         ));
     }
-    Ok(Box::new(Hid(handle)))
+    Ok(Box::new(Hid(handle, frame)))
 }
 
-struct Hid(OwnedHandle);
+struct Hid(OwnedHandle, Frame);
 
 impl Link for Hid {
     fn send(&mut self, request: &Report) -> io::Result<()> {
-        let mut buf = [0u8; BUF];
-        buf[1..].copy_from_slice(&request.0);
-        // SAFETY: `buf` is valid for BUF bytes for the whole call.
-        let ok =
-            unsafe { HidD_SetFeature(self.0.as_raw_handle(), buf.as_ptr().cast(), BUF as u32) };
+        let buf = self
+            .1
+            .encode(request)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "request too long"))?;
+        // SAFETY: `buf` is valid for its length for the whole call.
+        let ok = unsafe {
+            HidD_SetFeature(
+                self.0.as_raw_handle(),
+                buf.as_ptr().cast(),
+                buf.len() as u32,
+            )
+        };
         if ok {
             Ok(())
         } else {
@@ -99,17 +104,21 @@ impl Link for Hid {
     }
 
     fn receive(&mut self) -> io::Result<Report> {
-        let mut buf = [0u8; BUF];
-        // SAFETY: `buf` is writable for BUF bytes; byte 0 (report ID 0)
+        let mut buf = vec![0u8; self.1.wire_len()];
+        buf[0] = self.1.report_id();
+        // SAFETY: `buf` is writable for its length; byte 0 (the report ID)
         // says which report to read.
-        let ok =
-            unsafe { HidD_GetFeature(self.0.as_raw_handle(), buf.as_mut_ptr().cast(), BUF as u32) };
+        let ok = unsafe {
+            HidD_GetFeature(
+                self.0.as_raw_handle(),
+                buf.as_mut_ptr().cast(),
+                buf.len() as u32,
+            )
+        };
         if !ok {
             return Err(io::Error::last_os_error());
         }
-        let mut r = [0u8; LEN];
-        r.copy_from_slice(&buf[1..]);
-        Ok(Report(r))
+        Ok(self.1.decode(&buf))
     }
 }
 

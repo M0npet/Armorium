@@ -46,7 +46,7 @@ pub fn open() -> io::Result<Vec<Found>> {
         if c.interface != model.interface || found.iter().any(|f: &Found| f.model.pid == c.pid) {
             continue;
         }
-        if let Ok(link) = open_path(&c.path) {
+        if let Ok(link) = open_path(&c.path, model.frame) {
             found.push(Found {
                 model,
                 path: c.path,
@@ -70,6 +70,6 @@ fn candidates() -> io::Result<Vec<Candidate>> {
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn open_path(_: &str) -> io::Result<Box<dyn Link>> {
+fn open_path(_: &str, _: crate::report::Frame) -> io::Result<Box<dyn Link>> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
 }

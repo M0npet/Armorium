@@ -79,6 +79,84 @@ impl fmt::Display for Status {
     }
 }
 
+/// How a model carries the message over USB.
+///
+/// Most devices use [`Frame::Long`]: report ID 0, the 90 bytes above. The
+/// Seiren V3 Chroma microphone uses [`Frame::Short`]: report ID 7, 64
+/// bytes — the same header, 54 argument bytes (8–61), and the checksum in
+/// byte 62 as the XOR of bytes 0–61 (the transaction ID included). Taken
+/// from Razer Synapse 4's device module for the Seiren (`reportId` 7,
+/// `reportLength` 65), December 2026.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Frame {
+    /// Report ID 0, 90 bytes.
+    Long,
+    /// Report ID 7, 64 bytes.
+    Short,
+}
+
+/// Bytes of a [`Frame::Short`] message.
+const SHORT_LEN: usize = 64;
+/// Where its checksum sits.
+const SHORT_CRC: usize = 62;
+
+impl Frame {
+    /// HID report ID.
+    pub fn report_id(self) -> u8 {
+        match self {
+            Self::Long => 0,
+            Self::Short => 7,
+        }
+    }
+
+    /// Bytes on the wire, the report ID included.
+    pub fn wire_len(self) -> usize {
+        match self {
+            Self::Long => LEN + 1,
+            Self::Short => SHORT_LEN + 1,
+        }
+    }
+
+    /// Argument bytes a message can carry.
+    pub fn max_args(self) -> usize {
+        match self {
+            Self::Long => ARGS,
+            Self::Short => SHORT_CRC - ARG0,
+        }
+    }
+
+    /// The bytes to send: report ID, then the message. `None` when the
+    /// request uses more argument bytes than this frame carries.
+    pub fn encode(self, r: &Report) -> Option<Vec<u8>> {
+        if usize::from(r.size()) > self.max_args() {
+            return None;
+        }
+        Some(match self {
+            Self::Long => std::iter::once(0).chain(r.0).collect(),
+            Self::Short => {
+                let mut b = vec![0u8; SHORT_LEN + 1];
+                b[0] = self.report_id();
+                b[1..=SHORT_CRC].copy_from_slice(&r.0[..SHORT_CRC]);
+                b[1 + SHORT_CRC] = b[1..=SHORT_CRC].iter().fold(0, |a, x| a ^ x);
+                b
+            }
+        })
+    }
+
+    /// The message in `wire` (report ID first), as a [`Report`].
+    pub fn decode(self, wire: &[u8]) -> Report {
+        let mut r = [0u8; LEN];
+        let n = match self {
+            Self::Long => LEN,
+            Self::Short => SHORT_CRC,
+        };
+        let body = wire.get(1..).unwrap_or_default();
+        let n = n.min(body.len());
+        r[..n].copy_from_slice(&body[..n]);
+        Report(r)
+    }
+}
+
 /// One request or answer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Report(pub [u8; LEN]);
@@ -212,6 +290,22 @@ mod tests {
             .sealed(0x1F);
         assert_eq!(r.0[..9], [0, 0x1F, 0, 0, 0, 0x03, 0x0F, 0x04, 0x01]);
         assert_eq!(r.crc(), 0x03 ^ 0x0F ^ 0x04 ^ 0x01 ^ 0x05 ^ 0xFF);
+    }
+
+    #[test]
+    fn short_frame_for_the_seiren() {
+        let r = Report::new(0x08, 0x97, 0x02).with_args(&[1]).sealed(0x1F);
+        let w = Frame::Short.encode(&r).unwrap();
+        assert_eq!(w.len(), 65);
+        assert_eq!(w[..10], [7, 0, 0x1F, 0, 0, 0, 2, 0x08, 0x97, 1]);
+        // XOR of bytes 0..=61 of the message: tid, size, class, cmd, arg.
+        assert_eq!(w[63], 0x1F ^ 2 ^ 0x08 ^ 0x97 ^ 1);
+        assert_eq!(w[64], 0);
+        let back = Frame::Short.decode(&w);
+        assert_eq!((back.class(), back.id(), back.args()[0]), (0x08, 0x97, 1));
+        let big = Report::new(0x02, 0x19, 0x50);
+        assert!(Frame::Short.encode(&big).is_none());
+        assert_eq!(Frame::Long.encode(&big).unwrap().len(), 91);
     }
 
     #[test]
