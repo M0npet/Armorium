@@ -1155,4 +1155,16 @@ mod tests {
             );
         }
     }
+
+    /// Shows the program in front three times a second for 3 s:
+    /// `cargo test -p armorium-app print_front -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "reads this PC's windows"]
+    fn print_front() {
+        let mut look = Looker::new();
+        for _ in 0..9 {
+            println!("{:?}", look.front());
+            std::thread::sleep(Duration::from_millis(330));
+        }
+    }
 }
