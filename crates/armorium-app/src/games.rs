@@ -102,6 +102,13 @@ pub fn spawn(front: Front, report: impl Fn(String) + Send + 'static) {
         });
 }
 
+/// A folder for comparing: lower case, `/` between parts, none at the
+/// end.
+fn folder_key(path: &Path) -> String {
+    let key = path.to_string_lossy().to_lowercase().replace('\\', "/");
+    key.trim_end_matches('/').to_string()
+}
+
 /// Lower-case file name of a path.
 fn stem_of(path: &Path) -> String {
     path.file_name()
@@ -291,8 +298,7 @@ pub fn installed() -> Vec<Installed> {
     }
     let mut seen: Vec<String> = Vec::new();
     all.retain(|g| {
-        let key = g.folder.to_string_lossy().to_lowercase().replace('\\', "/");
-        let key = key.trim_end_matches('/').to_string();
+        let key = folder_key(&g.folder);
         if seen.contains(&key) || !g.folder.is_dir() {
             return false;
         }
@@ -301,7 +307,7 @@ pub fn installed() -> Vec<Installed> {
     });
     for g in &mut all {
         if g.exe.is_none() {
-            g.exe = main_exe(&g.folder);
+            g.exe = main_exe(&g.folder, &g.name);
         }
         g.icon = g.exe.as_deref().and_then(|e| icon(e, 32));
     }
@@ -336,9 +342,14 @@ fn steam_roots() -> Vec<PathBuf> {
         roots.push(home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"));
     }
     let mut out: Vec<PathBuf> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
     for r in roots {
+        // Linux has links (`~/.steam/steam`); Windows would get `\\?\`.
+        #[cfg(not(windows))]
         let r = std::fs::canonicalize(&r).unwrap_or(r);
-        if r.join("steamapps").is_dir() && !out.contains(&r) {
+        let key = folder_key(&r);
+        if r.join("steamapps").is_dir() && !seen.contains(&key) {
+            seen.push(key);
             out.push(r);
         }
     }
@@ -595,7 +606,7 @@ fn riot_settings(product: &str, text: &str) -> Option<Installed> {
 }
 
 /// Parts of program names that are not the game itself.
-const NOT_THE_GAME: [&str; 22] = [
+const NOT_THE_GAME: [&str; 26] = [
     "unins",
     "crash",
     "report",
@@ -618,13 +629,41 @@ const NOT_THE_GAME: [&str; 22] = [
     "overlay",
     "benchmark",
     "cleanup",
+    "vconsole",
+    "python",
+    "launcher",
+    "webhelper",
 ];
 
-/// The game's main program in `folder`: the largest `.exe` near the top
-/// that isn't an installer, a crash reporter or anti-cheat. Only for the
+/// Parts of folder names a game's own program isn't in.
+const NOT_GAME_FOLDERS: [&str; 7] = [
+    "redist",
+    "prereq",
+    "directx",
+    "installer",
+    "easyanticheat",
+    "battleye",
+    "support",
+];
+
+/// Words of a name, lower case, letters and digits only, 3+ long.
+fn words(name: &str) -> Vec<String> {
+    name.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3)
+        .map(str::to_lowercase)
+        .collect()
+}
+
+/// The game's main program in `folder`: an `.exe` near the top that
+/// isn't an installer, a crash reporter or anti-cheat; one with a word of
+/// the game's name or folder in it first, then the largest. Only for the
 /// icon: profiles match the whole folder.
-fn main_exe(folder: &Path) -> Option<PathBuf> {
-    let mut best: Option<(u64, PathBuf)> = None;
+fn main_exe(folder: &Path, name: &str) -> Option<PathBuf> {
+    let mut hints = words(name);
+    if let Some(f) = folder.file_name() {
+        hints.extend(words(&f.to_string_lossy()));
+    }
+    let mut best: Option<((bool, u64), PathBuf)> = None;
     let mut todo = vec![(folder.to_path_buf(), 0u8)];
     let mut looked = 0usize;
     while let Some((dir, depth)) = todo.pop() {
@@ -640,19 +679,23 @@ fn main_exe(folder: &Path) -> Option<PathBuf> {
             let Ok(kind) = e.file_type() else {
                 continue;
             };
+            let file = stem_of(&path);
             if kind.is_dir() {
-                if depth < 3 {
+                if depth < 3 && !NOT_GAME_FOLDERS.iter().any(|n| file.contains(n)) {
                     todo.push((path, depth + 1));
                 }
                 continue;
             }
-            let name = stem_of(&path);
-            if !name.ends_with(".exe") || NOT_THE_GAME.iter().any(|n| name.contains(n)) {
+            if !file.ends_with(".exe") || NOT_THE_GAME.iter().any(|n| file.contains(n)) {
                 continue;
             }
-            let size = e.metadata().map_or(0, |m| m.len());
-            if best.as_ref().is_none_or(|(s, _)| size > *s) {
-                best = Some((size, path));
+            let stem = file
+                .trim_end_matches(".exe")
+                .replace(|c: char| !c.is_alphanumeric(), "");
+            let named = hints.iter().any(|h| stem.contains(h.as_str()));
+            let score = (named, e.metadata().map_or(0, |m| m.len()));
+            if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                best = Some((score, path));
             }
         }
     }
@@ -1073,9 +1116,17 @@ mod tests {
         std::fs::write(dir.join("Game/UnityCrashHandler64.exe"), vec![0u8; 3000]).unwrap();
         std::fs::write(bin.join("game.exe"), vec![0u8; 2000]).unwrap();
         std::fs::write(bin.join("tool.exe"), vec![0u8; 100]).unwrap();
-        assert_eq!(main_exe(&dir), Some(bin.join("game.exe")));
+        assert_eq!(main_exe(&dir, "Some Game"), Some(bin.join("game.exe")));
+        // A program named like the game wins over a larger one.
+        std::fs::write(bin.join("vengeance.exe"), vec![0u8; 50]).unwrap();
+        assert_eq!(main_exe(&dir, "Vengeance"), Some(bin.join("vengeance.exe")));
+        // Nothing from a redistributables folder.
+        let redist = dir.join("Redistributables");
+        std::fs::create_dir_all(&redist).unwrap();
+        std::fs::write(redist.join("Big.exe"), vec![0u8; 90_000]).unwrap();
+        assert_eq!(main_exe(&dir, "Some Game"), Some(bin.join("game.exe")));
         let _ = std::fs::remove_dir_all(&dir);
-        assert_eq!(main_exe(Path::new("/no/such/folder")), None);
+        assert_eq!(main_exe(Path::new("/no/such/folder"), "x"), None);
 
         assert_eq!(
             wine_path(r"Z:\home\mk\Games\osu\osu!.exe"),
