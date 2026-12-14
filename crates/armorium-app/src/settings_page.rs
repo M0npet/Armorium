@@ -501,6 +501,24 @@ impl Armorium {
             rows.rule(ui);
         }
 
+        let title = self.tr.tr("Animated window glow").to_owned();
+        let about = self
+            .tr
+            .tr("The glow behind the window follows lighting animations. Off, it stays on the main colour and the app uses much less CPU.")
+            .to_owned();
+        let switch = setting(ui, &mut rows, &title, &about, (42.0, 24.0));
+        if widgets::toggle(
+            ui,
+            id("glow-anim", 0),
+            switch,
+            &mut self.settings.glow_anim,
+            accent,
+        ) {
+            self.save();
+            ui.changed();
+        }
+        rows.rule(ui);
+
         let title = self.tr.tr("Interface size").to_owned();
         let about = self
             .tr

@@ -1184,22 +1184,34 @@ impl App for Armorium {
         widgets::set_glass(glass);
         let lit = self.light.power;
         let bounds = ui.bounds();
-        let depends = key(&(w.to_bits(), h.to_bits(), still, lit, glass));
+        // Settings' "Animated window glow": the two glows follow the zones
+        // 10 times a second (each step redraws the whole window), else
+        // they stay on the main colour.
+        let glow = if lit && self.settings.glow_anim && self.light.is_animated() {
+            ui.wake(bounds, THUMB_FRAME);
+            let step = THUMB_FRAME.as_secs_f32();
+            let t = (self.epoch.elapsed().as_secs_f32() / step).floor() * step;
+            let c = self.light.colors_at(t, &[0.0, 1.0], music::LEVELS.get());
+            [color(c[0]), color(c[1])]
+        } else {
+            [still, still]
+        };
+        let depends = key(&(w.to_bits(), h.to_bits(), glow, lit, glass));
         ui.canvas
             .soft_layer(&mut self.backdrop, bounds, depends, |c| {
                 c.fill(bounds, widgets::bg());
                 if !lit {
                     return;
                 }
-                for k in [0.24, 0.62] {
+                for (k, glow) in [(0.24, glow[0]), (0.62, glow[1])] {
                     let d = w.max(h) * 0.95;
                     let cx = SIDE_W + (w - SIDE_W) * k;
                     c.radial(
                         Rect::new(cx - d / 2.0, h * 0.42 - d / 2.0, d, d),
                         &[
-                            (0.0, still.alpha(0.17)),
-                            (0.4, still.alpha(0.05)),
-                            (0.68, still.alpha(0.0)),
+                            (0.0, glow.alpha(0.17)),
+                            (0.4, glow.alpha(0.05)),
+                            (0.68, glow.alpha(0.0)),
                         ],
                     );
                 }
