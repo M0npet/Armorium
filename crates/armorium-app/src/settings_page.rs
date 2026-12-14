@@ -12,6 +12,7 @@ use armorium_ui::{id, Align, Color, Rect, Ui, WindowCommand};
 
 use crate::device::Msg;
 use crate::device_tab::Rows;
+use crate::picture::{self, Source};
 use crate::release::{self, Release};
 use crate::settings::{Backdrop, Language, DEFAULT_HOTKEY_MIC, DEFAULT_HOTKEY_PROFILE, ZOOMS};
 use crate::sound::{note, note_height};
@@ -523,7 +524,55 @@ impl Armorium {
                 ui.changed();
             }
         }
+        rows.rule(ui);
+        self.picture_row(ui, &mut rows);
         rows.finish(ui, at, &mut self.page.plates[1])
+    }
+
+    /// Your own headset picture: what is shown, the folder, Reload.
+    fn picture_row(&mut self, ui: &mut Ui<'_>, rows: &mut Rows) {
+        let title = self.tr.tr("Headset picture").to_owned();
+        let about = match &self.picture {
+            Source::Yours => self
+                .tr
+                .tr("Your picture is shown. Change the files and press Reload.")
+                .to_owned(),
+            Source::Broken(why) => self.tr.tr_arg("Your picture isn't shown: {}", why),
+            Source::Builtin => self
+                .tr
+                .tr("The built-in picture is shown. To use your own, put headset.png (and, if you like, glow-l.png, glow-r.png, glow.txt) in Armorium's headset folder and press Reload.")
+                .to_owned(),
+        };
+        let labels = ["Open folder", "Reload"].map(|l| self.tr.tr(l).to_owned());
+        let widths = labels
+            .each_ref()
+            .map(|l| ui.text_width(l, onest(13.0, 600)).ceil() + 26.0);
+        let area = setting(
+            ui,
+            rows,
+            &title,
+            &about,
+            (widths[0] + 8.0 + widths[1], 30.0),
+        );
+        if widgets::small_button(ui, id("picture", 0), (area.x, area.y), &labels[0]).0 {
+            picture::open_folder();
+        }
+        let at = (area.x + widths[0] + 8.0, area.y);
+        if widgets::small_button(ui, id("picture", 1), at, &labels[1]).0 {
+            self.reload_picture();
+            ui.changed();
+        }
+    }
+
+    /// Reads the headset picture again (Settings' Reload).
+    fn reload_picture(&mut self) {
+        match picture::load() {
+            Ok((art, source)) => {
+                self.art = art;
+                self.picture = source;
+            }
+            Err(e) => self.picture = Source::Broken(e),
+        }
     }
 
     /// Closing to the tray, starting at sign-in and the hotkeys: what

@@ -68,6 +68,32 @@ impl Image {
         (self.src.width() as f32, self.src.height() as f32)
     }
 
+    /// The smallest box around the pixels that aren't fully transparent,
+    /// in the picture's own pixels; `None` when every pixel is. For a mask
+    /// it is the `part` that [`Canvas::mask`] has to look at.
+    pub fn lit_area(&self) -> Option<Rect> {
+        let width = self.src.width() as usize;
+        let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+        for (y, row) in self.src.pixels().chunks_exact(width.max(1)).enumerate() {
+            let Some(first) = row.iter().position(|p| p.alpha() != 0) else {
+                continue;
+            };
+            let last = row.iter().rposition(|p| p.alpha() != 0).unwrap_or(first);
+            x0 = x0.min(first);
+            x1 = x1.max(last);
+            y0 = y0.min(y);
+            y1 = y;
+        }
+        (x0 != usize::MAX).then(|| {
+            Rect::new(
+                x0 as f32,
+                y0 as f32,
+                (x1 - x0 + 1) as f32,
+                (y1 - y0 + 1) as f32,
+            )
+        })
+    }
+
     /// Runs `f` with the `part` (whole pixels) of the picture scaled to
     /// `w` x `h` pixels. Only that part is made.
     fn with_scaled<R>(
@@ -727,6 +753,20 @@ fn parse_path(commands: &str) -> Option<tiny_skia::Path> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lit_area_is_the_box_around_visible_pixels() {
+        let mut pm = Pixmap::new(8, 6).unwrap();
+        let w = pm.width() as usize;
+        for (x, y) in [(2, 1), (5, 4), (3, 2)] {
+            pm.pixels_mut()[y * w + x] =
+                tiny_skia::PremultipliedColorU8::from_rgba(40, 40, 40, 40).unwrap();
+        }
+        let img = Image::from_png(&pm.encode_png().unwrap()).unwrap();
+        assert_eq!(img.lit_area(), Some(Rect::new(2.0, 1.0, 4.0, 4.0)));
+        let empty = Image::from_png(&Pixmap::new(3, 3).unwrap().encode_png().unwrap()).unwrap();
+        assert_eq!(empty.lit_area(), None);
+    }
 
     #[test]
     fn icon_paths_parse() {

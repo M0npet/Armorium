@@ -44,6 +44,7 @@ mod mic;
 mod model;
 #[path = "../../armorium-gui/src/music.rs"]
 mod music;
+mod picture;
 #[path = "../../armorium-gui/src/power.rs"]
 mod power;
 #[path = "../../armorium-gui/src/release.rs"]
@@ -66,11 +67,12 @@ use std::time::{Duration, Instant};
 
 use armorium_core::{anim, Rgb};
 use armorium_ui::{
-    id, key, Align, App, Backdrop, Catalog, Color, Id, Image, Key, Layer, Options, Rect, Thumb, Ui,
-    Waker, WindowCommand,
+    id, key, Align, App, Backdrop, Catalog, Color, Id, Key, Layer, Options, Rect, Thumb, Ui, Waker,
+    WindowCommand,
 };
 use device::{Link, Msg, RESTARTED};
 use model::{LightState, Mode, MUSIC_INDEX, PC_MODES, SWATCHES};
+use picture::{Headset, Source};
 use settings::{Language, Settings};
 use widgets::{icons, onest, palette as p, tektur, Stack};
 use worker::{Command, Status};
@@ -92,17 +94,6 @@ const DEMO: &str = "--demo";
 
 fn color(c: Rgb) -> Color {
     Color::rgb(c.r, c.g, c.b)
-}
-
-struct Headset {
-    photo: Image,
-    glow_l: Image,
-    glow_r: Image,
-    icon: Image,
-    icon_glow: Image,
-    /// Where the masks are lit, in the picture's own pixels (glow.txt).
-    area_l: Rect,
-    area_r: Rect,
 }
 
 /// Why nobody can see the lighting right now.
@@ -134,6 +125,8 @@ struct Toast {
 struct Armorium {
     tr: Catalog,
     art: Headset,
+    /// Which headset picture is shown, for Settings.
+    picture: Source,
     light: LightState,
     /// Which colour the pickers change: 0 or 1.
     slot: usize,
@@ -494,14 +487,10 @@ impl Armorium {
             }
         }
         ui.canvas.image(&self.art.icon, thumb);
-        if self.light.power {
-            let (w, h) = self.art.icon_glow.size();
-            ui.canvas.mask(
-                &self.art.icon_glow,
-                thumb,
-                Rect::new(0.0, 0.0, w, h),
-                zones.0,
-            );
+        if let (true, Some(glow)) = (self.light.power, &self.art.icon_glow) {
+            let (w, h) = glow.size();
+            ui.canvas
+                .mask(glow, thumb, Rect::new(0.0, 0.0, w, h), zones.0);
         }
         if self.light.is_animated() {
             ui.wake(thumb, THUMB_FRAME);
@@ -748,31 +737,51 @@ impl Armorium {
         ui.canvas.image(&self.art.photo, art);
         let lit = self.light.power;
         if lit {
-            ui.canvas
-                .mask(&self.art.glow_l, art, self.art.area_l, zones.0);
-            ui.canvas
-                .mask(&self.art.glow_r, art, self.art.area_r, zones.1);
+            if let Some(m) = &self.art.masks {
+                ui.canvas.mask(&m.left, art, m.area_l, zones.0);
+                ui.canvas.mask(&m.right, art, m.area_r, zones.1);
+            }
             // Halos over the logos (glow.txt: left, right, size, strength).
-            for (cx, cy, z) in [(0.190, 0.791, zones.0), (0.836, 0.784, zones.1)] {
-                let d = art.w * 0.29;
-                let halo = Rect::new(
-                    art.x + art.w * cx - d / 2.0,
-                    art.y + art.h * cy - d / 2.0,
-                    d,
-                    d,
-                );
-                ui.canvas.radial(
-                    halo,
-                    &[
-                        (0.0, z.alpha(0.55)),
-                        (0.22, z.alpha(0.22)),
-                        (0.6, z.alpha(0.0)),
-                    ],
-                );
-                if self.light.is_animated() {
-                    // Only the lit logos change: redraw just the part of
-                    // each halo that is visible (70 % of its box).
-                    ui.wake(halo.inset(d * 0.15).snap_out(), PREVIEW_FRAME);
+            if let Some(h) = &self.art.halos {
+                for ((cx, cy), z) in [(h.left, zones.0), (h.right, zones.1)] {
+                    let d = art.w * h.size;
+                    let halo = Rect::new(
+                        art.x + art.w * cx - d / 2.0,
+                        art.y + art.h * cy - d / 2.0,
+                        d,
+                        d,
+                    );
+                    let k = h.strength;
+                    ui.canvas.radial(
+                        halo,
+                        &[
+                            (0.0, z.alpha(k)),
+                            (0.22, z.alpha(k * 0.4)),
+                            (0.6, z.alpha(0.0)),
+                        ],
+                    );
+                    if self.light.is_animated() {
+                        // Only the lit logos change: redraw just the part
+                        // of each halo that is visible (70 % of its box).
+                        ui.wake(halo.inset(d * 0.15).snap_out(), PREVIEW_FRAME);
+                    }
+                }
+            }
+            if self.light.is_animated() {
+                if let Some(m) = &self.art.masks {
+                    // Without halos the masks still change.
+                    if self.art.halos.is_none() {
+                        for (mask, part) in [(&m.left, m.area_l), (&m.right, m.area_r)] {
+                            let (iw, ih) = mask.size();
+                            let lit = Rect::new(
+                                art.x + part.x / iw * art.w,
+                                art.y + part.y / ih * art.h,
+                                part.w / iw * art.w,
+                                part.h / ih * art.h,
+                            );
+                            ui.wake(lit.snap_out(), PREVIEW_FRAME);
+                        }
+                    }
                 }
             }
         }
@@ -1272,30 +1281,10 @@ fn backdrop(saved: settings::Backdrop) -> Backdrop {
     }
 }
 
-fn headset() -> Result<Headset, String> {
-    Ok(Headset {
-        photo: Image::from_png(include_bytes!(
-            "../../armorium-gui/assets/headset/headset.png"
-        ))?,
-        glow_l: Image::from_png(include_bytes!(
-            "../../armorium-gui/assets/headset/glow-l.png"
-        ))?,
-        glow_r: Image::from_png(include_bytes!(
-            "../../armorium-gui/assets/headset/glow-r.png"
-        ))?,
-        icon: Image::from_png(include_bytes!("../../armorium-gui/assets/headset/icon.png"))?,
-        icon_glow: Image::from_png(include_bytes!(
-            "../../armorium-gui/assets/headset/icon-glow.png"
-        ))?,
-        area_l: Rect::new(88.0, 511.0, 124.0, 74.0),
-        area_r: Rect::new(636.0, 505.0, 125.0, 76.0),
-    })
-}
-
 /// Starts the threads behind the window and gives it the saved state.
 fn start(
     settings: Settings,
-    art: Headset,
+    (art, picture): (Headset, Source),
     demo: bool,
     hidden: bool,
     zoom: f32,
@@ -1345,6 +1334,7 @@ fn start(
     let mut app = Armorium {
         tr: catalog(settings.language, true),
         art,
+        picture,
         hex: model::to_hex(light.primary),
         sent: light.clone(),
         outputs: if light.is_music() {
@@ -1431,7 +1421,7 @@ fn main() -> Result<(), String> {
         backdrop: backdrop(settings.backdrop),
         hidden,
     };
-    let art = headset()?;
+    let art = picture::load()?;
     armorium_ui::run_with(options, |waker| {
         start(settings, art, demo, hidden, zoom, waker)
     })
