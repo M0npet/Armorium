@@ -47,6 +47,9 @@ pub const USAGE: &str = "\
                                         peaking indicator
   razer mic limiter|auto-gain|noise-gate on|off
   razer mic dial headphone|gain         Seiren: what the front dial turns
+  razer read <CLASS> <CMD> <SIZE> [ARG...]
+                                        any read command (CMD 80-FF, hex),
+                                        prints the raw answer
 
   Options: --device <PID> (e.g. 02A7) picks one of several devices;
   --dry-run prints the requests instead of sending them (no device
@@ -201,6 +204,19 @@ fn run_more(rest: &[&str], need: Need) -> Option<Result<(), String>> {
                 landing: land.parse().ok()?,
             });
             need(Feature::Tracking).and_then(|mut t| t.all(reqs))
+        }
+        ["read", class, cmd, size, args @ ..] => {
+            let hex = |s: &str| u8::from_str_radix(s, 16).ok();
+            let (class, cmd, size) = (hex(class)?, hex(cmd)?, hex(size)?);
+            let args = args.iter().map(|a| hex(a)).collect::<Option<Vec<u8>>>()?;
+            if cmd < 0x80 || args.len() > 80 {
+                return None;
+            }
+            // Any device with one of these (use --device to choose).
+            let features = [Feature::Tracking, Feature::Analog, Feature::Mic];
+            let mut t = features.iter().find_map(|f| need(*f).ok())?;
+            t.ask(Report::new(class, cmd, size).with_args(&args))
+                .map(|a| println!("{a}"))
         }
         ["mic", what @ ..] => {
             let req = parse_mic(what)?;
