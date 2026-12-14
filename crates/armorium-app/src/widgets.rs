@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use armorium_ui::{Align, Color, Font, Id, Key, Rect, Stroke, Ui};
+use armorium_ui::{Align, Color, Done, Font, Id, Key, Rect, Stroke, TextEdit, Ui};
 
 /// The window's colours (the same as the Slint window's `Palette`).
 pub mod palette {
@@ -268,8 +268,10 @@ pub fn key_capture(
 }
 
 /// How far along `r` the mouse is, 0.0-1.0.
-fn along(ui: &Ui<'_>, r: Rect) -> f32 {
-    ((ui.input.mouse.0 - r.x) / r.w).clamp(0.0, 1.0)
+fn along(ui: &Ui<'_>, r: Rect, knob: f32) -> f32 {
+    // The knob's centre travels from half a knob in from the left to half
+    // a knob in from the right: it stays under the mouse.
+    ((ui.input.mouse.0 - r.x - knob / 2.0) / (r.w - knob)).clamp(0.0, 1.0)
 }
 
 /// A horizontal 0..1 slider; true when the value changed.
@@ -285,7 +287,7 @@ pub fn slider(
     if enabled {
         let resp = ui.interact(id, r);
         if resp.held {
-            let v = along(ui, r);
+            let v = along(ui, r, 14.0);
             changed = (v - *value).abs() > f32::EPSILON;
             *value = v;
         }
@@ -293,7 +295,7 @@ pub fn slider(
     let track = Rect::new(r.x, r.y + (r.h - 4.0) / 2.0, r.w, 4.0);
     ui.canvas
         .round(track, 2.0, Color::hexa(0xFFFF_FF14), Color::NONE, 0.0);
-    let fill = Rect::new(track.x, track.y, *value * r.w, 4.0);
+    let fill = Rect::new(track.x, track.y, 7.0 + *value * (r.w - 14.0), 4.0);
     let ink = if enabled { accent } else { p::FAINT };
     ui.canvas.round(fill, 2.0, ink, Color::NONE, 0.0);
     let knob = Rect::new(
@@ -323,7 +325,7 @@ pub fn hue_bar(ui: &mut Ui<'_>, id: Id, r: Rect, hue: f32) -> Option<f32> {
         1.5,
     );
     ui.canvas.round(knob, 9.0, Color::NONE, Color::WHITE, 3.0);
-    resp.held.then(|| along(ui, r))
+    resp.held.then(|| along(ui, r, 18.0))
 }
 
 /// An on/off switch; true when it was flipped.
@@ -350,79 +352,94 @@ pub fn toggle(ui: &mut Ui<'_>, id: Id, r: Rect, on: &mut bool, accent: Color) ->
 /// A one-line text field. `text` is what it shows while it isn't edited;
 /// `edit` is the app's one editing buffer (the field being typed in and
 /// its text so far). A click starts editing; Enter, or a click anywhere
-/// else, gives the new text; Escape drops it.
-///
-/// The caret stays at the end of the text.
+/// else, gives the new text; Escape drops it. While editing, a click puts
+/// the caret, a double click selects everything.
 pub fn field(
     ui: &mut Ui<'_>,
     id: Id,
     r: Rect,
     (text, placeholder): (&str, &str),
-    edit: &mut Option<(Id, String)>,
+    edit: &mut Option<(Id, TextEdit)>,
     accent: Color,
 ) -> Option<String> {
     /// Longest text a field takes.
     const MAX_CHARS: usize = 120;
-    if ui.interact(id, r).clicked && !ui.focused(id) {
+    let at = Rect::new(r.x + 10.0, r.y, r.w - 20.0, r.h);
+    let font = onest(14.0, 400);
+    let resp = ui.interact(id, r);
+    if resp.clicked && !ui.focused(id) {
         ui.focus(Some(id));
-        *edit = Some((id, text.to_owned()));
+        *edit = Some((id, TextEdit::new(text)));
         ui.changed();
+    } else if let Some((_, e)) = edit.as_mut().filter(|(e, _)| *e == id) {
+        if resp.double {
+            e.select_all();
+            ui.changed();
+        } else if resp.pressed {
+            let i = caret_at(ui, &e.text, font, ui.input.mouse.0 - at.x);
+            e.set_caret(i);
+            ui.changed();
+        }
     }
     let mut done = None;
     if edit.as_ref().is_some_and(|(e, _)| *e == id) {
-        let (mut enter, mut escape) = (!ui.focused(id), false);
-        if let Some((_, s)) = edit.as_mut().filter(|_| !enter) {
-            let before = s.clone();
-            let room = MAX_CHARS.saturating_sub(s.chars().count());
-            s.extend(
-                ui.input
-                    .typed
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(room),
-            );
-            for key in &ui.input.keys {
-                match key {
-                    Key::Backspace => {
-                        s.pop();
-                    }
-                    Key::Enter => enter = true,
-                    Key::Escape => escape = true,
-                }
-            }
-            if *s != before {
+        let mut result = (!ui.focused(id)).then_some(Done::Enter);
+        if let Some((_, e)) = edit.as_mut().filter(|_| result.is_none()) {
+            let before = e.clone();
+            result = e.apply(ui.input, MAX_CHARS, Some);
+            if *e != before {
                 ui.changed();
             }
         }
-        if enter || escape {
-            done = edit.take().map(|(_, s)| s).filter(|_| !escape);
+        if let Some(result) = result {
+            done = edit
+                .take()
+                .map(|(_, e)| e.text)
+                .filter(|_| result == Done::Enter);
             ui.focus(None);
             ui.changed();
         }
     }
-    let typed = edit.as_ref().filter(|(e, _)| *e == id).map(|(_, s)| s);
+    let typed = edit.as_ref().filter(|(e, _)| *e == id).map(|(_, e)| e);
     let line = if typed.is_some() {
         accent.alpha(0.9)
     } else {
         p::EDGE
     };
     ui.canvas.round(r, 6.0, well(), line, 1.0);
-    let at = Rect::new(r.x + 10.0, r.y, r.w - 20.0, r.h);
-    let font = onest(14.0, 400);
-    let shown = typed.map_or(text, String::as_str);
+    let shown = typed.map_or(text, |e| e.text.as_str());
     if shown.is_empty() && typed.is_none() {
         ui.label(at, placeholder, font, p::FAINT, Align::Start);
     } else {
+        if typed.is_some_and(TextEdit::all_selected) {
+            let w = ui.text_width(shown, font).min(at.w);
+            ui.canvas.fill(
+                Rect::new(at.x - 1.0, r.y + 7.0, w + 2.0, r.h - 14.0),
+                accent.alpha(0.35),
+            );
+        }
         ui.label(at, shown, font, p::TEXT, Align::Start);
     }
-    if typed.is_some() {
-        let caret = at.x + ui.text_width(shown, font).min(at.w) + 1.0;
-        ui.canvas.fill(
-            Rect::new(caret.round(), r.y + 8.0, 1.0, r.h - 16.0),
-            p::TEXT,
-        );
+    if let Some(e) = typed.filter(|e| !e.all_selected()) {
+        let x = at.x + ui.text_width(e.before_caret(), font).min(at.w) + 1.0;
+        ui.canvas
+            .fill(Rect::new(x.round(), r.y + 8.0, 1.0, r.h - 16.0), p::TEXT);
     }
     done
+}
+
+/// The character before which a click `x` from the start of `text` puts
+/// the caret: the nearest gap between characters.
+pub fn caret_at(ui: &mut Ui<'_>, text: &str, font: Font, x: f32) -> usize {
+    let mut prev = 0.0;
+    for (i, (b, c)) in text.char_indices().enumerate() {
+        let next = ui.text_width(&text[..b + c.len_utf8()], font);
+        if x < (prev + next) / 2.0 {
+            return i;
+        }
+        prev = next;
+    }
+    text.chars().count()
 }
 
 /// A colour to pick with one click.

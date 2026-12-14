@@ -720,15 +720,29 @@ impl<A: App> Runner<A> {
             WinitKey::Named(NamedKey::Enter) => self.input.keys.push(Key::Enter),
             WinitKey::Named(NamedKey::Escape) => self.input.keys.push(Key::Escape),
             WinitKey::Named(NamedKey::Backspace) => self.input.keys.push(Key::Backspace),
+            WinitKey::Named(NamedKey::Delete) => self.input.keys.push(Key::Delete),
+            WinitKey::Named(NamedKey::ArrowLeft) => self.input.keys.push(Key::Left),
+            WinitKey::Named(NamedKey::ArrowRight) => self.input.keys.push(Key::Right),
+            WinitKey::Named(NamedKey::Home) => self.input.keys.push(Key::Home),
+            WinitKey::Named(NamedKey::End) => self.input.keys.push(Key::End),
+            WinitKey::Named(NamedKey::ArrowUp) => self.input.keys.push(Key::Up),
+            WinitKey::Named(NamedKey::ArrowDown) => self.input.keys.push(Key::Down),
+            WinitKey::Named(NamedKey::PageUp) => self.input.keys.push(Key::PageUp),
+            WinitKey::Named(NamedKey::PageDown) => self.input.keys.push(Key::PageDown),
             _ => {
-                if let Some(t) = &event.text {
+                // Ctrl+letter is a command, not text (X11 gives the letter
+                // too); Ctrl+Alt is AltGr on Windows and types.
+                let command = self.mods.control_key() && !self.mods.alt_key();
+                if let (Some(t), false) = (&event.text, command) {
                     self.input
                         .typed
                         .extend(t.chars().filter(|c| !c.is_control()));
                 }
             }
         }
-        if self.memory.focus.is_some() || self.memory.popup.is_some() {
+        // A field or a popup takes keys; any named key may scroll.
+        if self.memory.focus.is_some() || self.memory.popup.is_some() || !self.input.keys.is_empty()
+        {
             self.full = true;
             self.request_redraw();
         }

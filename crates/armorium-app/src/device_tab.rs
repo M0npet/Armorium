@@ -18,7 +18,7 @@ use std::sync::mpsc::Sender;
 use armorium_devices::rog_theta71;
 use armorium_engine::profiles::{parse_games, Error, Live, Profiles};
 use armorium_setup::{firmware, rtsuapx, Step};
-use armorium_ui::{id, Align, Color, Id, Rect, Ui, Waker};
+use armorium_ui::{id, Align, Color, Id, Rect, TextEdit, Ui, Waker};
 
 use crate::device::{Link, Msg};
 use crate::games::Watch;
@@ -137,7 +137,7 @@ pub struct DeviceTab {
     /// The live settings changed since `dirty` was worked out.
     stale: bool,
     /// The text field being typed in, and its text so far.
-    edit: Option<(Id, String)>,
+    edit: Option<(Id, TextEdit)>,
     found: Found,
     flash: Flash,
     /// The tab is showing.

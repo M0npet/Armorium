@@ -418,6 +418,34 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// A soft shadow under the rounded rectangle `r`: `c` at its edge,
+    /// fading out over `blur`, a third of it lower than the shape. Draw it
+    /// before the shape; it reaches [`Canvas::shadow_bounds`].
+    pub fn shadow(&mut self, r: Rect, radius: f32, blur: f32, c: Color) {
+        const STEPS: u8 = 10;
+        if !self.sees(Self::shadow_bounds(r, blur)) {
+            return;
+        }
+        let r = Rect::new(r.x, r.y + blur / 3.0, r.w, r.h);
+        // Rings, the widest first; where they overlap the shadow darkens.
+        let ring = c.fade(1.0 / f32::from(STEPS));
+        for i in (1..=STEPS).rev() {
+            let grow = blur * f32::from(i) / f32::from(STEPS);
+            let g = Rect::new(r.x - grow, r.y - grow, r.w + 2.0 * grow, r.h + 2.0 * grow);
+            self.round(g, radius + grow, ring, Color::NONE, 0.0);
+        }
+    }
+
+    /// What [`Canvas::shadow`] of `r` with `blur` covers.
+    pub fn shadow_bounds(r: Rect, blur: f32) -> Rect {
+        Rect::new(
+            r.x - blur,
+            r.y - blur * 2.0 / 3.0,
+            r.w + 2.0 * blur,
+            r.h + 2.0 * blur,
+        )
+    }
+
     /// A filled rectangle with square corners, on whole pixels.
     pub fn fill(&mut self, r: Rect, c: Color) {
         if c.a == 0 || !self.sees(r) {

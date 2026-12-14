@@ -67,8 +67,8 @@ use std::time::{Duration, Instant};
 
 use armorium_core::{anim, Rgb};
 use armorium_ui::{
-    id, key, Align, App, Backdrop, Catalog, Color, Id, Key, Layer, Options, Rect, Thumb, Ui, Waker,
-    WindowCommand,
+    id, key, Align, App, Backdrop, Catalog, Color, Id, Layer, Options, Rect, TextEdit, Thumb, Ui,
+    Waker, WindowCommand,
 };
 use device::{Link, Msg, RESTARTED};
 use model::{LightState, Mode, MUSIC_INDEX, PC_MODES, SWATCHES};
@@ -131,6 +131,8 @@ struct Armorium {
     /// Which colour the pickers change: 0 or 1.
     slot: usize,
     hex: String,
+    /// The hex field while it is typed in.
+    hex_edit: Option<TextEdit>,
     tab: usize,
     epoch: Instant,
     /// The window's background with its glows: gradients over the whole
@@ -367,11 +369,13 @@ impl Armorium {
         let h = ui.text.wrapped_height(&t.text, font, w - 28.0, 6) + 24.0;
         let r = Rect::new(ui.size.0 - w - 24.0, ui.size.1 - h - 22.0, w, h.ceil());
         ui.interact_plain(id("toast", 0), r);
+        ui.canvas.shadow(r, 6.0, 18.0, Color::hexa(0x0000_0090));
         ui.canvas
             .round(r, 6.0, Color::hexa(0x2B2F_37F2), t.line, 1.0);
         let text = Rect::new(r.x + 14.0, r.y + 12.0, r.w - 28.0, r.h - 24.0);
         ui.paragraph(text, &t.text, font, p::TEXT, 6);
-        ui.wake(r.snap_out(), t.until.saturating_duration_since(ui.now));
+        let reach = armorium_ui::Canvas::shadow_bounds(r, 18.0);
+        ui.wake(reach.snap_out(), t.until.saturating_duration_since(ui.now));
     }
 
     fn accent(&self) -> Color {
@@ -987,40 +991,58 @@ impl Armorium {
 
     fn hex_field(&mut self, ui: &mut Ui<'_>, r: Rect, current: Color, accent: Color) {
         let me = id("hex", 0);
-        if ui.interact(me, r).clicked {
+        let font = tektur(14.0, 400);
+        let text_at = Rect::new(r.x + 58.0, r.y, r.w - 70.0, r.h);
+        let resp = ui.interact(me, r);
+        if resp.clicked && !ui.focused(me) {
             ui.focus(Some(me));
+            self.hex_edit = Some(TextEdit::new(&self.hex));
             ui.changed();
-        }
-        let focused = ui.focused(me);
-        if focused {
-            let before = self.hex.clone();
-            self.hex.extend(
-                ui.input
-                    .typed
-                    .chars()
-                    .filter(char::is_ascii_hexdigit)
-                    .map(|c| c.to_ascii_uppercase()),
-            );
-            self.hex.truncate(6);
-            for key in &ui.input.keys {
-                match key {
-                    Key::Backspace => {
-                        self.hex.pop();
-                    }
-                    Key::Enter | Key::Escape => ui.focus(None),
-                }
-            }
-            if self.hex.len() == 6 {
-                if let Ok(v) = u32::from_str_radix(&self.hex, 16) {
-                    let c = Color::hex(v);
-                    *self.slot_color() = Rgb::new(c.r, c.g, c.b);
-                }
-            }
-            if self.hex != before {
+        } else if let Some(e) = self.hex_edit.as_mut() {
+            if resp.double {
+                e.select_all();
+                ui.changed();
+            } else if resp.pressed {
+                e.set_caret(widgets::caret_at(
+                    ui,
+                    &e.text,
+                    font,
+                    ui.input.mouse.0 - text_at.x,
+                ));
                 ui.changed();
             }
         }
-        let line = if focused { accent.alpha(0.9) } else { p::EDGE };
+        if !ui.focused(me) {
+            self.hex_edit = None;
+        }
+        if let Some(e) = self.hex_edit.as_mut() {
+            let before = e.clone();
+            let hex = |c: char| c.is_ascii_hexdigit().then(|| c.to_ascii_uppercase());
+            if e.apply(ui.input, 6, hex).is_some() {
+                ui.focus(None);
+                ui.changed();
+            }
+            if *e != before {
+                self.hex.clone_from(&e.text);
+                if let Some(v) = u32::from_str_radix(&self.hex, 16)
+                    .ok()
+                    .filter(|_| self.hex.len() == 6)
+                {
+                    let c = Color::hex(v);
+                    *self.slot_color() = Rgb::new(c.r, c.g, c.b);
+                }
+                ui.changed();
+            }
+            if !ui.focused(me) {
+                self.hex_edit = None;
+            }
+        }
+        let editing = self.hex_edit.as_ref();
+        let line = if editing.is_some() {
+            accent.alpha(0.9)
+        } else {
+            p::EDGE
+        };
         ui.canvas.round(r, 6.0, widgets::well(), line, 1.0);
         ui.canvas.round(
             Rect::new(r.x + 7.0, r.y + 7.0, 24.0, 24.0),
@@ -1032,14 +1054,20 @@ impl Armorium {
         ui.label(
             Rect::new(r.x + 40.0, r.y, 12.0, r.h),
             "#",
-            tektur(14.0, 400),
+            font,
             p::FAINT,
             Align::Start,
         );
-        let text_at = Rect::new(r.x + 58.0, r.y, r.w - 70.0, r.h);
-        ui.label(text_at, &self.hex, tektur(14.0, 400), p::TEXT, Align::Start);
-        if focused {
-            let caret = text_at.x + ui.text_width(&self.hex, tektur(14.0, 400)) + 1.0;
+        if editing.is_some_and(TextEdit::all_selected) {
+            let w = ui.text_width(&self.hex, font);
+            ui.canvas.fill(
+                Rect::new(text_at.x - 1.0, r.y + 9.0, w + 2.0, r.h - 18.0),
+                accent.alpha(0.35),
+            );
+        }
+        ui.label(text_at, &self.hex, font, p::TEXT, Align::Start);
+        if let Some(e) = editing.filter(|e| !e.all_selected()) {
+            let caret = text_at.x + ui.text_width(e.before_caret(), font) + 1.0;
             ui.canvas.fill(
                 Rect::new(caret.round(), r.y + 10.0, 1.0, r.h - 20.0),
                 p::TEXT,
@@ -1348,6 +1376,7 @@ fn start(
         art,
         picture,
         hex: model::to_hex(light.primary),
+        hex_edit: None,
         sent: light.clone(),
         outputs: if light.is_music() {
             music::outputs()

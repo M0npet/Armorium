@@ -10,6 +10,8 @@
 //! crate only knows rectangles, colours, text and the mouse.
 
 pub mod canvas;
+pub mod clipboard;
+pub mod edit;
 pub mod geom;
 pub mod i18n;
 pub mod text;
@@ -19,6 +21,7 @@ mod win32;
 pub mod window;
 
 pub use canvas::{Canvas, Image, Layer};
+pub use edit::{Done, TextEdit};
 pub use geom::{Color, Rect};
 pub use i18n::Catalog;
 pub use text::{Align, Fit, Font, Text};

@@ -50,6 +50,24 @@ pub enum Key {
     Escape,
     /// Backspace.
     Backspace,
+    /// Delete.
+    Delete,
+    /// Arrow left.
+    Left,
+    /// Arrow right.
+    Right,
+    /// Home.
+    Home,
+    /// End.
+    End,
+    /// Arrow up.
+    Up,
+    /// Arrow down.
+    Down,
+    /// Page up.
+    PageUp,
+    /// Page down.
+    PageDown,
 }
 
 /// A key pressed together with the modifiers held at that moment, for
@@ -323,6 +341,26 @@ impl Ui<'_> {
         }
     }
 
+    /// How far the keys pressed this frame scroll an area `view_h` tall
+    /// that can move `max`: only the one under the mouse, and not while a
+    /// field or a popup takes the keys.
+    fn scroll_keys(&self, seen: Rect, view_h: f32, max: f32) -> f32 {
+        let (mx, my) = self.input.mouse;
+        if !seen.contains(mx, my) || self.memory.popup.is_some() || self.memory.focus.is_some() {
+            return 0.0;
+        }
+        let page = (view_h - 40.0).max(40.0);
+        self.input.keys.iter().fold(0.0, |d, k| match k {
+            Key::Up => d - 40.0,
+            Key::Down => d + 40.0,
+            Key::PageUp => d - page,
+            Key::PageDown => d + page,
+            Key::Home => d - max,
+            Key::End => d + max,
+            _ => d,
+        })
+    }
+
     /// An area that scrolls up and down with the mouse wheel. `body`
     /// draws the content, `content_h` units tall, with its top at the `y`
     /// it is given; what falls outside `view` is not drawn and takes no
@@ -355,6 +393,7 @@ impl Ui<'_> {
         } else {
             0.0
         };
+        let wheel = wheel + self.scroll_keys(seen, view.h, max);
         let now = self.now;
         let st = self.memory.scrolls.entry(id).or_insert(Scroll {
             at: 0.0,

@@ -39,7 +39,7 @@ operating system.
 | `armorium-setup` | Finds RtsUapx inside ASUS's `R2Clib64*.dll`, checks and installs it as a service; reads official ASUS firmware packages and runs ASUS's tool to write them. | Windows; parsing everywhere |
 | `armorium-cli` | The `armorium` command. | through the crates above |
 | `armorium-gui` | The desktop app. | Windows and Linux desktop APIs |
-| `armorium-ui` | Our own small UI toolkit (window, software drawing, text, frame model). It is replacing Slint. | winit, softbuffer, tiny-skia, cosmic-text |
+| `armorium-ui` | Our own small UI toolkit (window, software drawing, text, frame model, one-line text editing, the clipboard on Windows). It is replacing Slint. | winit, softbuffer, tiny-skia, cosmic-text |
 | `armorium-app` | The desktop app on `armorium-ui`. It takes over from `armorium-gui` tab by tab: the device header (with its profile menu: load, save, new, manage), the Lighting tab (with the headset, built in or your own from the `headset` folder), the Sound, Microphone and Device tabs (profiles and their games, driver and firmware) and the Settings page (language, window background, animated window glow, interface size, headset picture, tray, start at sign-in and your own hotkeys, updates) so far; it also lives in the tray (menu, hotkeys, hiding instead of closing, `--tray`) and keeps to one running copy. Shares the modules that don't draw (lighting model, settings, device thread, music, power events, the game watcher, looking for updates, the tray, the hotkeys and start at sign-in) with `armorium-gui` until that crate goes. | armorium-ui |
 | `armorium-installer` | `armorium-installer.exe` (installs, updates, uninstalls) and `armorium-pack` (appends the app to it as a zip). | Windows |
 

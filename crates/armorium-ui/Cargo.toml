@@ -22,10 +22,13 @@ cosmic-text = "0.19"
 [target.'cfg(windows)'.dependencies]
 # Acrylic / Mica behind the window.
 window-vibrancy = "0.7"
-# Moving and resizing the frameless window the system's way (win32.rs).
+# Moving and resizing the frameless window the system's way (win32.rs),
+# and the clipboard (clipboard.rs).
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
