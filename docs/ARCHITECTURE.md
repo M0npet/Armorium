@@ -16,6 +16,9 @@ operating system.
                         │
  platform         armorium-rtsuapx         Windows: Realtek's RtsUapx driver
 
+ Razer            armorium-razer           90-byte feature reports over HID
+                                           (Windows hid.dll, Linux hidraw)
+
  sound            armorium-eq, armorium-voice     pure DSP, no I/O
                   armorium-apo             the DSP inside Windows' audio engine
                   armorium-engine          installs the APO, files, profiles,
@@ -32,6 +35,7 @@ operating system.
 | `armorium-proto` | Chip protocols written against small bus traits (`ene` for the ENE RGB controller, `rtk_xu` for Realtek's extension unit), with mock buses for tests. | none |
 | `armorium-devices` | One module per device and the driver registry `DRIVERS`. | none |
 | `armorium-rtsuapx` | `Transport` for Windows through the RtsUapx filter driver (`wire` builds the requests and is tested on every OS). | Windows |
+| `armorium-razer` | Razer keyboards and mice: the 90-byte feature report (`report`), requests and answers (`command`), the models Armorium knows with their transaction ID, interface and wait (`device`), the request/answer exchange that skips answers meant for other programs (`link`), and opening devices without a driver of our own (`hid.dll` on Windows, `/dev/hidraw*` on Linux). Written from public facts about the protocol, checked on hardware; no OpenRazer code. | Windows, Linux |
 | `armorium-eq` | Equaliser and sound effects: settings, filter design (RBJ biquads), real-time processors. | none |
 | `armorium-voice` | Microphone chain: low cut, RNNoise, gate, clarity, compressor, gain. | none |
 | `armorium-apo` | `armorium_apo.dll`, a COM audio processing object that runs `armorium-eq` on outputs and `armorium-voice` on microphones inside `audiodg.exe`. | Windows |

@@ -3,6 +3,7 @@
 mod eq;
 mod mic;
 mod profile;
+mod razer;
 mod setup;
 mod sound;
 mod theta;
@@ -92,6 +93,7 @@ fn run(args: &[&str]) -> Option<Result<(), String>> {
         "sound" => sound::run(rest),
         "mic" => mic::run(rest),
         "profile" => profile::run(rest),
+        "razer" => razer::run(rest),
         "setup" => setup::run_setup(rest),
         "firmware" => setup::run_firmware(rest),
         _ => None,
@@ -101,12 +103,13 @@ fn run(args: &[&str]) -> Option<Result<(), String>> {
 /// The whole usage text: general commands, then each group's own.
 fn help() -> String {
     format!(
-        "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}\n\nprofiles:\n  {}\n\ndriver:\n  {}",
+        "{USAGE}\n\nequaliser:\n  {}\n\nsound:\n  {}\n\nmicrophone:\n  {}\n\nprofiles:\n  {}\n\ndriver:\n  {}\n\nRazer:\n  {}",
         eq::USAGE,
         sound::USAGE,
         mic::USAGE,
         profile::USAGE,
-        setup::USAGE
+        setup::USAGE,
+        razer::USAGE.trim_start()
     )
 }
 

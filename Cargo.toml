@@ -10,6 +10,8 @@
 #   armorium-devices   one module per supported device + the driver registry.
 #   armorium-rtsuapx   Windows back end (USB control requests through
 #                      Realtek's RtsUapx driver).
+#   armorium-razer     Razer keyboards and mice: the 90-byte feature-report
+#                      protocol, the device table, HID access.
 #   armorium-eq        equaliser and sound effects (pure DSP).
 #   armorium-voice     microphone chain: noise suppression and more (pure DSP).
 #   armorium-apo       the sound engine: an audio processing object that runs
@@ -35,6 +37,7 @@ members = [
     "crates/armorium-proto",
     "crates/armorium-devices",
     "crates/armorium-rtsuapx",
+    "crates/armorium-razer",
     "crates/armorium-cli",
     "crates/armorium-ui",
     "crates/armorium-app",
@@ -59,6 +62,7 @@ armorium-core = { path = "crates/armorium-core" }
 armorium-proto = { path = "crates/armorium-proto" }
 armorium-devices = { path = "crates/armorium-devices" }
 armorium-rtsuapx = { path = "crates/armorium-rtsuapx" }
+armorium-razer = { path = "crates/armorium-razer" }
 armorium-eq = { path = "crates/armorium-eq" }
 armorium-engine = { path = "crates/armorium-engine" }
 armorium-voice = { path = "crates/armorium-voice" }

@@ -128,6 +128,7 @@ dependencies = [
  "armorium-devices",
  "armorium-engine",
  "armorium-eq",
+ "armorium-razer",
  "armorium-rtsuapx",
  "armorium-setup",
  "armorium-voice",
@@ -177,6 +178,14 @@ name = "armorium-proto"
 version = "0.0.5"
 dependencies = [
  "armorium-core",
+]
+
+[[package]]
+name = "armorium-razer"
+version = "0.0.5"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

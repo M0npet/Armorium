@@ -19,6 +19,12 @@ version may change settings files or the command line).
 
 ### Added
 
+- First Razer support: `armorium razer` reads and sets lighting effects,
+  brightness and per-key frames, game mode and the macro LED on the
+  Huntsman V3 Pro (TKL), and DPI, DPI stages, polling rate, sleep timer,
+  low-battery level and battery on the DeathAdder V3 Pro, without Razer
+  Synapse or a driver of Armorium's own (`armorium-razer`). `--dry-run`
+  prints the requests. Not in the app yet.
 - Your own hotkeys are typed into a field that shows the keys as they are
   pressed; text fields have a caret, selection and the clipboard.
 - On Linux the window has Armorium's icon in the taskbar.
