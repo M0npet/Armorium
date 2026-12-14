@@ -1,64 +1,47 @@
 //! # armorium-app
 //!
-//! The Armorium desktop app built with Armorium UI instead of Slint. It
-//! takes over from `armorium-gui` tab by tab: the Lighting tab (with the
-//! headset), the Sound, Microphone and Device tabs and the Settings page
-//! are here; the tray and the hotkeys still live in `armorium-gui`.
+//! The Armorium desktop app, drawn with our own toolkit (`armorium-ui`):
+//! the device header with its profiles, the Lighting tab (with the
+//! headset), the Sound, Microphone and Device tabs, the Settings page, the
+//! tray, the hotkeys and start at sign-in.
 //!
 //! The window only shows and edits the state; the device thread
-//! ([`worker`]) owns the headset. What doesn't draw (the lighting model,
-//! the settings file, the device thread, listening to music, power
-//! events) is shared with `armorium-gui` until that crate goes.
+//! ([`worker`]) owns the headset.
 //!
-//! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N] [--tab N]`:
+//! `armorium-app [--demo] [--lang en|uk|de] [--backdrop solid|acrylic|mica] [--zoom N] [--tab N] [--tray]`:
 //! `--demo` runs without the headset (and without Administrator rights);
 //! `--tab` opens on that tab (0 Lighting, 1 Sound, 2 Microphone, 3 Device,
-//! 4 the Settings page); the rest override the saved settings for one run.
+//! 4 the Settings page); `--tray` starts hidden in the tray; the rest
+//! override the saved settings for one run.
 
 // No console window behind the app in release builds on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
-// The modules shared with armorium-gui are not used in full here.
-#![allow(dead_code, missing_docs, clippy::too_many_lines)]
+#![allow(missing_docs, clippy::too_many_lines)]
 
-// Start with Windows; the switch for it comes with the "Tray and
-// startup" plate in Settings.
-#[path = "../../armorium-gui/src/autostart.rs"]
+// Start with Windows (or the desktop session on Linux).
 mod autostart;
 mod desktop;
 mod device;
 mod device_tab;
 #[cfg(windows)]
-#[path = "../../armorium-gui/src/elevate.rs"]
 mod elevate;
 mod endpoint;
-#[path = "../../armorium-gui/src/eq.rs"]
 mod eq;
 mod games;
-// Slint's key names (`from_key`) go with armorium-gui.
-#[allow(dead_code)]
-#[path = "../../armorium-gui/src/hotkey.rs"]
 mod hotkey;
 mod mic;
-#[path = "../../armorium-gui/src/model.rs"]
 mod model;
-#[path = "../../armorium-gui/src/music.rs"]
 mod music;
 mod picture;
-#[path = "../../armorium-gui/src/power.rs"]
 mod power;
-#[path = "../../armorium-gui/src/release.rs"]
 mod release;
-#[path = "../../armorium-gui/src/settings.rs"]
 mod settings;
 mod settings_page;
 mod sound;
 #[cfg(windows)]
-#[path = "../../armorium-gui/src/timer.rs"]
 mod timer;
-#[path = "../../armorium-gui/src/tray.rs"]
 mod tray;
 mod widgets;
-#[path = "../../armorium-gui/src/worker.rs"]
 mod worker;
 
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -1300,12 +1283,8 @@ fn catalog(saved: Language, args: bool) -> Catalog {
         l => l.code().to_owned(),
     });
     match code.as_str() {
-        "uk" => Catalog::from_po(include_str!(
-            "../../armorium-gui/lang/uk/LC_MESSAGES/armorium-gui.po"
-        )),
-        "de" => Catalog::from_po(include_str!(
-            "../../armorium-gui/lang/de/LC_MESSAGES/armorium-gui.po"
-        )),
+        "uk" => Catalog::from_po(include_str!("../lang/uk/LC_MESSAGES/armorium-app.po")),
+        "de" => Catalog::from_po(include_str!("../lang/de/LC_MESSAGES/armorium-app.po")),
         _ => Catalog::english(),
     }
 }
@@ -1454,12 +1433,13 @@ fn main() -> Result<(), String> {
         size: (1240, 800),
         min_size: (1000, 660),
         fonts: vec![
-            include_bytes!("../../armorium-gui/ui/fonts/Onest.ttf"),
-            include_bytes!("../../armorium-gui/ui/fonts/Tektur.ttf"),
+            include_bytes!("../fonts/Onest.ttf"),
+            include_bytes!("../fonts/Tektur.ttf"),
         ],
         zoom,
         backdrop: backdrop(settings.backdrop),
         hidden,
+        icon: Some(include_bytes!("../assets/armorium-256.png")),
     };
     let art = picture::load()?;
     armorium_ui::run_with(options, |waker| {

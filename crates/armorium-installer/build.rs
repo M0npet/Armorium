@@ -5,9 +5,9 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    println!("cargo:rerun-if-changed=../armorium-gui/assets/armorium.ico");
+    println!("cargo:rerun-if-changed=../armorium-app/assets/armorium.ico");
     let mut res = winresource::WindowsResource::new();
-    res.set_icon("../armorium-gui/assets/armorium.ico")
+    res.set_icon("../armorium-app/assets/armorium.ico")
         .set("FileDescription", "Armorium Setup")
         .set("ProductName", "Armorium")
         .set("CompanyName", "M0npet")

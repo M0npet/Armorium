@@ -163,8 +163,7 @@ pub(crate) fn backdrop(window: &Window, b: Backdrop) -> bool {
     let _ = window_vibrancy::clear_mica(window);
     match b {
         Backdrop::Solid => false,
-        // Graphite tint over the blur, matching the plates (as the Slint
-        // window does).
+        // Graphite tint over the blur, matching the plates.
         Backdrop::Acrylic => {
             window_vibrancy::apply_acrylic(window, Some((27, 29, 34, 150))).is_ok()
         }

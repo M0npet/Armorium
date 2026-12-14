@@ -271,8 +271,8 @@ mod tests {
 
     #[test]
     fn task_starts_hidden_elevated_and_without_limits() {
-        let x = task_xml(r"C:\A&B\armorium-gui.exe", r"C:\A&B", r"PC\MK");
-        assert!(x.contains(r"<Command>C:\A&amp;B\armorium-gui.exe</Command>"));
+        let x = task_xml(r"C:\A&B\armorium-app.exe", r"C:\A&B", r"PC\MK");
+        assert!(x.contains(r"<Command>C:\A&amp;B\armorium-app.exe</Command>"));
         assert!(x.contains("<Arguments>--tray</Arguments>"));
         assert!(x.contains("<RunLevel>HighestAvailable</RunLevel>"));
         assert!(x.contains(r"<UserId>PC\MK</UserId>"));
@@ -283,8 +283,8 @@ mod tests {
 
     #[test]
     fn desktop_entry_quotes_the_path() {
-        let e = desktop_entry("/home/user/My Apps/armorium-gui");
-        assert!(e.contains("Exec=\"/home/user/My Apps/armorium-gui\" --tray\n"));
+        let e = desktop_entry("/home/user/My Apps/armorium-app");
+        assert!(e.contains("Exec=\"/home/user/My Apps/armorium-app\" --tray\n"));
         assert!(e.starts_with("[Desktop Entry]\nType=Application\n"));
         let e = desktop_entry("/opt/a$b\"c%");
         assert!(e.contains(r#"Exec="/opt/a\\$b\\"c%%" --tray"#), "{e}");

@@ -7,7 +7,21 @@ version may change settings files or the command line).
 
 ## [Unreleased]
 
+### Changed
+
+- The desktop app is drawn with Armorium's own toolkit (`armorium-ui`)
+  instead of Slint: the same tabs, tray, hotkeys, updates and start at
+  sign-in, a smaller exe and no Slint licence to carry. The old Slint app
+  (`armorium-gui`) is gone.
+- The installer ships `armorium-app.exe`. Updating from 0.0.4 or older
+  removes `armorium-gui.exe` and points "Start with Windows" at the new
+  program, with its settings as they were.
+
 ### Added
+
+- Your own hotkeys are typed into a field that shows the keys as they are
+  pressed; text fields have a caret, selection and the clipboard.
+- On Linux the window has Armorium's icon in the taskbar.
 
 - Profiles follow the game whose window is in front, not every game that
   runs: Alt+Tab out of a game and its profile goes, come back and it

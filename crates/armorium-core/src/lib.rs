@@ -1,7 +1,7 @@
 //! # armorium-core
 //!
 //! The device model shared by every Armorium driver and every front end
-//! (CLI today, Slint GUI later).
+//! (the command line and the desktop app).
 //!
 //! The idea is the same as in Razer Synapse or OpenRGB, but kept small:
 //!

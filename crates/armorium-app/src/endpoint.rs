@@ -1,8 +1,6 @@
 //! Windows' side of a device's audio endpoints, for the Sound and
 //! Microphone tabs: find the endpoint, level and mute, the meters, the
 //! output's format, hearing yourself, and Armorium's sound engine on it.
-//!
-//! The same as `armorium-gui`'s `endpoint`, without its Slint window.
 
 /// Fortemedia's capture effect (ASUS AI noise cancelling), as installed by
 /// Armoury Crate.

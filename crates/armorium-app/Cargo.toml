@@ -1,6 +1,6 @@
 [package]
 name = "armorium-app"
-description = "Desktop app for Armorium on Armorium UI (takes over from armorium-gui tab by tab)"
+description = "The Armorium desktop app, on Armorium UI"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -65,6 +65,10 @@ ksni = { version = "0.3.8", default-features = false, features = ["async-io", "b
 zbus = "5"
 # Hotkeys on X11 (already used by winit).
 x11rb = "0.13"
+
+[build-dependencies]
+# Icon and version of the exe (only used when building for Windows).
+winresource = "0.1"
 
 [lints]
 workspace = true

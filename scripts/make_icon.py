@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Draws Armorium's icon (the same red shield with a dark chevron as the
-tray icon, see crates/armorium-gui/src/tray.rs `icon_pixels`) and writes
+tray icon, see crates/armorium-app/src/tray.rs `icon_pixels`) and writes
 
-  crates/armorium-gui/assets/armorium.ico      (16-256 px, for the exe)
-  crates/armorium-gui/assets/armorium-256.png  (window and taskbar icon)
+  crates/armorium-app/assets/armorium.ico      (16-256 px, for the exe)
+  crates/armorium-app/assets/armorium-256.png  (window and taskbar icon)
 
 Needs Pillow. Run from the repository root: python3 scripts/make_icon.py
 """
@@ -51,7 +51,7 @@ def draw(size):
 
 
 def main():
-    out = Path("crates/armorium-gui/assets")
+    out = Path("crates/armorium-app/assets")
     sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     images = [draw(s) for s in sizes]
     images[-1].save(out / "armorium-256.png")

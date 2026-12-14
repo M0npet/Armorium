@@ -3,8 +3,8 @@
 //! into what `RegisterHotKey` needs.
 //!
 //! Labels are what the settings keep, so they stay readable. Letters are
-//! the key's place on a US keyboard, as Windows names keys: with a
-//! Ukrainian layout the key with "ь" on it is M.
+//! the key's place on a US keyboard (the window reports physical keys), as
+//! Windows names keys: with a Ukrainian layout the key with "ь" on it is M.
 
 use std::sync::Mutex;
 
@@ -17,98 +17,26 @@ pub const SHIFT: u32 = 4;
 /// See [`ALT`].
 pub const WIN: u32 = 8;
 
-/// Named keys: label, Windows virtual key, Slint's character for it.
-const NAMED: [(&str, u32, char); 12] = [
-    ("Space", 0x20, ' '),
-    ("PageUp", 0x21, '\u{F72C}'),
-    ("PageDown", 0x22, '\u{F72D}'),
-    ("End", 0x23, '\u{F72B}'),
-    ("Home", 0x24, '\u{F729}'),
-    ("Left", 0x25, '\u{F702}'),
-    ("Up", 0x26, '\u{F700}'),
-    ("Right", 0x27, '\u{F703}'),
-    ("Down", 0x28, '\u{F701}'),
-    ("Insert", 0x2D, '\u{F727}'),
-    ("Delete", 0x2E, '\u{7F}'),
-    ("Pause", 0x13, '\u{F730}'),
+/// Named keys: label and Windows virtual key.
+const NAMED: [(&str, u32); 12] = [
+    ("Space", 0x20),
+    ("PageUp", 0x21),
+    ("PageDown", 0x22),
+    ("End", 0x23),
+    ("Home", 0x24),
+    ("Left", 0x25),
+    ("Up", 0x26),
+    ("Right", 0x27),
+    ("Down", 0x28),
+    ("Insert", 0x2D),
+    ("Delete", 0x2E),
+    ("Pause", 0x13),
 ];
-
-/// Ukrainian and Russian letters → the Latin letter on the same key.
-const CYRILLIC: [(char, char); 38] = [
-    ('й', 'q'),
-    ('ц', 'w'),
-    ('у', 'e'),
-    ('к', 'r'),
-    ('е', 't'),
-    ('н', 'y'),
-    ('г', 'u'),
-    ('ш', 'i'),
-    ('щ', 'o'),
-    ('з', 'p'),
-    ('ф', 'a'),
-    ('і', 's'),
-    ('ы', 's'),
-    ('в', 'd'),
-    ('а', 'f'),
-    ('п', 'g'),
-    ('р', 'h'),
-    ('о', 'j'),
-    ('л', 'k'),
-    ('д', 'l'),
-    ('я', 'z'),
-    ('ч', 'x'),
-    ('с', 'c'),
-    ('м', 'v'),
-    ('и', 'b'),
-    ('т', 'n'),
-    ('ь', 'm'),
-    ('х', '['),
-    ('ї', ']'),
-    ('ъ', ']'),
-    ('ж', ';'),
-    ('є', '\''),
-    ('э', '\''),
-    ('б', ','),
-    ('ю', '.'),
-    ('ґ', '`'),
-    ('ё', '`'),
-    ('.', '/'),
-];
-
-/// The key part of a label (`M`, `7`, `F9`, `Home`) for Slint's key text,
-/// if it can be a hotkey.
-fn key_name(text: &str) -> Option<String> {
-    let mut chars = text.chars();
-    let c = chars.next()?;
-    if chars.next().is_some() {
-        return None;
-    }
-    let lower = c.to_lowercase().next().unwrap_or(c);
-    let c = CYRILLIC
-        .iter()
-        .find(|(cy, _)| *cy == lower)
-        .map_or(lower, |(_, latin)| *latin);
-    if c.is_ascii_alphanumeric() {
-        return Some(c.to_ascii_uppercase().to_string());
-    }
-    // F1..F24 are U+F704..U+F71B in Slint.
-    let code = c as u32;
-    if (0xF704..=0xF71B).contains(&code) {
-        return Some(format!("F{}", code - 0xF704 + 1));
-    }
-    NAMED.iter().find(|n| n.2 == c).map(|n| n.0.to_string())
-}
-
-/// The label for a key pressed in the window (`text` as Slint gives it),
-/// or `None` if it can't be a hotkey: a modifier on its own, or a key
-/// without Ctrl, Alt or Win (that would steal normal typing).
-pub fn from_key(text: &str, ctrl: bool, alt: bool, shift: bool, win: bool) -> Option<String> {
-    label(&key_name(text)?, ctrl, alt, shift, win)
-}
 
 /// The label for a key named as labels name it (`M`, `F9`, `Home`) and
-/// the modifiers held with it, or `None` if it can't be a hotkey (see
-/// [`from_key`]).
+/// the modifiers held with it, or `None` if it can't be a hotkey: a key
+/// without Ctrl, Alt or Win (that would steal normal typing), or one
+/// `RegisterHotKey` can't take.
 pub fn label(key: &str, ctrl: bool, alt: bool, shift: bool, win: bool) -> Option<String> {
     if !(ctrl || alt || win) {
         return None;
@@ -203,39 +131,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn key_presses_become_labels() {
-        assert_eq!(
-            from_key("m", true, true, false, false).as_deref(),
-            Some("Ctrl+Alt+M")
-        );
-        assert_eq!(
-            from_key("M", true, false, true, false).as_deref(),
-            Some("Ctrl+Shift+M")
-        );
-        assert_eq!(
-            from_key("\u{F70C}", false, true, false, false).as_deref(),
-            Some("Alt+F9")
-        );
-        assert_eq!(
-            from_key("\u{F729}", true, false, false, true).as_deref(),
-            Some("Ctrl+Win+Home")
-        );
-        assert_eq!(
-            from_key("7", true, true, true, false).as_deref(),
-            Some("Ctrl+Alt+Shift+7")
-        );
-        // A Ukrainian layout: the key with "ь" is M.
-        assert_eq!(
-            from_key("ь", true, true, false, false).as_deref(),
-            Some("Ctrl+Alt+M")
-        );
-        assert_eq!(
-            from_key("І", true, true, false, false).as_deref(),
-            Some("Ctrl+Alt+S")
-        );
-    }
-
-    #[test]
     fn named_keys_become_labels() {
         assert_eq!(
             label("M", true, true, false, false).as_deref(),
@@ -255,14 +150,6 @@ mod tests {
     }
 
     #[test]
-    fn refuses_what_cant_be_a_hotkey() {
-        assert_eq!(from_key("m", false, false, true, false), None);
-        assert_eq!(from_key("\u{0011}", true, false, false, false), None);
-        assert_eq!(from_key("", true, false, false, false), None);
-        assert_eq!(from_key("ab", true, false, false, false), None);
-    }
-
-    #[test]
     fn labels_become_virtual_keys() {
         assert_eq!(parse("Ctrl+Alt+M"), Some((CONTROL | ALT, 0x4D)));
         assert_eq!(parse("Alt+F9"), Some((ALT, 0x78)));
@@ -273,9 +160,9 @@ mod tests {
         assert_eq!(parse("Ctrl+M+P"), None);
         assert_eq!(parse("Ctrl+F25"), None);
         assert_eq!(parse(""), None);
-        // Every label a key press gives can be registered.
-        for t in ["m", "\u{F704}", "\u{F71B}", " ", "\u{7F}", "\u{F730}", "9"] {
-            let l = from_key(t, true, false, false, false).unwrap();
+        // Every label `label` gives can be registered.
+        for k in ["M", "F1", "F24", "Space", "Delete", "Pause", "9"] {
+            let l = label(k, true, false, false, false).unwrap();
             assert!(parse(&l).is_some(), "{l}");
         }
     }

@@ -2,7 +2,8 @@
 
 Open-source control software for ASUS / ROG peripherals: lighting, sound,
 microphone and device settings without Armoury Crate. Written in Rust, with
-a Slint desktop app, a command-line tool and a Windows installer.
+a desktop app (on its own small UI toolkit), a command-line tool and a
+Windows installer.
 
 ![Lighting](docs/images/lighting.png)
 
@@ -71,8 +72,8 @@ Rust 1.95 or newer (<https://rustup.rs>). Windows needs the MSVC build tools;
 Linux needs `libfontconfig-dev` and `libxkbcommon-dev` (Debian/Ubuntu names).
 
 ```sh
-cargo run --release -p armorium-gui -- --demo   # the app, no headset needed
-cargo run --release -p armorium-gui             # the app (elevated prompt on Windows)
+cargo run --release -p armorium-app -- --demo   # the app, no headset needed
+cargo run --release -p armorium-app             # the app (elevated prompt on Windows)
 cargo build --release -p armorium-cli           # the `armorium` command
 ./target/release/armorium help
 ./target/release/armorium theta led color 255 0 64 --dry-run   # prints the USB requests only
@@ -109,10 +110,7 @@ GitHub Actions and publishes it as a release.
 
 MIT, see [LICENSE](LICENSE). The licences of the libraries and fonts
 Armorium uses are listed in `THIRD-PARTY-LICENSES.txt`, which comes with
-every release. The app is built with [Slint](https://slint.dev) under its
-Royalty-free License 2.0 (attribution in Settings → About).
-
-[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
+every release.
 
 Armorium is not affiliated with or endorsed by ASUS. ASUS, ROG and their
 logos are trademarks of ASUSTeK Computer Inc. and are used only to name the

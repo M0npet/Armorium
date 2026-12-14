@@ -27,7 +27,7 @@ Rust 1.95 or newer for the app (1.80 for the libraries and the CLI).
   names).
 
 ```sh
-cargo run -p armorium-gui -- --demo    # the app without a headset
+cargo run -p armorium-app -- --demo    # the app without a headset
 cargo run -p armorium-cli -- help      # the command line
 ```
 
@@ -43,7 +43,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace \
-    --exclude armorium-gui --exclude armorium-cli --exclude armorium-installer
+    --exclude armorium-app --exclude armorium-cli --exclude armorium-installer
 ```
 
 The lints are set once for the whole workspace in the root `Cargo.toml`
@@ -51,7 +51,7 @@ The lints are set once for the whole workspace in the root `Cargo.toml`
 Windows or C, every public item has docs, and every public function that
 can fail or panic says when in `# Errors` / `# Panics`. Windows-only code
 is checked by the Windows CI job; on Windows you can run the same with
-`cargo clippy --release -p armorium-gui -p armorium-apo -p armorium-cli
+`cargo clippy --release -p armorium-app -p armorium-ui -p armorium-apo -p armorium-cli
 -p armorium-engine -p armorium-setup -p armorium-installer`.
 
 Style that the lints don't catch:
@@ -65,8 +65,8 @@ Style that the lints don't catch:
 
 ## Translations
 
-The app's texts are in `crates/armorium-gui/lang/<code>/LC_MESSAGES/armorium-gui.po`
-(English is the key). See [the translations guide](crates/armorium-gui/lang/README.md)
+The app's texts are in `crates/armorium-app/lang/<code>/LC_MESSAGES/armorium-app.po`
+(English is the key). See [the translations guide](crates/armorium-app/lang/README.md)
 to fix a translation or add a language.
 
 ## Adding a device
@@ -117,7 +117,9 @@ pub static DRIVERS: &[&dyn DeviceDriver] = &[
 ```
 
 The registry tests check that names and USB IDs are unique. To show the
-device in the app, add it to `DEVICES` in `crates/armorium-gui/src/app.rs`.
+device in the app: the app drives one device today (`LIGHT_DEVICE` in
+`crates/armorium-app/src/main.rs`); a list of devices in the sidebar comes
+with the next devices.
 
 ### 5. Open a pull request
 

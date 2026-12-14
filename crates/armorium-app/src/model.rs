@@ -11,7 +11,7 @@ pub const ROG_RED: Rgb = Rgb::new(255, 0, 0);
 
 /// The modes driven from the PC, in UI order (index 0-7): Static, then
 /// the [`anim::NAMES`] animations in their order. The window has its own
-/// translated names for them (`mode-label` in ui/names.slint).
+/// translated names for them (`tr` in the Lighting tab).
 pub const PC_MODES: [&str; 8] = [
     "Static", "Breathe", "Rainbow", "Wave", "Cycle", "Strobe", "Flicker", "Starry",
 ];
@@ -224,24 +224,6 @@ pub fn to_hex(c: Rgb) -> String {
     format!("{:02X}{:02X}{:02X}", c.r, c.g, c.b)
 }
 
-/// Hue of `c` in turns (0.0-1.0); 0.0 for greys.
-pub fn hue(c: Rgb) -> f32 {
-    let [r, g, b] = [c.r, c.g, c.b].map(|v| f32::from(v) / 255.0);
-    let max = r.max(g).max(b);
-    let d = max - r.min(g).min(b);
-    if d == 0.0 {
-        return 0.0;
-    }
-    let h = if max == r {
-        ((g - b) / d).rem_euclid(6.0)
-    } else if max == g {
-        (b - r) / d + 2.0
-    } else {
-        (r - g) / d + 4.0
-    };
-    h / 6.0
-}
-
 /// UI accent for the colour the lighting shows: the same hue at full
 /// brightness, so it stays readable while breathing; ROG red when the
 /// lighting is dark.
@@ -353,10 +335,7 @@ mod tests {
     }
 
     #[test]
-    fn hue_and_accent() {
-        assert!((hue(Rgb::new(255, 0, 0))).abs() < 1e-6);
-        assert!((hue(Rgb::new(0, 255, 0)) - 1.0 / 3.0).abs() < 1e-6);
-        assert!((hue(Rgb::new(0, 0, 255)) - 2.0 / 3.0).abs() < 1e-6);
+    fn accent_of_a_colour() {
         assert_eq!(accent(Rgb::new(64, 32, 0)), Rgb::new(255, 128, 0));
         assert_eq!(accent(Rgb::new(0, 0, 0)), ROG_RED);
     }

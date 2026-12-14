@@ -5,7 +5,7 @@ tested on its own; only the front ends and the platform crates touch the
 operating system.
 
 ```
- front ends       armorium-gui (Slint app)        armorium-cli (`armorium`)
+ front ends       armorium-app (desktop app)      armorium-cli (`armorium`)
                         │                                │
  device layer     armorium-devices::DRIVERS ── finds a driver by USB ID
                   rog_theta71, ...         implement Device / Lighting / ...
@@ -38,9 +38,8 @@ operating system.
 | `armorium-engine` | Puts the APO on an endpoint and takes it off again (with a backup of the endpoint's own effects), reads and writes the settings files, profiles, volume and mute, output format, WASAPI loopback and monitoring. | Windows; the file formats everywhere |
 | `armorium-setup` | Finds RtsUapx inside ASUS's `R2Clib64*.dll`, checks and installs it as a service; reads official ASUS firmware packages and runs ASUS's tool to write them. | Windows; parsing everywhere |
 | `armorium-cli` | The `armorium` command. | through the crates above |
-| `armorium-gui` | The desktop app. | Windows and Linux desktop APIs |
-| `armorium-ui` | Our own small UI toolkit (window, software drawing, text, frame model, one-line text editing, the clipboard on Windows). It is replacing Slint. | winit, softbuffer, tiny-skia, cosmic-text |
-| `armorium-app` | The desktop app on `armorium-ui`. It takes over from `armorium-gui` tab by tab: the device header (with its profile menu: load, save, new, manage), the Lighting tab (with the headset, built in or your own from the `headset` folder), the Sound, Microphone and Device tabs (profiles: the game in front, a default profile, what each loads, games picked from the launchers' lists with their icons; driver and firmware) and the Settings page (language, window background, animated window glow, interface size, headset picture, tray, start at sign-in and your own hotkeys, updates) so far; it also lives in the tray (menu, hotkeys, hiding instead of closing, `--tray`) and keeps to one running copy. Shares the modules that don't draw (lighting model, settings, device thread, music, power events, looking for updates, the tray, the hotkeys and start at sign-in) with `armorium-gui` until that crate goes. | armorium-ui |
+| `armorium-ui` | Our own small UI toolkit: the window (no system frame, Acrylic / Mica on Windows), software drawing, text, translations from `.po` files, an immediate-mode frame model, one-line text editing, the clipboard on Windows. | winit, softbuffer, tiny-skia, cosmic-text |
+| `armorium-app` | The desktop app on `armorium-ui`: the device header (with its profile menu: load, save, new, manage), the Lighting tab (with the headset, built in or your own from the `headset` folder), the Sound, Microphone and Device tabs (profiles: the game in front, a default profile, what each loads, games picked from the launchers' lists with their icons; driver and firmware) and the Settings page (language, window background, animated window glow, interface size, headset picture, tray, start at sign-in and your own hotkeys, updates). It lives in the tray (menu, hotkeys, hiding instead of closing, `--tray`) and keeps to one running copy. | Windows and Linux desktop APIs, armorium-ui |
 | `armorium-installer` | `armorium-installer.exe` (installs, updates, uninstalls) and `armorium-pack` (appends the app to it as a zip). | Windows |
 
 ## Rules that keep it portable and testable
@@ -61,34 +60,36 @@ operating system.
 
 ## The desktop app
 
-`armorium-gui` is one Slint window (`ui/app.slint`, the tabs in
-`ui/tabs/`). `main.rs` builds the shared `App` state and wires each area;
-each area lives in its own module:
+`armorium-app` is one window drawn with `armorium-ui`. Each frame the
+window asks the state what to draw (immediate mode): `main.rs` holds the
+`Armorium` state, polls the threads' messages, draws, and writes changed
+settings 0.8 s after the last change. Each area lives in its own module:
 
 | Module | Area |
 |---|---|
-| `lighting`, `model`, `music`, `power` | Lighting tab, preview, music analysis, lights off while away |
+| `main`, `model`, `music`, `power`, `picture` | Lighting tab, preview, music analysis, lights off while away, the headset picture |
 | `eq`, `sound`, `mic`, `endpoint` | Sound and Microphone tabs (Windows' side through `armorium-engine`) |
-| `profiles`, `games` | Profiles and switching them for games |
-| `setup` | Device → Driver and firmware |
-| `settings`, `picture` | `gui.txt`, your own headset picture |
-| `window`, `desktop`, `tray`, `tray_linux`, `autostart`, `hotkey` | Window chrome, tray, autostart, hotkeys |
-| `connection`, `elevate` | Connecting to the headset, running as Administrator |
-| `update`, `release` | Looking for and installing new releases |
+| `device_tab`, `games` | Device tab: profiles, the game in front, installed games; driver and firmware |
+| `settings`, `settings_page` | `gui.txt` and the Settings page (with looking for updates) |
+| `widgets` | Plates, buttons, sliders, switches, fields and the other controls |
+| `desktop`, `tray`, `tray_linux`, `autostart`, `hotkey` | Tray, hotkeys, start at sign-in, one running copy |
+| `device`, `elevate` | Connecting to the headset, running as Administrator |
+| `release` | GitHub releases, checking and starting the installer |
 | `worker`, `timer` | The device thread |
 
-The UI thread never waits on a device. Work that blocks runs on named
-threads and reports back with `slint::invoke_from_event_loop`:
+The window never waits on a device. Work that blocks runs on named
+threads, which send messages over channels and wake the window
+(`armorium_ui::Waker`):
 
 | Thread | Job |
 |---|---|
 | `armorium-device` | Owns the headset. Gets `Command`s over a channel, sends lighting frames (30 per second, timed with a high-resolution waitable timer on Windows), reopens the headset after sleep. |
 | `armorium-music` | Captures what the PC plays (WASAPI loopback, or `parec` / `pw-record` on Linux) while the lighting follows the music; publishes two levels in atomics. |
-| `armorium-games` | Every 2 seconds, looks for the games named in profiles. |
+| `armorium-front` | Twice a second, looks at the program whose window is in front (for game profiles). |
 | `armorium-power` | Screen, lock and sleep notifications (Windows). |
 | `armorium-tray` | Windows: tray icon, its menu and the hotkeys (a hidden window and its messages). |
 | `armorium-hotkeys` | Linux: hotkeys through the GlobalShortcuts portal (Wayland) or X11. The tray icon is a D-Bus StatusNotifierItem (`ksni`). |
-| `armorium-monitor` | Plays the microphone back to the headset ("Hear yourself"). |
+| `armorium-monitor` | Plays the microphone back to the headset ("Hear yourself", `armorium-engine`). |
 | `armorium-instance` | Lets a second start show the running window (Linux socket). |
 
 Nothing is drawn while the window is minimised or in the tray. Timers that

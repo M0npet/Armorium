@@ -39,8 +39,8 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --all
       # Broken links and other doc mistakes in the libraries. The apps
-      # (gui, cli, installer) have no public API to document.
-      - run: cargo doc --no-deps --workspace --exclude armorium-gui --exclude armorium-cli --exclude armorium-installer
+      # (app, cli, installer) have no public API to document.
+      - run: cargo doc --no-deps --workspace --exclude armorium-app --exclude armorium-cli --exclude armorium-installer
         env:
           RUSTDOCFLAGS: -D warnings
       # Every crate in the Windows app has a licence we may ship

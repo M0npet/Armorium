@@ -19,10 +19,9 @@
 #   armorium-setup     driver and firmware setup (RtsUapx from the PC's own
 #                      ASUS files, official ASUS firmware packages).
 #   armorium-cli       command-line front end.
-#   armorium-gui       desktop app (Slint).
-#   armorium-ui        our own small UI toolkit, which is replacing Slint.
-#   armorium-app       the desktop app on armorium-ui; takes over from
-#                      armorium-gui tab by tab (Lighting so far).
+#   armorium-ui        our own small UI toolkit (window, drawing, text,
+#                      translations).
+#   armorium-app       the desktop app, drawn with armorium-ui.
 #   armorium-installer Windows installer / updater / uninstaller (one exe
 #                      with the app packed at its end).
 #
@@ -37,7 +36,6 @@ members = [
     "crates/armorium-devices",
     "crates/armorium-rtsuapx",
     "crates/armorium-cli",
-    "crates/armorium-gui",
     "crates/armorium-ui",
     "crates/armorium-app",
     "crates/armorium-eq",
@@ -49,7 +47,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.0.4"
+version = "0.0.5"
 edition = "2021"
 license = "MIT"
 authors = ["M0npet"]
@@ -70,8 +68,8 @@ armorium-setup = { path = "crates/armorium-setup" }
 # errors (`cargo clippy --all-targets -- -D warnings`).
 [workspace.lints.rust]
 # Unsafe code is refused everywhere. The modules that talk to Windows or C
-# (and the Rust code Slint generates) allow it at the top, and every unsafe
-# block says why it is sound (`// SAFETY:`).
+# allow it at the top, and every unsafe block says why it is sound
+# (`// SAFETY:`).
 unsafe_code = "deny"
 missing_docs = "warn"
 

@@ -1,4 +1,4 @@
-# Armorium window, de. Keys are the English texts in ui/app.slint.
+# Armorium window, de. Keys are the English texts in the code (tr("...")).
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"

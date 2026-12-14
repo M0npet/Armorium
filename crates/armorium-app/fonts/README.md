@@ -1,6 +1,6 @@
 # Fonts
 
-Compiled into the app (`import` in `ui/app.slint`), unchanged variable fonts
+Compiled into the app (`include_bytes!` in `src/main.rs`), unchanged variable fonts
 from Google Fonts:
 
 - **Tektur** (headings, numbers): OFL-Tektur.txt, https://github.com/hyvyys/Tektur

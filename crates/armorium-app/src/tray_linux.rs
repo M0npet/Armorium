@@ -27,7 +27,7 @@ const APP_ID: &str = "armorium";
 fn socket() -> PathBuf {
     std::env::var_os("XDG_RUNTIME_DIR")
         .map_or_else(std::env::temp_dir, PathBuf::from)
-        .join("armorium-gui.sock")
+        .join("armorium-app.sock")
 }
 
 /// Whether another Armorium already runs; if so and `show`, it is asked to

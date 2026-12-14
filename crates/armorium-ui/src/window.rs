@@ -67,6 +67,9 @@ pub struct Options {
     /// Start without showing the window: it waits (in the tray) for
     /// [`WindowCommand::Show`].
     pub hidden: bool,
+    /// The window's icon as a PNG (taskbar and Alt+Tab on Linux; on
+    /// Windows the exe's own icon is used when this is `None`).
+    pub icon: Option<&'static [u8]>,
 }
 
 /// What shows behind the window.
@@ -80,6 +83,21 @@ pub enum Backdrop {
     Acrylic,
     /// The wallpaper's colours, faintly (Windows 11).
     Mica,
+}
+
+/// A window icon from a PNG; `None` (no icon) if it can't be read.
+fn icon(png: &[u8]) -> Option<winit::window::Icon> {
+    let p = Pixmap::decode_png(png).ok()?;
+    // tiny-skia keeps premultiplied alpha; the icon wants it straight.
+    let rgba = p
+        .pixels()
+        .iter()
+        .flat_map(|c| {
+            let c = c.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    winit::window::Icon::from_rgba(rgba, p.width(), p.height()).ok()
 }
 
 type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
@@ -180,6 +198,7 @@ impl<A: App> Runner<A> {
             // display, and we draw everything bigger to match.
             .with_inner_size(LogicalSize::new(w as f32 * zoom, h as f32 * zoom))
             .with_min_inner_size(LogicalSize::new(mw as f32 * zoom, mh as f32 * zoom));
+        let attrs = attrs.with_window_icon(self.options.icon.and_then(icon));
         let window = Rc::new(event_loop.create_window(attrs).map_err(|e| e.to_string())?);
         #[cfg(windows)]
         {

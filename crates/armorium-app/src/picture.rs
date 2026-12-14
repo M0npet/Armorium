@@ -165,24 +165,16 @@ fn masks(left: Image, right: Image, glow: &Glow) -> Masks {
 ///
 /// A built-in file that isn't a PNG (a broken build).
 pub fn builtin() -> Result<Headset, String> {
-    let glow = Glow::parse(include_str!("../../armorium-gui/assets/headset/glow.txt"));
+    let glow = Glow::parse(include_str!("../assets/headset/glow.txt"));
     let png = Image::from_png;
-    let left = png(include_bytes!(
-        "../../armorium-gui/assets/headset/glow-l.png"
-    ))?;
-    let right = png(include_bytes!(
-        "../../armorium-gui/assets/headset/glow-r.png"
-    ))?;
+    let left = png(include_bytes!("../assets/headset/glow-l.png"))?;
+    let right = png(include_bytes!("../assets/headset/glow-r.png"))?;
     Ok(Headset {
-        photo: png(include_bytes!(
-            "../../armorium-gui/assets/headset/headset.png"
-        ))?,
+        photo: png(include_bytes!("../assets/headset/headset.png"))?,
         halos: glow.halos(true),
         masks: Some(masks(left, right, &glow)),
-        icon: png(include_bytes!("../../armorium-gui/assets/headset/icon.png"))?,
-        icon_glow: Some(png(include_bytes!(
-            "../../armorium-gui/assets/headset/icon-glow.png"
-        ))?),
+        icon: png(include_bytes!("../assets/headset/icon.png"))?,
+        icon_glow: Some(png(include_bytes!("../assets/headset/icon-glow.png"))?),
     })
 }
 
@@ -300,7 +292,7 @@ mod tests {
         assert!(matches!(s, Source::Broken(e) if e.contains("headset.png")));
         assert!(h.masks.is_some());
         // A real one without masks: yours, with halos.
-        let png = include_bytes!("../../armorium-gui/assets/headset/icon.png");
+        let png = include_bytes!("../assets/headset/icon.png");
         std::fs::write(dir.join("headset.png"), png).unwrap();
         let (h, s) = load_from(&dir, builtin().unwrap());
         assert_eq!(s, Source::Yours);

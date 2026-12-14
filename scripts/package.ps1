@@ -14,7 +14,7 @@ $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select
 Write-Host "Armorium $version, profile $Profile"
 
 $ErrorActionPreference = "Continue"
-cargo build --profile $Profile -p armorium-gui -p armorium-cli -p armorium-apo -p armorium-installer
+cargo build --profile $Profile -p armorium-app -p armorium-cli -p armorium-apo -p armorium-installer
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 $ErrorActionPreference = "Stop"
 
@@ -22,21 +22,17 @@ $t = "target\$Profile"
 New-Item -ItemType Directory -Force dist | Out-Null
 
 # The licences of everything built into the app (cargo-about, see
-# about.toml), then the texts cargo-about can't add itself: Slint's
-# Royalty-free License (from the Slint crate on this PC) and the fonts' OFL.
-$files = @("$t\armorium-gui.exe", "$t\armorium.exe", "$t\armorium_apo.dll", "LICENSE")
+# about.toml), then the texts cargo-about can't add itself: the fonts' OFL.
+$files = @("$t\armorium-app.exe", "$t\armorium.exe", "$t\armorium_apo.dll", "LICENSE")
 $third = "$t\THIRD-PARTY-LICENSES.txt"
 if (Get-Command cargo-about -ErrorAction SilentlyContinue) {
     $ErrorActionPreference = "Continue"
     cargo about generate --workspace about.hbs -o $third
     if ($LASTEXITCODE -ne 0) { throw "cargo about failed" }
-    $meta = cargo metadata --format-version 1 | ConvertFrom-Json
     $ErrorActionPreference = "Stop"
-    $slint = $meta.packages | Where-Object { $_.name -eq "slint" } | Select-Object -First 1
     $extra = @(
-        (Join-Path (Split-Path $slint.manifest_path) "LICENSES\LicenseRef-Slint-Royalty-free-2.0.md"),
-        "crates\armorium-gui\ui\fonts\OFL-Tektur.txt",
-        "crates\armorium-gui\ui\fonts\OFL-Onest.txt"
+        "crates\armorium-app\fonts\OFL-Tektur.txt",
+        "crates\armorium-app\fonts\OFL-Onest.txt"
     )
     $line = "=" * 80
     foreach ($f in $extra) {

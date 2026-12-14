@@ -80,24 +80,6 @@ impl Backdrop {
         }
     }
 
-    /// The value the UI uses (`Theme.backdrop`): 0 solid, 1 Acrylic, 2 Mica.
-    pub fn index(self) -> i32 {
-        match self {
-            Self::Solid => 0,
-            Self::Acrylic => 1,
-            Self::Mica => 2,
-        }
-    }
-
-    /// The inverse of [`index`](Self::index); unknown values give `Solid`.
-    pub fn from_index(index: i32) -> Self {
-        match index {
-            1 => Self::Acrylic,
-            2 => Self::Mica,
-            _ => Self::Solid,
-        }
-    }
-
     fn name(self) -> &'static str {
         match self {
             Self::Solid => "solid",
@@ -434,11 +416,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn backdrop_index_round_trip() {
-        for b in [Backdrop::Solid, Backdrop::Acrylic, Backdrop::Mica] {
-            assert_eq!(Backdrop::from_index(b.index()), b);
-        }
-        assert_eq!(Backdrop::from_index(7), Backdrop::Solid);
+    fn language_index_round_trip() {
         for l in Language::ALL {
             assert_eq!(Language::from_index(l.index()), l);
             assert_eq!(Language::from_name(l.name()), Some(l));

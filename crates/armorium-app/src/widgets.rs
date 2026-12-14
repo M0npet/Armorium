@@ -8,7 +8,7 @@ use std::{
 
 use armorium_ui::{Align, Color, Done, Font, Id, Key, Rect, Stroke, TextEdit, Ui};
 
-/// The window's colours (the same as the Slint window's `Palette`).
+/// The window's colours.
 pub mod palette {
     use armorium_ui::Color;
     pub const BG: Color = Color::hex(0x1B_1D22);
@@ -33,7 +33,7 @@ pub const HOVER_TIME: Duration = Duration::from_millis(110);
 pub const SWITCH_TIME: Duration = Duration::from_millis(120);
 
 /// Whether the desktop shows through the window (Acrylic / Mica): the
-/// surfaces below are then translucent, as in the Slint window's `Theme`.
+/// surfaces below are then translucent.
 static GLASS: AtomicBool = AtomicBool::new(false);
 
 pub fn set_glass(on: bool) {

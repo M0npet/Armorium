@@ -56,9 +56,11 @@ pub enum News {
         quiet: bool,
         result: Result<Option<Release>, String>,
     },
-    /// Per cent of the installer that came in.
+    /// Per cent of the installer that came in (updates install on Windows).
+    #[cfg_attr(not(windows), allow(dead_code))]
     Progress(u8),
     /// The installer was started, or why not.
+    #[cfg_attr(not(windows), allow(dead_code))]
     Installer(Result<(), String>),
 }
 
