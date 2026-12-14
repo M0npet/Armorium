@@ -6,7 +6,8 @@
 //! (a mouse collection, which Windows lets us open only with access 0 —
 //! enough for feature reports) and on `MI_03` of the Huntsman V3 Pro TKL.
 //! Both report a 91-byte feature report (report ID + 90). The Seiren V3
-//! Chroma uses report ID 7 with 64 bytes on `MI_03`.
+//! Chroma uses report ID 7 on `MI_03` (`COL02`, page 0xFF53, a 64-byte
+//! feature report with the ID).
 
 #![allow(unsafe_code)]
 
