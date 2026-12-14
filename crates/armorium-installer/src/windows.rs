@@ -34,11 +34,15 @@ const UNINSTALL_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstal
 /// Armorium's own registry key (the sound engine's backups live below).
 const OWN_KEY: &str = r"SOFTWARE\Armorium";
 /// The app and the command line, as they run.
-const GUI: &str = "armorium-gui.exe";
+const GUI: &str = payload::REQUIRED;
 const CLI: &str = "armorium.exe";
+/// The app up to 0.0.4 (Slint); an update removes it and points "Start
+/// with Windows" at [`GUI`].
+const OLD_GUI: &str = "armorium-gui.exe";
 /// The uninstaller in the install folder.
 const UNINSTALLER: &str = "uninstall.exe";
-/// The scheduled task of "Start with Windows" (see armorium-gui).
+/// The scheduled task of "Start with Windows" (see armorium-app's
+/// autostart.rs).
 const TASK: &str = "Armorium";
 /// `CREATE_NO_WINDOW`.
 const NO_WINDOW: u32 = 0x0800_0000;
@@ -170,7 +174,7 @@ fn kill(pid: u32) {
 /// Closes Armorium (asks first unless `silent`); `false` when the user
 /// said no.
 fn close_armorium(silent: bool) -> bool {
-    let running = processes(&[GUI, CLI]);
+    let running = processes(&[GUI, OLD_GUI, CLI]);
     if running.is_empty() {
         return true;
     }
@@ -280,6 +284,80 @@ fn old_engine_copies(dir: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+/// Text of `schtasks` output: UTF-16 when it starts with a BOM or has
+/// zero bytes, else the console's code page (ASCII is enough here).
+fn task_text(bytes: &[u8]) -> String {
+    let utf16 =
+        bytes.starts_with(&[0xFF, 0xFE]) || bytes.iter().skip(1).step_by(2).any(|&b| b == 0);
+    if utf16 && bytes.len() % 2 == 0 {
+        let units: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+            .trim_start_matches('\u{FEFF}')
+            .to_string()
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+/// "Start with Windows" made by Armorium 0.0.4 or older starts
+/// `armorium-gui.exe`, which an update removes: the task is rewritten to
+/// start [`GUI`], with everything else (user, rights, `--tray`) as it was.
+/// Nothing happens when there is no task or it already starts [`GUI`].
+fn move_autostart() {
+    let Ok(o) = Command::new("schtasks.exe")
+        .args(["/Query", "/TN", TASK, "/XML"])
+        .stderr(Stdio::null())
+        .creation_flags(NO_WINDOW)
+        .output()
+    else {
+        return;
+    };
+    if !o.status.success() {
+        return;
+    }
+    let Some(xml) = retarget(&task_text(&o.stdout)) else {
+        return;
+    };
+    let mut bytes = vec![0xFF, 0xFE];
+    bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
+    let path = std::env::temp_dir().join("armorium-task-update.xml");
+    if std::fs::write(&path, bytes).is_err() {
+        return;
+    }
+    let file = path.display().to_string();
+    let done = Command::new("schtasks.exe")
+        .args(["/Create", "/TN", TASK, "/XML", &file, "/F"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(NO_WINDOW)
+        .status()
+        .is_ok_and(|s| s.success());
+    let _ = std::fs::remove_file(&path);
+    log(&format!("\"Start with Windows\" moved to {GUI}: {done}"));
+}
+
+/// The task's XML with every `armorium-gui.exe` (any case) replaced by
+/// [`GUI`]; `None` if there is none.
+fn retarget(xml: &str) -> Option<String> {
+    let lower = xml.to_ascii_lowercase();
+    if !lower.contains(OLD_GUI) {
+        return None;
+    }
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = 0;
+    // ASCII lower-casing keeps every byte where it was.
+    for (at, _) in lower.match_indices(OLD_GUI) {
+        out.push_str(&xml[rest..at]);
+        out.push_str(GUI);
+        rest = at + OLD_GUI.len();
+    }
+    out.push_str(&xml[rest..]);
+    Some(out)
+}
+
 /// Starts the installed Armorium (it runs as Administrator, like this
 /// installer, which it needs for the headset).
 fn start_app(dir: &Path) {
@@ -362,6 +440,12 @@ pub fn install(exe: &Path, opts: &Options) -> Result<(), String> {
         }
         for f in old_engine_copies(&dir) {
             delete_later(&f);
+        }
+        // Up to 0.0.4 the app was armorium-gui.exe.
+        let old = dir.join(OLD_GUI);
+        if old.exists() {
+            move_autostart();
+            delete_later(&old);
         }
         Ok(())
     })();
@@ -459,5 +543,28 @@ pub fn uninstall(silent: bool) -> Result<(), String> {
             error(Msg::UninstallFailed, &e);
         }
         Err(e)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_old_app_in_the_task_becomes_the_new_one() {
+        let xml = r"<Exec><Command>C:\Program Files\Armorium\Armorium-GUI.exe</Command><Arguments>--tray</Arguments><WorkingDirectory>C:\Program Files\Armorium</WorkingDirectory></Exec>";
+        let new = retarget(xml).unwrap();
+        assert!(new.contains(r"<Command>C:\Program Files\Armorium\armorium-app.exe</Command>"));
+        assert!(new.contains("<Arguments>--tray</Arguments>"));
+        assert!(new.contains(r"<WorkingDirectory>C:\Program Files\Armorium</WorkingDirectory>"));
+        assert_eq!(retarget(&new), None);
+    }
+
+    #[test]
+    fn task_text_reads_utf16_and_ascii() {
+        let mut b = vec![0xFF, 0xFE];
+        b.extend("<Task/>".encode_utf16().flat_map(u16::to_le_bytes));
+        assert_eq!(task_text(&b), "<Task/>");
+        assert_eq!(task_text(b"<Task/>"), "<Task/>");
     }
 }

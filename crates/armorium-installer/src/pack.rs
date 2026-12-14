@@ -6,7 +6,7 @@
 //!
 //! ```text
 //! armorium-pack --installer target/dist/armorium-installer.exe --version 0.2.0 \
-//!     dist/Armorium-Setup-0.2.0-x64.exe armorium-gui.exe armorium.exe armorium_apo.dll LICENSE
+//!     dist/Armorium-Setup-0.2.0-x64.exe armorium-app.exe armorium.exe armorium_apo.dll LICENSE
 //! armorium-pack info dist/Armorium-Setup-0.2.0-x64.exe
 //! ```
 

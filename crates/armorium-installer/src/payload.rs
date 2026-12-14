@@ -16,7 +16,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 /// File in the archive with the version of the packed app.
 pub const VERSION_FILE: &str = "armorium-version.txt";
 /// The one file every package must have.
-pub const REQUIRED: &str = "armorium-gui.exe";
+pub const REQUIRED: &str = "armorium-app.exe";
 
 /// The packed app.
 pub struct Payload {
