@@ -258,6 +258,11 @@ const SENSOR: [u8; 2] = [0, 4];
 
 /// The requests that set `t`, in order. `None` when a value is out of
 /// range.
+///
+/// Checked on a `DeathAdder` V3 Pro (firmware 1.01): [`Tracking::Symmetric`]
+/// is taken and read back. For [`Tracking::Asymmetric`] the device answers
+/// "ok" to every request, but [`get_sensor_config`] still returns the same
+/// bytes afterwards — not confirmed yet.
 pub fn set_tracking(t: Tracking) -> Option<Vec<Report>> {
     let on = Report::new(0x0B, 0x03, 3).with_args(&[SENSOR[0], SENSOR[1], 1]);
     // Lift setting: mode 1 = one cut-off height, 4 = two (hysteresis).
@@ -292,7 +297,9 @@ pub fn get_sensor_config() -> Report {
 }
 
 /// Tracking from the [`get_lift`] and [`get_sensor_config`] answers;
-/// `None` for a mode Synapse does not use on this mouse.
+/// `None` for a mode Synapse does not use on this mouse. The asymmetric
+/// distances are read the way they are written, which hardware has not
+/// confirmed (see [`set_tracking`]).
 pub fn tracking(lift: &Report, config: &Report) -> Option<Tracking> {
     let (mode, height) = (lift.args()[2], lift.args()[3]);
     match mode {

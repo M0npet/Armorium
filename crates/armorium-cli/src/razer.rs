@@ -41,7 +41,9 @@ pub const USAGE: &str = "\
                                         the last one wins (default A D)
   razer tracking [1-3]                  mouse: lift-off distance, one value
   razer tracking <LIFT> <LAND>          mouse: lift-off 2-26 and landing
-                                        1-25 (below LIFT)
+                                        1-25 (below LIFT); NOT CONFIRMED:
+                                        the device answers ok but keeps
+                                        its values
   razer mic gain <0-100>                Seiren: microphone gain
   razer mic mute|high-pass|peak on|off  Seiren: mute, high-pass filter,
                                         peaking indicator
@@ -393,8 +395,12 @@ impl Target {
         let config = self.ask(command::get_sensor_config())?;
         Ok(match command::tracking(&lift, &config) {
             Some(Tracking::Symmetric(d)) => format!("one distance: {d} (1-3)"),
-            Some(Tracking::Asymmetric { lift_off, landing }) => {
-                format!("asymmetric: lift-off {lift_off}, landing {landing}")
+            Some(Tracking::Asymmetric { .. }) => {
+                let raw: Vec<String> = config.args()[2..5]
+                    .iter()
+                    .map(|b| format!("{b:02X}"))
+                    .collect();
+                format!("asymmetric (distances not decoded yet: {})", raw.join(" "))
             }
             None => format!("unknown mode {}", lift.args()[2]),
         })
