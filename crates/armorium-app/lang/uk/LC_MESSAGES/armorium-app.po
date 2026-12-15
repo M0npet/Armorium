@@ -794,3 +794,164 @@ msgstr "Увімкнено профіль за замовчуванням: {}"
 
 msgid "The game went to the background: the settings from before are back."
 msgstr "Гра на задньому плані: повернулися налаштування, що були до неї."
+
+# Razer
+msgid "A stage is picked here and with the button under the wheel; the slider changes the stage that is on."
+msgstr "Ступінь вибирається тут і кнопкою під коліщатком; повзунок змінює ту ступінь, що зараз увімкнена."
+
+msgid "Actuation point"
+msgstr "Точка спрацювання"
+
+msgid "Auto gain"
+msgstr "Автопідсилення"
+
+msgid "Battery"
+msgstr "Батарея"
+
+msgid "Battery and sleep"
+msgstr "Батарея і сон"
+
+msgid "Breathing"
+msgstr "Дихання"
+
+msgid "Continuous Rapid Trigger"
+msgstr "Безперервний Rapid Trigger"
+
+msgid "DPI"
+msgstr "DPI"
+
+msgid "DPI stages"
+msgstr "Ступені DPI"
+
+msgid "Demo"
+msgstr "Демо"
+
+msgid "Every slider here sets all keys at once."
+msgstr "Кожен повзунок тут задає значення всім клавішам одразу."
+
+msgid "Gain control"
+msgstr "Керування підсиленням"
+
+msgid "Game mode"
+msgstr "Ігровий режим"
+
+msgid "Headphone volume"
+msgstr "Гучність навушників"
+
+msgid "Headphone volume, hearing yourself and the sample rate go through Windows' sound settings; the microphone's lighting comes later."
+msgstr "Гучність навушників, «Чути себе» і частота дискретизації — через налаштування звуку Windows; підсвітка мікрофона буде пізніше."
+
+msgid "High"
+msgstr "Висока"
+
+msgid "How high the mouse can be lifted before the sensor stops tracking."
+msgstr "На яку висоту можна підняти мишу, перш ніж сенсор перестане стежити."
+
+msgid "Keyboard"
+msgstr "Клавіатура"
+
+msgid "Keys"
+msgstr "Клавіші"
+
+msgid "Keys with their own values (set in Razer Synapse): {}. Moving a slider replaces them."
+msgstr "Клавіш із власними значеннями (задані в Razer Synapse): {}. Повзунок замінить їх."
+
+msgid "Lift-off distance"
+msgstr "Висота відриву"
+
+msgid "Limiter"
+msgstr "Лімітер"
+
+msgid "Low"
+msgstr "Низька"
+
+msgid "Low-battery warning"
+msgstr "Попередження про розряд"
+
+msgid "Macro indicator"
+msgstr "Індикатор макросів"
+
+msgid "Medium"
+msgstr "Середня"
+
+msgid "Microphone gain"
+msgstr "Підсилення мікрофона"
+
+msgid "Not answering"
+msgstr "Не відповідає"
+
+msgid "Not here yet"
+msgstr "Ще немає"
+
+msgid "Not read from the device."
+msgstr "Не прочитано з пристрою."
+
+msgid "Peak indicator"
+msgstr "Індикатор піків"
+
+msgid "Polling rate"
+msgstr "Частота опитування"
+
+msgid "Press again after"
+msgstr "Знову натиснута після"
+
+msgid "Rapid Trigger"
+msgstr "Rapid Trigger"
+
+msgid "Razer Synapse answers the device in Armorium's place. Quit Synapse (also in the tray) and press \"Read again\"."
+msgstr "Razer Synapse відповідає пристрою замість Armorium. Закрийте Synapse (і в треї) та натисніть «Прочитати знову»."
+
+msgid "Razer Synapse is using it"
+msgstr "Його використовує Razer Synapse"
+
+msgid "Reactive"
+msgstr "Реакція"
+
+msgid "Read again"
+msgstr "Прочитати знову"
+
+msgid "Release after"
+msgstr "Відпускання після"
+
+msgid "Sensitivity"
+msgstr "Чутливість"
+
+msgid "Separate lift-off and landing distances are set (from Razer Synapse: {}). Armorium can't set those yet; picking a level here replaces them."
+msgstr "Задані окремі висоти відриву і приземлення (з Razer Synapse: {}). Armorium поки не вміє їх ставити; вибір рівня тут їх замінить."
+
+msgid "Sleep after"
+msgstr "Сон через"
+
+msgid "Snap Tap (A and D)"
+msgstr "Snap Tap (A і D)"
+
+msgid "Spectrum"
+msgstr "Спектр"
+
+msgid "Starlight"
+msgstr "Зорі"
+
+msgid "The dial turns"
+msgstr "Коліщатко крутить"
+
+msgid "The keyboard keeps its lighting in on-board profile {}. It can't say which effect is on, so none is marked until one is picked here."
+msgstr "Клавіатура зберігає підсвітку у вбудованому профілі {}. Вона не повідомляє, який ефект увімкнено, тож нічого не позначено, доки ефект не вибрано тут."
+
+msgid "charging"
+msgstr "заряджається"
+
+msgid "firmware"
+msgstr "прошивка"
+
+msgid "min"
+msgstr "хв"
+
+msgid "not checked on hardware"
+msgstr "не перевірено на залізі"
+
+msgid "{} didn't take the change:"
+msgstr "{} не прийняв зміну:"
+
+msgid "mm"
+msgstr "мм"
+

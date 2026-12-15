@@ -34,6 +34,8 @@ mod model;
 mod music;
 mod picture;
 mod power;
+mod razer;
+mod razer_page;
 mod release;
 mod settings;
 mod settings_page;
@@ -152,6 +154,8 @@ struct Armorium {
     device: device_tab::DeviceTab,
     /// The Settings page shows instead of the device.
     settings_open: bool,
+    /// Razer keyboards, mice and microphones (their cards and pages).
+    razer: razer_page::RazerSide,
     /// The Settings page.
     page: settings_page::SettingsPage,
     /// The interface's size now (`--zoom`, else the saved one).
@@ -285,6 +289,10 @@ impl Armorium {
                 Msg::Update(news) => self.update_news(news),
                 Msg::Tray(event) => self.tray_event(ui, event),
                 Msg::Autostart { on, error } => self.autostart_news(on, error),
+                Msg::Razer(news) => {
+                    self.razer_news(news);
+                    ui.changed();
+                }
             }
         }
         self.sync_tray();
@@ -447,13 +455,15 @@ impl Armorium {
 
         // The device's card: a live thumbnail and its status.
         let card = rows.row(58.0);
-        if ui.interact(id("device", 0), card).clicked && self.settings_open {
+        let theta_open = !self.settings_open && self.razer.picked.is_none();
+        if ui.interact(id("device", 0), card).clicked && !theta_open {
             self.settings_open = false;
+            self.razer.picked = None;
             ui.changed();
         }
         ui.canvas
             .round(card, 6.0, widgets::plate_fill(), p::EDGE, 1.0);
-        if !self.settings_open {
+        if theta_open {
             ui.canvas.round(
                 Rect::new(card.x, card.y + 12.0, 3.0, card.h - 24.0),
                 1.5,
@@ -495,6 +505,8 @@ impl Armorium {
             card.right() - text_x - 8.0,
             12.0,
         );
+
+        self.razer_cards(ui, &mut rows, accent);
 
         // Settings, at the bottom.
         let set = Rect::new(12.0, side.h - 14.0 - 44.0, SIDE_W - 24.0, 44.0);
@@ -1228,12 +1240,14 @@ impl App for Armorium {
             });
         self.sidebar(ui, zones, accent);
         // A tab that doesn't show stops what it only does while open.
-        let tab = (!self.settings_open).then_some(self.tab);
+        let tab = (!self.settings_open && self.razer.picked.is_none()).then_some(self.tab);
         self.show_sound(tab == Some(1));
         self.show_mic(tab == Some(2));
         self.show_device(tab == Some(3));
         if self.settings_open {
             self.settings_page(ui, accent);
+        } else if self.razer.picked.is_some() {
+            self.razer_page(ui, accent);
         } else {
             let top = self.header(ui, accent);
             match self.tab {
@@ -1349,6 +1363,13 @@ fn start(
     let music = music::Capture::default();
     music.set_output(&settings.music_output);
     let tab = arg_value("--tab").and_then(|t| t.parse::<usize>().ok());
+    let razer = razer_page::RazerSide::new(demo, {
+        let (msgs, waker) = (msgs.clone(), waker.clone());
+        move |news| {
+            let _ = msgs.send(Msg::Razer(news));
+            waker.wake();
+        }
+    });
     let mut app = Armorium {
         tr: catalog(settings.language, true),
         art,
@@ -1386,6 +1407,7 @@ fn start(
         sound: sound::Sound::new(&settings),
         mic: mic::Mic::new(),
         device: device_tab::DeviceTab::new(front),
+        razer,
         settings,
     };
     app.sync_music();

@@ -105,6 +105,7 @@ dependencies = [
  "armorium-devices",
  "armorium-engine",
  "armorium-eq",
+ "armorium-razer",
  "armorium-rtsuapx",
  "armorium-setup",
  "armorium-ui",

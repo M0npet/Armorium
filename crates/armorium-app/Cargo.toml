@@ -25,6 +25,8 @@ armorium-voice.workspace = true
 armorium-engine.workspace = true
 # The Device tab: the RtsUapx driver and the firmware.
 armorium-setup.workspace = true
+# Razer keyboards, mice and the Seiren microphone (their own pages).
+armorium-razer.workspace = true
 # "Same as Windows" for the language.
 sys-locale = "0.3"
 # Updates: GitHub's answer about the latest release (and, on Linux, the

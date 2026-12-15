@@ -51,6 +51,8 @@ pub enum Msg {
     Tray(crate::tray::Event),
     /// Something about a new version of Armorium (Settings).
     Update(crate::settings_page::News),
+    /// From the Razer thread.
+    Razer(crate::razer::News),
 }
 
 /// The headset's connection, as shown next to its name.

@@ -193,7 +193,7 @@ pub static MODELS: &[Model] = &[
     deathadder(0x00B7, "Razer DeathAdder V3 Pro (receiver)", true),
     deathadder(0x00C2, "Razer DeathAdder V3 Pro (wired)", false),
     deathadder(0x00C3, "Razer DeathAdder V3 Pro (receiver)", false),
-    seiren(0x056F, "Razer Seiren V3 Chroma", false),
+    seiren(0x056F, "Razer Seiren V3 Chroma", true),
 ];
 
 /// The model with USB product ID `pid`.

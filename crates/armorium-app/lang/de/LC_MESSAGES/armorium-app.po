@@ -794,3 +794,164 @@ msgstr "Standardprofil an: {}"
 
 msgid "The game went to the background: the settings from before are back."
 msgstr "Das Spiel ist im Hintergrund: Die vorherigen Einstellungen sind zurück."
+
+# Razer
+msgid "A stage is picked here and with the button under the wheel; the slider changes the stage that is on."
+msgstr "Die Stufe wählst du hier oder mit der Taste unter dem Mausrad; der Regler ändert die aktive Stufe."
+
+msgid "Actuation point"
+msgstr "Auslösepunkt"
+
+msgid "Auto gain"
+msgstr "Automatische Verstärkung"
+
+msgid "Battery"
+msgstr "Akku"
+
+msgid "Battery and sleep"
+msgstr "Akku und Ruhezustand"
+
+msgid "Breathing"
+msgstr "Atmen"
+
+msgid "Continuous Rapid Trigger"
+msgstr "Durchgehender Rapid Trigger"
+
+msgid "DPI"
+msgstr "DPI"
+
+msgid "DPI stages"
+msgstr "DPI-Stufen"
+
+msgid "Demo"
+msgstr "Demo"
+
+msgid "Every slider here sets all keys at once."
+msgstr "Jeder Regler hier gilt für alle Tasten zugleich."
+
+msgid "Gain control"
+msgstr "Verstärkungsregelung"
+
+msgid "Game mode"
+msgstr "Spielmodus"
+
+msgid "Headphone volume"
+msgstr "Kopfhörerlautstärke"
+
+msgid "Headphone volume, hearing yourself and the sample rate go through Windows' sound settings; the microphone's lighting comes later."
+msgstr "Kopfhörerlautstärke, Mithören und Abtastrate laufen über die Soundeinstellungen von Windows; die Beleuchtung des Mikrofons kommt später."
+
+msgid "High"
+msgstr "Hoch"
+
+msgid "How high the mouse can be lifted before the sensor stops tracking."
+msgstr "Wie hoch die Maus angehoben werden kann, bevor der Sensor aufhört zu erfassen."
+
+msgid "Keyboard"
+msgstr "Tastatur"
+
+msgid "Keys"
+msgstr "Tasten"
+
+msgid "Keys with their own values (set in Razer Synapse): {}. Moving a slider replaces them."
+msgstr "Tasten mit eigenen Werten (aus Razer Synapse): {}. Ein Regler ersetzt sie."
+
+msgid "Lift-off distance"
+msgstr "Lift-off-Distanz"
+
+msgid "Limiter"
+msgstr "Limiter"
+
+msgid "Low"
+msgstr "Niedrig"
+
+msgid "Low-battery warning"
+msgstr "Warnung bei niedrigem Akku"
+
+msgid "Macro indicator"
+msgstr "Makro-Anzeige"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "Microphone gain"
+msgstr "Mikrofonverstärkung"
+
+msgid "Not answering"
+msgstr "Antwortet nicht"
+
+msgid "Not here yet"
+msgstr "Noch nicht hier"
+
+msgid "Not read from the device."
+msgstr "Nicht vom Gerät gelesen."
+
+msgid "Peak indicator"
+msgstr "Spitzenanzeige"
+
+msgid "Polling rate"
+msgstr "Abfragerate"
+
+msgid "Press again after"
+msgstr "Erneut gedrückt nach"
+
+msgid "Rapid Trigger"
+msgstr "Rapid Trigger"
+
+msgid "Razer Synapse answers the device in Armorium's place. Quit Synapse (also in the tray) and press \"Read again\"."
+msgstr "Razer Synapse antwortet dem Gerät anstelle von Armorium. Beende Synapse (auch im Infobereich) und drücke „Neu lesen“."
+
+msgid "Razer Synapse is using it"
+msgstr "Wird von Razer Synapse benutzt"
+
+msgid "Reactive"
+msgstr "Reaktiv"
+
+msgid "Read again"
+msgstr "Neu lesen"
+
+msgid "Release after"
+msgstr "Losgelassen nach"
+
+msgid "Sensitivity"
+msgstr "Empfindlichkeit"
+
+msgid "Separate lift-off and landing distances are set (from Razer Synapse: {}). Armorium can't set those yet; picking a level here replaces them."
+msgstr "Getrennte Lift-off- und Landedistanzen sind gesetzt (aus Razer Synapse: {}). Armorium kann sie noch nicht setzen; eine Stufe hier ersetzt sie."
+
+msgid "Sleep after"
+msgstr "Ruhezustand nach"
+
+msgid "Snap Tap (A and D)"
+msgstr "Snap Tap (A und D)"
+
+msgid "Spectrum"
+msgstr "Spektrum"
+
+msgid "Starlight"
+msgstr "Sternenlicht"
+
+msgid "The dial turns"
+msgstr "Das Rad regelt"
+
+msgid "The keyboard keeps its lighting in on-board profile {}. It can't say which effect is on, so none is marked until one is picked here."
+msgstr "Die Tastatur speichert ihre Beleuchtung im Onboard-Profil {}. Sie meldet nicht, welcher Effekt aktiv ist, daher ist keiner markiert, bis du hier einen wählst."
+
+msgid "charging"
+msgstr "lädt"
+
+msgid "firmware"
+msgstr "Firmware"
+
+msgid "min"
+msgstr "Min."
+
+msgid "not checked on hardware"
+msgstr "nicht an Hardware geprüft"
+
+msgid "{} didn't take the change:"
+msgstr "{} hat die Änderung nicht übernommen:"
+
+msgid "mm"
+msgstr "mm"
+

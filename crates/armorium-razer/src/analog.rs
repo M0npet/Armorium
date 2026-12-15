@@ -270,6 +270,12 @@ const KEYS: &[(&str, u8)] = &[
     ("right", 89),
 ];
 
+/// Every key ID of the Huntsman V3 Pro TKL layout (a full-size board has
+/// more; those are left out until someone checks them).
+pub fn keys() -> impl Iterator<Item = u8> {
+    KEYS.iter().map(|&(_, id)| id)
+}
+
 /// Key ID for a key name (`w`, `space`, `lshift` …) or a number.
 pub fn key(name: &str) -> Option<u8> {
     let lower = name.to_ascii_lowercase();
