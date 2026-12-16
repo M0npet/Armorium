@@ -215,6 +215,8 @@ mod windows {
         if !dll.exists() {
             return Err(format!("{} not found (build armorium-apo)", dll.display()));
         }
+        armorium_engine::set_wanted(DEVICE, true, true)
+            .map_err(|e| format!("install failed: {e} (run as Administrator)"))?;
         armorium_engine::install(&id, DEVICE, &dll)
             .map_err(|e| format!("install failed: {e} (run as Administrator)"))?;
         println!("microphone engine installed on {id}; Windows Audio restarted");
@@ -223,6 +225,9 @@ mod windows {
 
     pub fn remove(input: Option<&str>) -> Result<(), String> {
         let id = pick(input)?;
+        // Armorium would otherwise put it back on the headset.
+        armorium_engine::set_wanted(DEVICE, true, false)
+            .map_err(|e| format!("remove failed: {e} (run as Administrator)"))?;
         armorium_engine::remove(&id)
             .map_err(|e| format!("remove failed: {e} (run as Administrator)"))?;
         println!("microphone engine removed from {id}; its own effects are back");

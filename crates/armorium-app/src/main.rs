@@ -1354,6 +1354,24 @@ fn start(
         }
     });
 
+    // The sound engine stays on the headset as the user chose it, whatever
+    // endpoint Windows gives it (another USB port, a driver update).
+    if !demo {
+        let (msgs, waker) = (msgs.clone(), waker.clone());
+        endpoint::keep_engine(
+            sound::AUDIO,
+            sound::DEVICE,
+            move |capture, install, result| {
+                let _ = msgs.send(Msg::Engine {
+                    capture,
+                    install,
+                    result,
+                });
+                waker.wake();
+            },
+        );
+    }
+
     // The lighting from last time; the headset shows it as soon as it
     // opens.
     let device = settings.device(LIGHT_DEVICE);

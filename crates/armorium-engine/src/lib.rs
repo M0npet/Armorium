@@ -78,7 +78,8 @@ pub(crate) static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub use service::restart_audio;
 #[cfg(windows)]
 pub use windows::{
-    find_inputs, find_outputs, install, installed, refresh_dll, remove, status, Output, Status,
+    find_inputs, find_outputs, install, installed, keep, refresh_dll, remove, set_wanted, status,
+    wanted, Kept, Output, Status,
 };
 
 /// Folder of the settings files: `%ProgramData%\Armorium\eq` (on other

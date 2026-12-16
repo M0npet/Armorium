@@ -61,19 +61,88 @@ mod sys {
         Some((s.installed, super::effect_kind(s.effect.as_deref())))
     }
 
-    pub fn install(id: &str, device: &str) -> Result<(), String> {
+    /// One engine change at a time: the switch in the window and the
+    /// keeper below both restart Windows Audio.
+    static ENGINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// How often the keeper looks at the headset's endpoints.
+    const KEEP_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+    fn engine_dll() -> Result<std::path::PathBuf, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         let dll = exe.with_file_name(armorium_eq::engine::DLL_NAME);
-        if !dll.exists() {
-            return Err(format!("{} not found", dll.display()));
+        if dll.exists() {
+            Ok(dll)
+        } else {
+            Err(format!("{} not found", dll.display()))
         }
+    }
+
+    /// Switches the engine on for endpoint `id` and keeps that choice for
+    /// `device`, so the keeper puts it back on any endpoint the device
+    /// gets later.
+    pub fn install(id: &str, device: &str, capture: bool) -> Result<(), String> {
+        let _one = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        let dll = engine_dll()?;
+        armorium_engine::set_wanted(device, capture, true).map_err(|e| e.to_string())?;
         armorium_engine::install(id, device, &dll)
             .map(|_| ())
             .map_err(|e| e.to_string())
     }
 
-    pub fn remove(id: &str) -> Result<(), String> {
+    /// Switches the engine off and keeps that choice for `device`.
+    pub fn remove(id: &str, device: &str, capture: bool) -> Result<(), String> {
+        let _one = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+        armorium_engine::set_wanted(device, capture, false).map_err(|e| e.to_string())?;
         armorium_engine::remove(id).map_err(|e| e.to_string())
+    }
+
+    /// Keeps the engine as the user chose on the headset whose device name
+    /// contains `pattern` (`device` is its settings name): at start, and
+    /// whenever Windows gives it another endpoint (another USB port) or
+    /// something puts the endpoint's own effects back (a driver update).
+    /// `report(capture, install, result)` hears each change. An endpoint
+    /// where it failed is left alone until it changes, so Windows Audio
+    /// isn't restarted over and over.
+    pub fn keep_engine(
+        pattern: &'static str,
+        device: &'static str,
+        report: impl Fn(bool, bool, Result<(), String>) + Send + 'static,
+    ) {
+        std::thread::spawn(move || {
+            let mut failed: [Option<String>; 2] = [None, None];
+            loop {
+                for capture in [false, true] {
+                    let slot = usize::from(capture);
+                    let now = find(pattern, capture);
+                    if now.is_none() || now == failed[slot] {
+                        continue;
+                    }
+                    let _one = ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+                    let result = engine_dll().and_then(|dll| {
+                        armorium_engine::keep(pattern, device, capture, &dll)
+                            .map_err(|e| e.to_string())
+                    });
+                    drop(_one);
+                    match result {
+                        Ok(armorium_engine::Kept::Nothing) => failed[slot] = None,
+                        Ok(armorium_engine::Kept::Installed(_)) => {
+                            failed[slot] = None;
+                            report(capture, true, Ok(()));
+                        }
+                        Ok(armorium_engine::Kept::Removed(_)) => {
+                            failed[slot] = None;
+                            report(capture, false, Ok(()));
+                        }
+                        Err(e) => {
+                            failed[slot] = now;
+                            report(capture, true, Err(e));
+                        }
+                    }
+                }
+                std::thread::sleep(KEEP_EVERY);
+            }
+        });
     }
 
     /// The formats output `id` takes and the one it has now.
@@ -149,11 +218,17 @@ mod sys {
     pub fn engine(_: &str) -> Option<(bool, i32)> {
         None
     }
-    pub fn install(_: &str, _: &str) -> Result<(), String> {
+    pub fn install(_: &str, _: &str, _: bool) -> Result<(), String> {
         Err("Windows only".into())
     }
-    pub fn remove(_: &str) -> Result<(), String> {
+    pub fn remove(_: &str, _: &str, _: bool) -> Result<(), String> {
         Err("Windows only".into())
+    }
+    pub fn keep_engine(
+        _: &'static str,
+        _: &'static str,
+        _: impl Fn(bool, bool, Result<(), String>) + Send + 'static,
+    ) {
     }
     pub fn formats(
         _: &str,

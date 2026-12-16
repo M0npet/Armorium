@@ -321,6 +321,102 @@ pub fn installed() -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// Whether the engine should be on, per device rather than per endpoint:
+/// Windows gives a headset a new endpoint in another USB port, and the
+/// choice has to follow the headset there.
+const WANTED: &str = r"SOFTWARE\Armorium\Engine";
+
+fn wanted_value(capture: bool) -> &'static str {
+    if capture {
+        "Microphone"
+    } else {
+        "Output"
+    }
+}
+
+/// Whether the engine should be on the output (the microphone when
+/// `capture`) of `device_id`; `None` when nobody has said yet.
+pub fn wanted(device_id: &str, capture: bool) -> Option<bool> {
+    registry::open(&format!(r"{WANTED}\{device_id}"), false)
+        .ok()?
+        .get_dword(wanted_value(capture))
+        .map(|v| v != 0)
+}
+
+/// Keeps whether the engine should be on the output (the microphone when
+/// `capture`) of `device_id`. Needs Administrator rights.
+///
+/// # Errors
+///
+/// The OS error when the registry key cannot be written.
+pub fn set_wanted(device_id: &str, capture: bool, on: bool) -> io::Result<()> {
+    registry::create(&format!(r"{WANTED}\{device_id}"))?
+        .set_dword(wanted_value(capture), u32::from(on))
+}
+
+/// What [`keep`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// The device's endpoint is already as it should be, or isn't there.
+    Nothing,
+    /// The engine was put on this endpoint.
+    Installed(String),
+    /// The engine was taken off this endpoint.
+    Removed(String),
+}
+
+/// Backups of endpoints Windows has forgotten (the engine can't be on
+/// them any more).
+fn forget_gone() {
+    for id in installed() {
+        if tree_of(&id).is_err() {
+            let _ = registry::delete_tree(&format!(r"{BACKUP}\{id}"));
+        }
+    }
+}
+
+/// Makes the active endpoint of the device whose name contains `pattern`
+/// (its microphone when `capture`) match what [`wanted`] says, installing
+/// or removing the engine as needed. Never said: on for an output; on for
+/// a microphone only when the engine is already on one. Needs
+/// Administrator rights; restarts Windows Audio only when it changes
+/// something.
+///
+/// # Errors
+///
+/// As [`install`] and [`remove`].
+pub fn keep(pattern: &str, device_id: &str, capture: bool, dll: &Path) -> io::Result<Kept> {
+    forget_gone();
+    let tree = if capture { CAPTURE } else { RENDER };
+    let Some(endpoint) = find_in(tree)
+        .into_iter()
+        .find(|o| o.active && o.device.contains(pattern))
+    else {
+        return Ok(Kept::Nothing);
+    };
+    let on = status(&endpoint.id)?.installed;
+    let want = match wanted(device_id, capture) {
+        Some(w) => w,
+        None => {
+            let w = !capture || on || installed().iter().any(|id| is_capture(id).unwrap_or(false));
+            // Kept so the default doesn't change under the user later.
+            let _ = set_wanted(device_id, capture, w);
+            w
+        }
+    };
+    match (want, on) {
+        (true, false) => {
+            install(&endpoint.id, device_id, dll)?;
+            Ok(Kept::Installed(endpoint.id))
+        }
+        (false, true) => {
+            remove(&endpoint.id)?;
+            Ok(Kept::Removed(endpoint.id))
+        }
+        _ => Ok(Kept::Nothing),
+    }
+}
+
 /// After an update of Armorium: points the engine classes at the new
 /// `dll` (copied under its own versioned name) and restarts the Windows
 /// Audio service so the endpoints load it. Does nothing (`Ok(false)`) when

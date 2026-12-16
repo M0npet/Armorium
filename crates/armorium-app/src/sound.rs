@@ -310,9 +310,9 @@ impl Armorium {
         let (tx, waker) = (self.msgs.clone(), self.waker.clone());
         std::thread::spawn(move || {
             let result = if install {
-                sys::install(&endpoint, DEVICE)
+                sys::install(&endpoint, DEVICE, capture)
             } else {
-                sys::remove(&endpoint)
+                sys::remove(&endpoint, DEVICE, capture)
             };
             let _ = tx.send(Msg::Engine {
                 capture,

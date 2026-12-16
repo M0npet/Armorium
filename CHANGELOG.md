@@ -7,6 +7,23 @@ version may change settings files or the command line).
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-16
+
+### Fixed
+
+- The sound engine stays on the ROG Theta by itself. Whether it is on is
+  kept for the headset (`HKLM\SOFTWARE\Armorium\Engine\<device>`), not for
+  one Windows endpoint, and Armorium checks the headset every 5 seconds:
+  plugged into another USB port (a new endpoint), after a driver update
+  that put the output's own effects back, or after an update of Armorium,
+  the engine goes back on without a click. On by default for the output;
+  the switch on the Sound tab and `armorium eq|mic install|remove` keep
+  the choice. An endpoint where it fails is left alone (no endless
+  restarts of Windows Audio). Backups of endpoints Windows forgot are
+  removed.
+
+## [0.0.5] - 2026-12-16
+
 ### Changed
 
 - The desktop app is drawn with Armorium's own toolkit (`armorium-ui`)

@@ -89,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-apo"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-eq",
  "armorium-voice",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-app"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-core",
  "armorium-devices",
@@ -123,7 +123,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-cli"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-core",
  "armorium-devices",
@@ -137,11 +137,11 @@ dependencies = [
 
 [[package]]
 name = "armorium-core"
-version = "0.0.5"
+version = "0.0.6"
 
 [[package]]
 name = "armorium-devices"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-core",
  "armorium-proto",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-engine"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-eq",
  "armorium-voice",
@@ -160,11 +160,11 @@ dependencies = [
 
 [[package]]
 name = "armorium-eq"
-version = "0.0.5"
+version = "0.0.6"
 
 [[package]]
 name = "armorium-installer"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-engine",
  "armorium-eq",
@@ -176,14 +176,14 @@ dependencies = [
 
 [[package]]
 name = "armorium-proto"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-core",
 ]
 
 [[package]]
 name = "armorium-razer"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-rtsuapx"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-core",
  "windows-sys 0.61.2",
@@ -199,7 +199,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-setup"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "sha2",
  "windows-sys 0.61.2",
@@ -208,7 +208,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-ui"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "cosmic-text",
  "softbuffer",
@@ -220,7 +220,7 @@ dependencies = [
 
 [[package]]
 name = "armorium-voice"
-version = "0.0.5"
+version = "0.0.6"
 dependencies = [
  "armorium-eq",
  "nnnoiseless",

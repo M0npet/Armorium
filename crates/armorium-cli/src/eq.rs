@@ -145,6 +145,8 @@ fn install(output: Option<&str>) -> Result<(), String> {
     if !dll.exists() {
         return Err(format!("{} not found (build armorium-apo)", dll.display()));
     }
+    armorium_engine::set_wanted(DEVICE, false, true)
+        .map_err(|e| format!("install failed: {e} (run as Administrator)"))?;
     armorium_engine::install(&id, DEVICE, &dll)
         .map_err(|e| format!("install failed: {e} (run as Administrator)"))?;
     println!("engine installed on {id}; Windows Audio restarted");
@@ -154,6 +156,9 @@ fn install(output: Option<&str>) -> Result<(), String> {
 #[cfg(windows)]
 fn remove(output: Option<&str>) -> Result<(), String> {
     let id = pick(output)?;
+    // Armorium would otherwise put it back on the headset.
+    armorium_engine::set_wanted(DEVICE, false, false)
+        .map_err(|e| format!("remove failed: {e} (run as Administrator)"))?;
     armorium_engine::remove(&id)
         .map_err(|e| format!("remove failed: {e} (run as Administrator)"))?;
     println!("engine removed from {id}; Windows Audio restarted");
